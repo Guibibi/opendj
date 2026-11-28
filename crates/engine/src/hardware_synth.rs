@@ -69,6 +69,9 @@ const IDLE: f64 = 1000.0;
 /// A closed port is tried again this often (µs): a synth plugged in later.
 const RETRY: f64 = 2e6;
 
+/// [`HardwareSynth::ask`] gives up when none of this many is answered.
+const FIRST_ANSWERS: usize = 4;
+
 /// What the app loads: where the synth is and which control change each
 /// knob sends.
 #[derive(Clone, Debug, PartialEq, Default)]
@@ -84,6 +87,8 @@ pub struct HardwareConfig {
     /// For a knob with 14-bit resolution, the control change its low 7 bits
     /// go on (usually its CC + 32), sent after the high ones.
     pub lsbs: Vec<Option<u8>>,
+    /// Each knob's name, as the deck shows it.
+    pub names: Vec<String>,
 }
 
 /// The audio thread's copy of a [`HardwareConfig`]: no heap, so it goes
@@ -147,6 +152,10 @@ pub(crate) struct Out {
     /// Each knob's last value sent, 0 to 16383 (14 bits); [`UNSENT`]
     /// before the first.
     sent: [u16; INSTRUMENT_PARAMETERS],
+    /// A synth loaded since the last buffer: the knobs as they are now are
+    /// taken as sent, so loading one doesn't overwrite its patch with the
+    /// deck's knobs; only a knob moved after goes out.
+    adopt: bool,
     tx: rtrb::Producer<Timed>,
     slots: rtrb::Consumer<Option<Slot>>,
     latency: ControlHandle,
@@ -180,6 +189,7 @@ impl Out {
             Self {
                 slot: None,
                 sent: [UNSENT; INSTRUMENT_PARAMETERS],
+                adopt: false,
                 tx,
                 slots,
                 latency: latency.clone(),
@@ -200,6 +210,7 @@ impl Out {
             if slot.map(|s| s.channel) != self.slot.map(|s| s.channel) || slot.is_none() {
                 self.sent = [UNSENT; INSTRUMENT_PARAMETERS];
             }
+            self.adopt = slot.is_some();
             self.slot = slot;
         }
     }
@@ -232,6 +243,7 @@ impl Out {
         let Some(slot) = self.slot else { return };
         let base = heard_at as f64;
         let ch = slot.channel & 15;
+        let adopt = std::mem::take(&mut self.adopt);
         for (k, &cc) in slot.ccs.iter().enumerate() {
             if cc == NO_CC {
                 continue;
@@ -246,6 +258,9 @@ impl Out {
             } else {
                 (p * 16383.0).round() as u16
             };
+            if adopt {
+                self.sent[k] = v;
+            }
             if self.sent[k] == v {
                 continue;
             }
@@ -301,6 +316,8 @@ pub struct HardwareSynth {
     shared: Arc<Shared>,
     loaded: ControlHandle,
     choice: ControlHandle,
+    /// `[Instrument1],num_parameters`: how many knobs the synth's has.
+    count: ControlHandle,
 }
 
 impl HardwareSynth {
@@ -313,6 +330,10 @@ impl HardwareSynth {
             self.choice.set(0.0);
         }
         self.loaded.set_bool(config.is_some());
+        let knobs = config
+            .as_ref()
+            .map_or(0, |c| c.ccs.len().min(INSTRUMENT_PARAMETERS));
+        self.count.set(knobs as f64);
         *self.shared.config.lock().unwrap() = config;
         self.shared.generation.fetch_add(1, Ordering::Relaxed);
         let _ = self.shared.slots.lock().unwrap().push(slot);
@@ -332,9 +353,100 @@ impl HardwareSynth {
         now.push(vec![0xC0 | ch, program & 127]);
     }
 
+    /// Sends knob `k` (from 0) at `value` (0 to 1) to the synth now, on
+    /// its CC (and the low 7 bits on its LSB CC for a fine one): to put
+    /// back a sound's knobs after its program change. Nothing without a
+    /// synth or for a knob that sends nothing.
+    pub fn send_knob(&self, k: usize, value: f64) {
+        let Some(c) = self.config() else { return };
+        let Some(cc) = c.ccs.get(k).copied().flatten().filter(|&n| n < 128) else {
+            return;
+        };
+        let ch = c.channel & 15;
+        let p = value.clamp(0.0, 1.0);
+        let mut now = self.shared.now.lock().unwrap();
+        match c.lsbs.get(k).copied().flatten().filter(|&n| n < 128) {
+            Some(lsb) => {
+                let v = (p * 16383.0).round() as u16;
+                now.push(vec![0xB0 | ch, cc, (v >> 7) as u8]);
+                now.push(vec![0xB0 | ch, lsb, (v & 127) as u8]);
+            }
+            None => now.push(vec![0xB0 | ch, cc, (p * 127.0).round() as u8]),
+        }
+    }
+
+    /// The loaded synth's knob names, empty without one.
+    pub fn names(&self) -> Vec<String> {
+        self.config().map(|c| c.names).unwrap_or_default()
+    }
+
     /// The synth loaded now.
     pub fn config(&self) -> Option<HardwareConfig> {
         self.shared.config.lock().unwrap().clone()
+    }
+
+    /// Sends each of `requests` to the loaded synth in turn and waits up to
+    /// `wait` for the SysEx answer `fits` takes for it (its place and the
+    /// message) on the synth's MIDI input, the port named like its output.
+    /// `go_on` hears how many are done and stops early with false. The
+    /// answers come back in order, `None` for one not heard; nothing at all
+    /// without a synth, without its input, or when it doesn't answer the
+    /// first few.
+    pub fn ask(
+        &self,
+        requests: &[Vec<u8>],
+        wait: Duration,
+        fits: impl Fn(usize, &[u8]) -> bool,
+        mut go_on: impl FnMut(usize) -> bool,
+    ) -> Option<Vec<Option<Vec<u8>>>> {
+        let port = self.config()?.port;
+        let mut input = midir::MidiInput::new("openDJ").ok()?;
+        input.ignore(midir::Ignore::None);
+        let ports = input.ports();
+        let names: Vec<String> = ports
+            .iter()
+            .map(|p| input.port_name(p).unwrap_or_default())
+            .collect();
+        let at = find_port(&names, &port)?;
+        let (tx, rx) = std::sync::mpsc::channel::<Vec<u8>>();
+        let _conn = input
+            .connect(
+                &ports[at],
+                "openDJ synth presets",
+                move |_, msg, _| {
+                    if msg.first() == Some(&0xF0) {
+                        let _ = tx.send(msg.to_vec());
+                    }
+                },
+                (),
+            )
+            .map_err(|e| eprintln!("{port}: cannot open its MIDI input: {e}"))
+            .ok()?;
+        let mut out = Vec::with_capacity(requests.len());
+        for (i, r) in requests.iter().enumerate() {
+            while rx.try_recv().is_ok() {}
+            self.shared.now.lock().unwrap().push(r.clone());
+            let until = std::time::Instant::now() + wait;
+            let mut heard = None;
+            while let Some(left) = until.checked_duration_since(std::time::Instant::now()) {
+                match rx.recv_timeout(left) {
+                    Ok(m) if fits(i, &m) => {
+                        heard = Some(m);
+                        break;
+                    }
+                    Ok(_) => {}
+                    Err(_) => break,
+                }
+            }
+            out.push(heard);
+            if i + 1 == FIRST_ANSWERS && out.iter().all(Option::is_none) {
+                return None;
+            }
+            if !go_on(i + 1) {
+                break;
+            }
+        }
+        Some(out)
     }
 
     /// The MIDI outputs there are now, by name.
@@ -470,6 +582,9 @@ pub(crate) fn start(
         choice: reg
             .get(GROUP, "instrument")
             .expect("[Instrument1],instrument exists: the rack makes it"),
+        count: reg
+            .get(GROUP, "num_parameters")
+            .expect("[Instrument1],num_parameters exists: the input makes it"),
     };
     let open_shown = reg.indicator(GROUP, "hardware_open", 1.0);
     let clock_on = reg
@@ -639,6 +754,7 @@ mod tests {
             channel,
             ccs: ccs.to_vec(),
             lsbs: Vec::new(),
+            ..Default::default()
         }))
     }
 
@@ -650,9 +766,11 @@ mod tests {
             channel: 0,
             ccs: vec![Some(19)],
             lsbs: vec![Some(51)],
+            ..Default::default()
         };
         link.slots.push(Some(Slot::from_config(&config))).unwrap();
         o.take_changes();
+        o.send(0, 48_000.0, &[0.0], &[]);
         o.send(0, 48_000.0, &[0.5], &[]);
         let sent = drain(&mut link);
         // 0.5 of 16383 is 8192: high 64, low 0.
@@ -688,6 +806,9 @@ mod tests {
             .push(slot(0, &[Some(74), None, Some(71)]))
             .unwrap();
         o.take_changes();
+        // Loading the synth leaves its patch as it is.
+        o.send(0, 48_000.0, &[0.1, 0.1, 0.1], &[]);
+        assert!(drain(&mut link).is_empty());
         o.send(0, 48_000.0, &[0.5, 1.0, 0.0], &[]);
         let sent = drain(&mut link);
         assert_eq!(sent.len(), 2);

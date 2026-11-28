@@ -124,6 +124,12 @@ const JOG_SEARCH_SPEED: f64 = 8.0;
 /// How long a deck stays quiet after its last fast-search jog, in seconds,
 /// so it doesn't flutter between wheel steps.
 const JOG_SEARCH_HOLD: f64 = 0.15;
+/// Track seconds one degree of `jog_scratch` moves: a turn is 1.8 s, as a
+/// 33 rpm record under the hand.
+const SCRATCH_SECONDS_PER_DEGREE: f64 = 1.8 / 360.0;
+/// Seconds an on-screen scratch movement is spread over: short enough to
+/// follow the hand, long enough to smooth the pointer's frame-by-frame steps.
+const SCRATCH_GLIDE: f64 = 0.035;
 /// `jog_bend` comes in ticks of a jog's rim, 720 to a turn as on Pioneer
 /// controllers: each tick a second the rim turns adds 0.014% of normal speed
 /// (a quarter turn a second is about +2.5%, a turn a second +10%), gentle
@@ -243,6 +249,9 @@ struct Deck {
     /// Fast-search movement (`jog_search`) still to be applied, in track
     /// seconds.
     jog_pending: f64,
+    /// On-screen scratch movement (`jog_scratch`) still to be applied, in
+    /// track seconds.
+    scratch_pending: f64,
     /// `jog` units that came in since the last buffer.
     jog_in: f64,
     /// `jog`, smoothed, in units a second.
@@ -1135,6 +1144,16 @@ impl Deck {
             self.c.jog_search.set(0.0);
             self.jog_pending += search * JOG_SECONDS;
         }
+        let turned = self.c.jog_scratch.get();
+        if turned != 0.0 {
+            self.c.jog_scratch.set(0.0);
+            if self.c.scratch2_enable.get_bool() {
+                self.scratch_pending += turned * SCRATCH_SECONDS_PER_DEGREE;
+            }
+        }
+        if !self.c.scratch2_enable.get_bool() {
+            self.scratch_pending = 0.0;
+        }
 
         let enabled = self.c.loop_enabled.get_bool();
         // Any loop starting ends marking one out.
@@ -1341,7 +1360,10 @@ impl Deck {
             // Jog still counts while the wheel is touched, as in Mixxx;
             // mappings such as the DDJ-FLX4's send SHIFT + turn as fast
             // `jog_search` steps.
-            return self.c.scratch2.get() + self.jog_rate_step(dt, 1.0) + self.jog_step(dt);
+            return self.c.scratch2.get()
+                + self.jog_rate_step(dt, 1.0)
+                + self.jog_step(dt)
+                + self.scratch_step(dt);
         }
         let search = self.c.rate_search.get();
         if search != 0.0 {
@@ -1415,6 +1437,21 @@ impl Deck {
             BEND_PAUSED_SECONDS_PER_TURN
         };
         turn / RIM_TICKS_PER_TURN
+    }
+
+    /// The speed that moves on a share of the on-screen platter's pending
+    /// movement this buffer. Unlike a fast search it is never quiet: it is
+    /// a hand on the record.
+    fn scratch_step(&mut self, dt: f64) -> f64 {
+        if dt <= 0.0 {
+            return 0.0;
+        }
+        let moved = self.scratch_pending * (dt / SCRATCH_GLIDE).min(1.0);
+        self.scratch_pending -= moved;
+        if self.scratch_pending.abs() < 1e-7 {
+            self.scratch_pending = 0.0;
+        }
+        moved / dt
     }
 
     /// The speed that moves on a share of the pending jog this buffer.
@@ -1968,6 +2005,25 @@ pub struct Engine {
 /// it is pulled back.
 const LINK_PHASE_TOLERANCE: f64 = 0.01;
 
+/// Whether the Link session at `link_beat` has drifted from the master
+/// deck at `deck_beat` and needs pulling back. The session counts bars of
+/// `quantum` beats, so a jump of whole beats (a beat jump, a hot cue a beat
+/// away) puts it off too. While the deck loops `loop_beats` that aren't
+/// whole bars, each pass would pull the session's bar around, so only the
+/// beat is kept and the session counts on; leaving the loop lines the bar
+/// up again.
+fn link_off_beat(deck_beat: f64, link_beat: f64, quantum: f64, loop_beats: Option<f64>) -> bool {
+    let whole_bars = |beats: f64| {
+        let bars = beats / quantum;
+        bars >= 1.0 - 1e-3 && (bars - bars.round()).abs() < 1e-3
+    };
+    let span = match loop_beats {
+        Some(beats) if !whole_bars(beats) => 1.0,
+        _ => quantum,
+    };
+    span * phase_error(deck_beat / span, link_beat / span).abs() > LINK_PHASE_TOLERANCE
+}
+
 /// What a synced deck follows this buffer: another deck, the Link
 /// session or the clock coming in.
 #[derive(Clone, Copy, Debug)]
@@ -2074,6 +2130,7 @@ impl Engine {
             click: None,
             velocity: 0.0,
             jog_pending: 0.0,
+            scratch_pending: 0.0,
             jog_in: 0.0,
             jog_rate: 0.0,
             search_quiet: 0.0,
@@ -2449,6 +2506,7 @@ impl Engine {
                     d.c.scrub_enable.set_bool(false);
                     d.velocity = 0.0;
                     d.jog_pending = 0.0;
+                    d.scratch_pending = 0.0;
                     d.jog_in = 0.0;
                     d.jog_rate = 0.0;
                     d.slip = None;
@@ -3168,7 +3226,9 @@ impl Engine {
         let Some(track) = &d.track else { return };
         let tempo = d.effective_bpm();
         let beat = track.beat_at(d.seconds());
-        let off_beat = phase_error(beat, m.beat).abs() > LINK_PHASE_TOLERANCE;
+        let looping = d.c.loop_enabled.get_bool() && d.loop_end > d.loop_start;
+        let loop_beats = looping.then(|| track.beat_at(d.loop_end) - track.beat_at(d.loop_start));
+        let off_beat = link_off_beat(beat, m.beat, self.link.quantum(), loop_beats);
         let align = changed || m.just_enabled || off_beat;
         if align || (tempo - m.tempo).abs() > 1e-6 {
             self.link.lead(tempo, align.then_some(beat));
@@ -4889,6 +4949,22 @@ mod tests {
     }
 
     #[test]
+    fn link_is_off_beat_by_whole_beats_within_the_bar() {
+        // A beat or two away is off; a whole bar away is not.
+        assert!(link_off_beat(9.0, 8.0, 4.0, None));
+        assert!(link_off_beat(10.0, 8.0, 4.0, None));
+        assert!(!link_off_beat(12.0, 8.0, 4.0, None));
+        assert!(!link_off_beat(8.005, 8.0, 4.0, None));
+        assert!(link_off_beat(8.1, 8.0, 4.0, None));
+        // Loops of whole bars keep the bar; shorter ones only the beat.
+        assert!(link_off_beat(9.0, 8.0, 4.0, Some(8.0)));
+        assert!(!link_off_beat(9.0, 8.0, 4.0, Some(1.0)));
+        assert!(!link_off_beat(10.0, 8.0, 4.0, Some(2.0)));
+        assert!(!link_off_beat(10.0, 8.0, 4.0, Some(6.0)));
+        assert!(link_off_beat(8.1, 8.0, 4.0, Some(2.0)));
+    }
+
+    #[test]
     fn ableton_link_follows_the_master_deck() {
         let (reg, mut engine, mut input) = setup();
         let link = engine.link_handle();
@@ -4923,9 +4999,14 @@ mod tests {
             let track = d.track.clone().unwrap();
             // The next buffer starts where the deck is now.
             let heard = engine.link.heard_at + (512.0 / SR * 1e6) as i64;
-            let e = phase_error(track.beat_at(d.seconds()), s.beat_at_time(heard, 4.0));
-            assert!(e.abs() < 0.05, "phase error {e}");
+            // Within the bar: other apps count the session's bars.
+            let e = bar_error(track.beat_at(d.seconds()), s.beat_at_time(heard, 4.0));
+            assert!(e.abs() < 0.05, "bar error {e}");
         };
+        check_phase(&mut engine, 0);
+        // A jump of one beat moves the session's bar with the deck.
+        c("[Channel1]", "beatjump").set(1.0);
+        run_live(&mut engine, 0.03);
         check_phase(&mut engine, 0);
         // Moving the master's tempo moves the session's.
         let rate = c("[Channel1]", "rate");
@@ -7450,6 +7531,39 @@ mod tests {
     }
 
     #[test]
+    fn on_screen_platter_scratches_audibly_and_lets_go() {
+        let (reg, mut engine, mut input) = setup();
+        load(&mut input, 0, short_track(120.0, 10.0));
+        run(&mut engine, 0.01);
+        let ctl = |k: &str| reg.get("[Channel1]", k).unwrap();
+        let seconds = || ctl("playposition").get() * 10.0;
+        ctl("playposition").set(0.5);
+        ctl("play").set_bool(true);
+        run(&mut engine, 0.1);
+        // Holding the top stops the record under the hand.
+        ctl("scratch2_enable").set_bool(true);
+        run(&mut engine, 0.1);
+        let held = seconds();
+        run(&mut engine, 0.2);
+        assert!((seconds() - held).abs() < 1e-6, "still while held");
+        // A quick quarter turn back is 0.45 s of track, heard all the way
+        // (fast, but a hand on the record, not a quiet search).
+        ctl("jog_scratch").set(-90.0);
+        assert!(run(&mut engine, 0.05) > 0.01, "a fast scratch is heard");
+        run(&mut engine, 0.3);
+        assert_eq!(ctl("jog_scratch").get(), 0.0);
+        assert!((seconds() - (held - 0.45)).abs() < 0.01, "{}", seconds());
+        // Movement without the top held does nothing.
+        ctl("scratch2_enable").set_bool(false);
+        ctl("play").set_bool(false);
+        run(&mut engine, 0.05);
+        let free = seconds();
+        ctl("jog_scratch").set(90.0);
+        run(&mut engine, 0.3);
+        assert!((seconds() - free).abs() < 1e-6, "{}", seconds());
+    }
+
+    #[test]
     fn scratching_backwards_and_jog() {
         let (reg, mut engine, mut input) = setup();
         load(&mut input, 0, short_track(120.0, 10.0));
@@ -8547,9 +8661,13 @@ mod tests {
             channel: 2,
             ccs: vec![Some(74)],
             lsbs: Vec::new(),
+            ..Default::default()
         };
         let slot = crate::hardware_synth::Slot::for_test(&config);
         link.slots.push(Some(slot)).unwrap();
+        // Loading it sends no knobs (its patch stays); a knob moved after
+        // does.
+        talk(&mut engine, &mut tx, 0.05, sine(1000.0, 0.5));
         ins("parameter1").set(1.0);
         assert!(notes.send([0x90, 60, 100]));
         let on = talk(&mut engine, &mut tx, 0.3, sine(1000.0, 0.5));
@@ -8562,6 +8680,14 @@ mod tests {
         }
         assert!(sent.contains(&[0xB2, 74, 127]), "{sent:?}");
         assert!(sent.contains(&[0x92, 60, 100]), "{sent:?}");
+        // Its gain turned up past full scale: the limiter holds it at
+        // -1 dBFS, under the master's own ceiling.
+        ins("hardware_gain").set(4.0);
+        let loud = talk(&mut engine, &mut tx, 0.3, sine(1000.0, 0.5));
+        let peak = loud[loud.len() / 2..]
+            .iter()
+            .fold(0.0f32, |m, s| m.max(s.abs()));
+        assert!(peak > 0.8 && peak <= 0.9, "{peak}");
     }
 
     #[test]

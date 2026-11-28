@@ -4,7 +4,7 @@ import { Theme, KeyNotation, CloseIcon } from "theme.slint";
 import { SectionTitle } from "pills.slint";
 import { DownbeatIcon, GridEditorBar, GridEditorUi } from "grid_editor.slint";
 import { TourMark } from "tourmark.slint";
-import { Controls, ControlButton, VuMeter, ControlKnob, HoverTipView, HoverTip } from "controls.slint";
+import { Controls, ControlButton, VuMeter, ControlKnob, HoverTipView, HoverTip, KnobTipView } from "controls.slint";
 import { Deck, DeckInfo, GridModePicker, PadsUi, KeyItem, EffectList, FxRow, FxGroup, DeckActions, PhraseView, PhraseTip, BeatCounter, BeatCount, GrooveUi, GrooveKit, GrooveGenre, GrooveName } from "deck.slint";
 import { Mixer, ExternalMixer, AudioSettings, OutputRow, MixerMode, InputSettings, InputRow } from "mixer.slint";
 import { MasterPanel, MicPanel, OnAirPanel, BroadcastState, BroadcastStation, AirTime } from "toppanels.slint";
@@ -36,10 +36,12 @@ import { FxBar } from "fxbar.slint";
 import { FxDisplay, FxDisplayPanel } from "plugin_display.slint";
 export { FxDisplay }
 import { RemixUi } from "remix.slint";
-import { InstrumentsUi, LiveItem, ParamMatch, PresetItem, PresetUi } from "instruments.slint";
+import { HardwareUi, HwPreset, InstrumentsUi, KnobLabel, LiveItem, ParamMatch, PresetItem, PresetUi } from "instruments.slint";
 import { Browser, BrowserPanels, Folder, TrackRow, SideRow, SideTab, SideTabs, RailOrder, DragGrip, TrackDrag, LibraryEdit, MoveTarget, SidelistUi, Choice, KeepGoingUi, UpNextUi, MenuListRow, MenuTag, StoreUi, StreamMatch, CatalogSearch, CatalogRow, WantedUi, FilesUi, AlbumsUi, AlbumTile, ColumnUi, ListColumn, ListText, HealthUi, HealthCard, HealthStage, HealthLine, HealthArea, HealthHold, HealthStep, HealthChip, HealthReview, CleanupUi, CleanupRow, FixNamesUi, GenreRow, TagGroupCard, ListIssueRow, ListsUi, BuyUi, BuyGroup, BuyRow } from "library.slint";
 import { Preferences, PreferencesOverlay, PrefItem, ImportWizard, PluginErrors, StorageUi, StoragePart } from "preferences.slint";
 import { UsbExport, UsbExportDialog } from "usb_export.slint";
+import { QuitDialog, QuitPrompt } from "quit.slint";
+export { QuitPrompt }
 import { MixedSetEditor, MixedSetUi } from "mixed_set.slint";
 export { MixedSetUi, SetBlock, SetSpan, SetTransitionRow, SetFindingRow, SetFixRow, SetLane } from "mixed_set.slint";
 import { Tour, TourSetup, TourSetupDialog, TourTip, TourOffer } from "tour.slint";
@@ -69,19 +71,30 @@ export { MixerMode, InputSettings, InputRow }
 export { BroadcastState, BroadcastStation }
 export { RemixUi }
 export { BrowserFocus, BrowserPane }
-export { InstrumentsUi, LiveItem, ParamMatch, PresetItem, PresetUi, Theme, Controls, DeckActions, PhraseView, PhraseTip, BeatCounter, BeatCount, GrooveUi, GrooveKit, GrooveGenre, GrooveName, AudioSettings, OutputRow, EffectList, FxRow, FxGroup, KeyNotation, DeckInfo, KeyItem, Folder, TrackRow, SideRow, SideTab, SideTabs, RailOrder, BrowserPanels, TrackDrag, LibraryEdit, MoveTarget, SidelistUi, Choice, KeepGoingUi, UpNextUi, MenuListRow, MenuTag, StoreUi, StreamMatch, CatalogSearch, CatalogRow, WantedUi, FilesUi, AlbumsUi, AlbumTile, HealthUi, HealthCard, HealthStage, HealthLine, HealthArea, HealthHold, HealthStep, HealthChip, HealthReview, CleanupUi, CleanupRow, FixNamesUi, GenreRow, TagGroupCard, ListIssueRow, ListsUi, BuyUi, BuyGroup, BuyRow, Preferences, PrefItem, ImportWizard, PluginErrors, StorageUi, StoragePart, ControllerEditor, EditorRow, EditorPart, EditorPanel, EditorOption, EditorSetting, UsbExport }
+export { HardwareUi, HwPreset, InstrumentsUi, KnobLabel, LiveItem, ParamMatch, PresetItem, PresetUi, Theme, Controls, DeckActions, PhraseView, PhraseTip, BeatCounter, BeatCount, GrooveUi, GrooveKit, GrooveGenre, GrooveName, AudioSettings, OutputRow, EffectList, FxRow, FxGroup, KeyNotation, DeckInfo, KeyItem, Folder, TrackRow, SideRow, SideTab, SideTabs, RailOrder, BrowserPanels, TrackDrag, LibraryEdit, MoveTarget, SidelistUi, Choice, KeepGoingUi, UpNextUi, MenuListRow, MenuTag, StoreUi, StreamMatch, CatalogSearch, CatalogRow, WantedUi, FilesUi, AlbumsUi, AlbumTile, HealthUi, HealthCard, HealthStage, HealthLine, HealthArea, HealthHold, HealthStep, HealthChip, HealthReview, CleanupUi, CleanupRow, FixNamesUi, GenreRow, TagGroupCard, ListIssueRow, ListsUi, BuyUi, BuyGroup, BuyRow, Preferences, PrefItem, ImportWizard, PluginErrors, StorageUi, StoragePart, ControllerEditor, EditorRow, EditorPart, EditorPanel, EditorOption, EditorSetting, UsbExport }
 
-// Macro lanes: an instrument deck's knobs drawn as lines on its scrolling
-// waveform instead of its note roll (2-Deck Basic only), a colour each.
+// An instrument deck's large waveform: its view and look, and its macro
+// lanes (its knobs drawn as lines, 2-Deck Basic only, a colour each).
 export global MacroLanes {
-    // `shown[d]`: deck d shows them. Set by the app; `toggle` flips one.
-    in property <[bool]> shown: [false, false, false, false];
+    // `view[d]`: what deck d's large waveform shows: 0 its sound (Wave),
+    // 1 its knobs as macro lanes (Knobs), 2 its notes (Notes). Set by the
+    // app; `cycle` steps one on.
+    in property <[int]> view: [0, 0, 0, 0];
+    // `look[d]`: 0 lilac, 1 the same layers in the instrument's color.
+    // Set by the app; `choose("look", ..)` picks one.
+    in property <[int]> look: [0, 0, 0, 0];
+    // `octaves[d]`: how many octaves (2 to 4) the Notes view shows.
+    in property <[int]> octaves: [4, 4, 4, 4];
+    // `backdrop[d]`: 1 for a fade in the look's color behind the scope.
+    in property <[int]> backdrop: [0, 0, 0, 0];
     // Which of the page's eight knobs moved in view and so draw a line.
     // Set by the app.
     in property <[bool]> moved: [false, false, false, false, false, false, false, false];
     // Each knob's line colour, as the waveform draws it (LEVEL_COLORS).
     out property <[color]> colors: [Theme.f-ff6b6b, Theme.f-ffb347, Theme.f-ffe066, Theme.f-7be495, Theme.f-4fd1c5, Theme.f-63b3ed, Theme.f-b69cff, Theme.f-f78fb3];
-    callback toggle(deck: int);
+    callback cycle(deck: int);
+    // Sets deck `deck`'s "look", "octaves" or "backdrop" to `value`.
+    callback choose(what: string, deck: int, value: int);
 }
 
 // One knob's colour, name and value, beside the play line; dimmed while
@@ -218,7 +231,8 @@ component Waveform inherits Rectangle {
     property <bool> groove: deck >= 0 && Controls.value(Controls.resolve("[Groove" + (deck + 1) + "]", "enabled"), Controls.tick) > 0;
     property <bool> live-knobs: deck >= 0 && !groove && Controls.value(duration-index, Controls.tick) <= 0
         && InstrumentsUi.live(deck) == 3;
-    property <bool> macros: live-knobs && MacroLanes.shown[deck];
+    property <int> live-view: live-knobs ? MacroLanes.view[deck] : 0;
+    property <bool> macros: live-view == 1;
     property <int> page: InstrumentsUi.knob-page;
     background: Theme.well;
     clip: true;
@@ -332,7 +346,7 @@ component Waveform inherits Rectangle {
     // Right-click: zoom every scrolling waveform.
     wave-menu := PopupWindow {
         x: min(menu-x, root.width - 130px);
-        y: min(menu-y, root.height - 134px);
+        y: min(menu-y, root.height - (live-knobs ? 260px : 134px));
         width: 130px;
         Rectangle {
             background: Theme.panel-raised;
@@ -412,6 +426,106 @@ component Waveform inherits Rectangle {
                     hta := TouchArea {
                         enabled: enabled;
                         clicked => { WaveHeight.step(b.by); }
+                    }
+                }
+            }
+            // An instrument deck's look: lilac, or the same layers in the
+            // instrument's own color.
+            if live-knobs: Rectangle {
+                height: 22px;
+                Text {
+                    x: 10px;
+                    text: "Look";
+                    color: Theme.text-dim;
+                    font-size: 10px;
+                    font-weight: 700;
+                    vertical-alignment: center;
+                }
+            }
+            if live-knobs: VerticalLayout {
+                for item[i] in ["Lilac", "Instrument color"]: Rectangle {
+                    height: 24px;
+                    background: lta.has-hover ? Theme.panel-raised.brighter(0.3) : transparent;
+                    border-radius: 4px;
+                    Text {
+                        x: 10px;
+                        text: item;
+                        color: Theme.text;
+                        font-size: 11px;
+                        font-weight: 600;
+                        vertical-alignment: center;
+                    }
+                    if MacroLanes.look[deck] == i: Text {
+                        x: parent.width - self.width - 10px;
+                        text: "✓";
+                        color: Theme.accent;
+                        font-size: 11px;
+                        vertical-alignment: center;
+                    }
+                    lta := TouchArea {
+                        clicked => {
+                            MacroLanes.choose("look", deck, i);
+                            wave-menu.close();
+                        }
+                    }
+                }
+            }
+            // A fade in the look's color behind the scope, on or off.
+            if live-knobs: Rectangle {
+                height: 24px;
+                background: bta.has-hover ? Theme.panel-raised.brighter(0.3) : transparent;
+                border-radius: 4px;
+                Text {
+                    x: 10px;
+                    text: "Scope fade";
+                    color: Theme.text;
+                    font-size: 11px;
+                    font-weight: 600;
+                    vertical-alignment: center;
+                }
+                if MacroLanes.backdrop[deck] == 1: Text {
+                    x: parent.width - self.width - 10px;
+                    text: "✓";
+                    color: Theme.accent;
+                    font-size: 11px;
+                    vertical-alignment: center;
+                }
+                bta := TouchArea {
+                    clicked => {
+                        MacroLanes.choose("backdrop", deck, 1 - MacroLanes.backdrop[deck]);
+                        wave-menu.close();
+                    }
+                }
+            }
+            // How many octaves the Notes view shows.
+            if live-knobs: HorizontalLayout {
+                height: 26px;
+                spacing: 4px;
+                padding-left: 10px;
+                padding-right: 6px;
+                padding-bottom: 2px;
+                Text {
+                    text: "Octaves";
+                    color: Theme.text;
+                    font-size: 11px;
+                    font-weight: 600;
+                    vertical-alignment: center;
+                    horizontal-stretch: 1;
+                }
+                for n in [2, 3, 4]: Rectangle {
+                    property <bool> on: MacroLanes.octaves[deck] == n;
+                    width: 22px;
+                    border-radius: 4px;
+                    background: on ? Theme.accent : ota.has-hover ? Theme.panel-raised.brighter(0.3) : Theme.panel-raised.brighter(0.12);
+                    Text {
+                        text: n;
+                        color: on ? Theme.f-ffffff : Theme.text;
+                        font-family: "Inter Tabular";
+                        font-size: 11px;
+                        font-weight: 700;
+                    }
+                    ota := TouchArea {
+                        clicked => { MacroLanes.choose("octaves", deck, n); }
                     }
                 }
             }
@@ -529,8 +643,11 @@ component Waveform inherits Rectangle {
             }
         }
     }
-    // The switch between the note roll and the macro lanes.
+    // The switch between the instrument deck's views: Wave, Knobs, Notes.
+    // Its icon shows the view now (each icon its own Path: a Path doesn't
+    // redraw when its commands change).
     if live-knobs: Rectangle {
+        property <color> ink: live-view > 0 ? Theme.accent : kta.has-hover ? Theme.text : Theme.text-dim;
         x: parent.width - self.width - 6px;
         y: 4px;
         width: 24px;
@@ -538,21 +655,43 @@ component Waveform inherits Rectangle {
         border-radius: 4px;
         background: kta.pressed ? Theme.control-pressed : kta.has-hover ? Theme.n-2a2b2e : Theme.s-000000a0;
         border-width: 1px;
-        border-color: macros ? Theme.accent : transparent;
-        // Three sliders: knobs as lines.
-        Path {
+        border-color: live-view > 0 ? Theme.accent : transparent;
+        // Wave: a waveform.
+        if live-view == 0: Path {
             width: 14px;
             height: 12px;
             viewbox-width: 14;
             viewbox-height: 12;
-            stroke: macros ? Theme.accent : kta.has-hover ? Theme.text : Theme.text-dim;
+            stroke: ink;
+            stroke-width: 1.3px;
+            fill: transparent;
+            commands: "M 0 6 L 2 6 M 2 4 L 2 8 M 4.5 1 L 4.5 11 M 7 3 L 7 9 M 9.5 0.5 L 9.5 11.5 M 12 4.5 L 12 7.5 M 12 6 L 14 6";
+        }
+        // Knobs: three sliders.
+        if live-view == 1: Path {
+            width: 14px;
+            height: 12px;
+            viewbox-width: 14;
+            viewbox-height: 12;
+            stroke: ink;
             stroke-width: 1.3px;
             fill: transparent;
             commands: "M 0 2 L 14 2 M 0 6 L 14 6 M 0 10 L 14 10 M 4 0.5 L 4 3.5 M 10 4.5 L 10 7.5 M 6 8.5 L 6 11.5";
         }
+        // Notes: notes as capsules on rows.
+        if live-view == 2: Path {
+            width: 14px;
+            height: 12px;
+            viewbox-width: 14;
+            viewbox-height: 12;
+            stroke: ink;
+            stroke-width: 2.2px;
+            fill: transparent;
+            commands: "M 1.5 10 L 6 10 M 5 6 L 12.5 6 M 8 2 L 11 2";
+        }
         kta := TouchArea {
             mouse-cursor: pointer;
-            clicked => { MacroLanes.toggle(deck); }
+            clicked => { MacroLanes.cycle(deck); }
         }
     }
     // A streamed track downloading to load here: its name and how far
@@ -2325,10 +2464,10 @@ export component AppWindow inherits Window {
                     // The decks share the room equally whatever they show: sized by
                     // their contents, a changing time or title would nudge the
                     // mixer sideways every frame.
-                    deck-a := Deck { beat-strip: true; deck: 0; info: decks[0]; spin: spin-1; overview: overview-1; horizontal-stretch: 1; min-width: 400px; preferred-width: 400px; }
+                    deck-a := Deck { shown: !library-expanded && layout == 0; beat-strip: true; deck: 0; info: decks[0]; spin: spin-1; overview: overview-1; horizontal-stretch: 1; min-width: 400px; preferred-width: 400px; }
                     if !external-mixer: Mixer { }
                     if external-mixer: ExternalMixer { }
-                    deck-b := Deck { beat-strip: true; deck: 1; info: decks[1]; spin: spin-2; overview: overview-2; mirrored: true; horizontal-stretch: 1; min-width: 400px; preferred-width: 400px; }
+                    deck-b := Deck { shown: !library-expanded && layout == 0; beat-strip: true; deck: 1; info: decks[1]; spin: spin-2; overview: overview-2; mirrored: true; horizontal-stretch: 1; min-width: 400px; preferred-width: 400px; }
                 }
 
                 // 2-Deck Basic: the lighter decks either side of the slim mixer, each
@@ -2348,7 +2487,7 @@ export component AppWindow inherits Window {
                         Rectangle {
                             height: lite-row;
                             lite-a := LiteDeck { width: parent.width; height: parent.height; visible: !lite-full-a; deck: 0; info: decks[0]; overview: overview-1; spin: spin-1; }
-                            if lite-full-a: Deck { width: parent.width; height: parent.height; deck: 0; info: decks[0]; spin: spin-1; overview: overview-1; }
+                            if lite-full-a: Deck { shown: lite; width: parent.width; height: parent.height; deck: 0; info: decks[0]; spin: spin-1; overview: overview-1; }
                         }
                         if PadsUi.visible: PadBarHalf { height: LiteUi.bar-height; deck: 0; info: decks[0]; }
                     }
@@ -2372,7 +2511,7 @@ export component AppWindow inherits Window {
                         Rectangle {
                             height: lite-row;
                             LiteDeck { width: parent.width; height: parent.height; visible: !lite-full-b; deck: 1; info: decks[1]; overview: overview-2; mirrored: true; spin: spin-2; }
-                            if lite-full-b: Deck { width: parent.width; height: parent.height; deck: 1; info: decks[1]; spin: spin-2; overview: overview-2; mirrored: true; }
+                            if lite-full-b: Deck { shown: lite; width: parent.width; height: parent.height; deck: 1; info: decks[1]; spin: spin-2; overview: overview-2; mirrored: true; }
                         }
                         if PadsUi.visible: PadBarHalf { height: LiteUi.bar-height; deck: 1; info: decks[1]; mirrored: true; }
                     }
@@ -2686,6 +2825,7 @@ export component AppWindow inherits Window {
         if Tour.mode == 2: TourTip { width: root.width; height: root.height; }
 
         HoverTipView { width: root.width; height: root.height; }
+        KnobTipView { width: root.width; height: root.height; }
 
         // Map mode: a lilac edge round the window (it takes no clicks) and
         // the bar.
@@ -2719,6 +2859,11 @@ export component AppWindow inherits Window {
             height: root.height;
         }
         if MixedSetUi.open: MixedSetEditor {
+            width: root.width;
+            height: root.height;
+        }
+        // Over everything: it answers a quit, whatever else is open.
+        if QuitPrompt.open: QuitDialog {
             width: root.width;
             height: root.height;
         }

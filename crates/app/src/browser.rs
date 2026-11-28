@@ -669,6 +669,10 @@ pub struct Browser {
     db: Option<Library>,
     /// Where each track id is in `library`.
     index_of: HashMap<usize, usize>,
+    /// The decks' tracks as [`Browser::learn_analysis`] last saw them: one
+    /// still here unchanged holds nothing new, even if the library's copy
+    /// has moved on since (an import, a sync), so it isn't saved back.
+    learned: Vec<Arc<Track>>,
     /// Where each file is in `library`, for Files.
     path_index: HashMap<PathBuf, usize>,
     files: FilesState,
@@ -1425,6 +1429,7 @@ impl Browser {
             picks: Default::default(),
             db,
             index_of: HashMap::new(),
+            learned: Vec::new(),
             path_index: HashMap::new(),
             files: FilesState {
                 reader: files::Reader::start(),
@@ -4017,6 +4022,15 @@ impl Browser {
         crate::settings::set_open_folders(&open);
     }
 
+    /// A command or the MCP server (`opendj tag …`, an assistant) changed
+    /// the library from outside: read tracks, tags and lists again, so
+    /// nothing saves over the change from the copy held here.
+    pub fn changed_outside(&mut self) {
+        self.reload_library();
+        self.reload_tree(None);
+        self.refresh_rows_keeping_current();
+    }
+
     /// Rebuilds the tree from the database, keeping the selection where it can.
     fn reload_tree(&mut self, select: Option<i64>) {
         if self.tree != COLLECTION {
@@ -5084,6 +5098,21 @@ impl Browser {
         self.library.get(index).is_some_and(|t| !t.info.missing)
     }
 
+    /// Loads the collection track with id `id` onto `deck`, as the LOAD
+    /// buttons do (for the phone remote). False when it isn't there or its
+    /// file is missing.
+    pub fn load_id_onto(&mut self, deck: usize, id: usize) -> bool {
+        let Some(&index) = self.index_of.get(&id) else {
+            return false;
+        };
+        if deck >= NUM_DECKS || !self.playable(index) {
+            return false;
+        }
+        self.adopt(&[index]);
+        self.engine.load_track(deck, self.library[index].clone());
+        true
+    }
+
     fn load_to_free_deck(&self, id: usize) {
         if !self.playable(id) {
             return;
@@ -5161,6 +5190,8 @@ impl Browser {
     pub fn learn_analysis(&mut self, loaded: &[Option<Arc<Track>>]) {
         let mut changed = HashSet::new();
         let saved = self.saved();
+        // Forget tracks no deck holds any more.
+        self.learned.retain(|s| Arc::strong_count(s) > 1);
         for t in loaded.iter().flatten() {
             // Its mini waveform, filling in as the deck analyses it, in its
             // row and in Info.
@@ -5174,17 +5205,34 @@ impl Browser {
                     self.fill_info_wave(&app);
                 }
             }
-            if t.bpm <= 0.0 {
+            // A deck's track only changes when it loads, is analysed or the
+            // DJ edits it; the same one again is not an edit, though the
+            // library may have taken a newer grid from an import meanwhile.
+            if t.bpm <= 0.0 || self.learned.iter().any(|s| Arc::ptr_eq(s, t)) {
                 continue;
             }
             let Some(&i) = self.index_of.get(&t.id) else {
                 continue;
             };
+            self.learned.push(t.clone());
             let entry = &self.library[i];
             // An analysed grid arrives with the analysis; a fixed grid that
             // differs from the library's was edited on the deck.
-            let analysed = !t.info.fixed_grid && !t.grid.is_empty() && t.grid != entry.grid;
-            let edited = t.info.fixed_grid && t.grid != entry.grid && !t.grid.is_empty();
+            // Reset can give back the same grid the library keeps as the
+            // DJ's or an import's (an edit that ended where analysis had it):
+            // it still goes back to being the analysed grid.
+            let back_to_analysis = t.info.grid_analysed
+                && t.info.grid_from == "analysis"
+                && !matches!(entry.info.grid_from.as_str(), "" | "analysis");
+            let analysed = !t.info.fixed_grid
+                && !t.grid.is_empty()
+                && (t.grid != entry.grid || back_to_analysis);
+            // Only a deck edit marks the grid as the DJ's: an imported grid a
+            // deck still holds is not one.
+            let edited = t.info.fixed_grid
+                && t.info.grid_from == "user"
+                && t.grid != entry.grid
+                && !t.grid.is_empty();
             let key_changed = entry.key != t.key || entry.info.key_detected != t.info.key_detected;
             let lock_changed = entry.info.grid_locked != t.info.grid_locked;
             let mode_changed = entry.info.grid_mode != t.info.grid_mode;
@@ -5715,7 +5763,7 @@ impl Browser {
     }
 
     /// Whether a key mixes harmonically with the track playing now's.
-    fn mixes_with_deck(&self, key: &str) -> bool {
+    pub(crate) fn mixes_with_deck(&self, key: &str) -> bool {
         self.deck_ref
             .and_then(|(_, k)| k)
             .zip(Key::parse(key))

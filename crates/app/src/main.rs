@@ -27,8 +27,8 @@ use opendj_engine::{
 use opendj_library::Library;
 use opendj_plugins::source::{QueryKind, SourceQuery};
 use opendj_waveform::{
-    steady_grid, wgpu, Extras, Frame, GpuTrack, GridSection, Mode, Palette, PhraseKind, TempoLabel,
-    WaveformRenderer, WaveformView, GRID_SECTIONS, MAX_TEMPOS,
+    steady_grid, wgpu, Extras, Frame, GpuTrack, GridSection, LiveLook, Mode, Palette, PhraseKind,
+    ScopeBackdrop, TempoLabel, WaveformRenderer, WaveformView, GRID_SECTIONS, MAX_TEMPOS,
 };
 use slint::{ComponentHandle, Model, ModelRc, SharedString, VecModel};
 use smooth::{FrameStats, FrameTimer, SmoothClock};
@@ -40,6 +40,7 @@ mod app_menu;
 mod appearance;
 mod apple_music;
 mod art;
+mod arturia;
 mod audio_plugins;
 mod automix;
 mod automix_order;
@@ -57,14 +58,17 @@ mod file_drop;
 mod files;
 mod graphics;
 mod groove_box;
+mod hardware_synths;
 mod inbox;
 mod instrument_art;
 mod instrument_knobs;
 mod instrument_midi;
+mod instrument_scope;
 mod instrument_seq;
 mod instruments;
 mod karaoke_look;
 mod keep_going;
+mod knob_label;
 mod lastfm;
 mod layouts;
 mod list_picker;
@@ -89,6 +93,7 @@ mod now_playing;
 mod now_playing_view;
 mod osc;
 mod osc_events;
+mod paging;
 mod plugin_display;
 mod prefs;
 mod prep_click;
@@ -96,7 +101,9 @@ mod presets;
 mod put_back;
 mod quality;
 mod quick_search;
+mod quit_prompt;
 mod remote;
+mod remote_deck;
 mod room_eq;
 mod sampler;
 mod scrobble;
@@ -635,6 +642,21 @@ const DECK_COLORS: [[f32; 4]; NUM_DECKS] = [
     [1.0, 0.839, 0.039, 1.0],
 ];
 
+/// The Mixer strips' palette (StripColors.palette in deck.slint), as sRGB:
+/// an instrument's own color is a place in it.
+const STRIP_PALETTE: [u32; 16] = [
+    0xff6b5e, 0xff9f0a, 0xffd60a, 0x30d158, 0x64d2ff, 0x5e5ce6, 0xbf5af2, 0xff375f, 0xff8fab,
+    0xc9a27e, 0xb4e05a, 0x63e6be, 0x7cc4ff, 0xb69cff, 0xff7ae1, 0x98989d,
+];
+
+/// A place in [`STRIP_PALETTE`] as RGBA from 0 to 1 (wrapping, as the
+/// palette does).
+fn strip_color(index: i32) -> [f32; 4] {
+    let hex = STRIP_PALETTE[index.rem_euclid(16) as usize];
+    let c = |shift: u32| ((hex >> shift) & 0xff) as f32 / 255.0;
+    [c(16), c(8), c(0), 1.0]
+}
+
 /// Seconds shown across a live deck's scrolling waveform (an input, an
 /// instrument, the Groove Box), whose trace keeps about this much. Track
 /// decks follow the shared zoom (waveform_zoom.rs), which starts here too.
@@ -664,6 +686,14 @@ fn main() {
         list_controls();
         return;
     }
+    // `opendj search …`, `opendj mcp`: library commands, run headless
+    // before the single-instance check, so they work beside a running app.
+    if let Some(command) = std::env::args()
+        .nth(1)
+        .filter(|a| opendj_mcp::is_command(a))
+    {
+        std::process::exit(library_command(&command));
+    }
     // Before the log opens: a second openDJ would start a new log over the
     // running one's, then fight it for the audio interface.
     if !single_instance::check() {
@@ -676,6 +706,39 @@ fn main() {
         diagnostics::startup_failed(&e, graphics.pending());
         std::process::exit(1);
     }
+}
+
+/// Runs a library command from [`opendj_mcp`] and returns its exit code.
+fn library_command(command: &str) -> i32 {
+    // A release build on Windows has no console of its own; print into the
+    // terminal that started it, unless output already goes to a pipe (an
+    // assistant running `opendj mcp`).
+    #[cfg(windows)]
+    if command != "mcp" {
+        use windows_sys::Win32::System::Console::{
+            AttachConsole, GetStdHandle, ATTACH_PARENT_PROCESS, STD_OUTPUT_HANDLE,
+        };
+        // SAFETY: plain system calls on this process's own handles.
+        unsafe {
+            let out = GetStdHandle(STD_OUTPUT_HANDLE);
+            if out.is_null() || out == windows_sys::Win32::Foundation::INVALID_HANDLE_VALUE {
+                AttachConsole(ATTACH_PARENT_PROCESS);
+            }
+        }
+    }
+    #[cfg(not(windows))]
+    let _ = command;
+    let Some(dir) = settings::config_dir() else {
+        eprintln!("Can't find openDJ's settings folder");
+        return 1;
+    };
+    let config = opendj_mcp::Config {
+        library: opendj_library::default_path(&dir),
+        marker: Some(opendj_mcp::change_marker(&dir)),
+        grouping: settings::field_names().grouping,
+    };
+    let args: Vec<String> = std::env::args().skip(1).collect();
+    opendj_mcp::cli::run(&args, &config)
 }
 
 fn run(graphics: Rc<graphics::Choice>) -> Result<(), Box<dyn std::error::Error>> {
@@ -863,6 +926,7 @@ fn run(graphics: Rc<graphics::Choice>) -> Result<(), Box<dyn std::error::Error>>
     mixer_picker::install(&app, engine.clone());
     presets::install(&app, engine.clone(), registry.clone());
     instrument_knobs::install(&app, engine.clone());
+    let _hardware_synths = hardware_synths::install(&app, engine.clone(), registry.clone());
     let _knob_page = instrument_knobs::follow_page(&app, &registry);
     let _preset_keys = presets::follow_controllers(&app);
     instrument_seq::install(&app, registry.clone());
@@ -895,6 +959,7 @@ fn run(graphics: Rc<graphics::Choice>) -> Result<(), Box<dyn std::error::Error>>
         let counter = app.global::<BeatCounter>();
         counter.set_mode(beat_counter_mode());
         track_end::load();
+        quit_prompt::load();
         wave_look::load();
         wave_look::install(&app);
         let app_weak = app.as_weak();
@@ -1290,7 +1355,9 @@ fn run(graphics: Rc<graphics::Choice>) -> Result<(), Box<dyn std::error::Error>>
         let (weak, view) = (app.as_weak(), engine.instrument_view());
         let mut last_held = u128::MAX;
         let mut quiet = false;
-        let mut last_choice = (false, false);
+        let mut last_choice = (false, false, instrument_scope::Style::Smooth);
+        let mut scope = instrument_scope::Scope::default();
+        instrument_scope::install(&app);
         instrument_timer.start(
             slint::TimerMode::Repeated,
             Duration::from_millis(40),
@@ -1306,20 +1373,22 @@ fn run(graphics: Rc<graphics::Choice>) -> Result<(), Box<dyn std::error::Error>>
                     ui.set_held(slint::ModelRc::from(keys.as_slice()));
                 }
                 let (freq, post) = (ui.get_scope_freq(), ui.get_scope_post());
+                let style = instrument_scope::Style::from_index(ui.get_scope_style());
                 view.set_post(post);
-                let scope = view.scope();
-                let silent = scope.iter().all(|&(lo, hi)| lo == 0.0 && hi == 0.0);
-                if silent && quiet && (freq, post) == last_choice {
+                let silent = view.scope().iter().all(|&(lo, hi)| lo == 0.0 && hi == 0.0);
+                let choice = (freq, post, style);
+                if silent && quiet && choice == last_choice && (!freq || scope.settled()) {
                     return;
                 }
                 quiet = silent;
-                last_choice = (freq, post);
-                let path = if freq {
-                    spectrum_path(&view.spectrum(64))
+                last_choice = choice;
+                let frame = if freq {
+                    scope.spectrum(&instrument_scope::spectrum_db(&view), style)
                 } else {
-                    scope_path(&scope)
+                    scope.wave(&view.wave())
                 };
-                ui.set_scope(path.into());
+                ui.set_scope(frame.fill.into());
+                ui.set_scope_line(frame.line.into());
             },
         );
     }
@@ -1440,6 +1509,33 @@ fn run(graphics: Rc<graphics::Choice>) -> Result<(), Box<dyn std::error::Error>>
         );
         timer
     };
+    // Library commands and the MCP server (`opendj tag …`) touch a marker
+    // file after a change; the browser reads the library again when it
+    // moves. They also learn here whether a deck plays.
+    let _library_marker_timer = settings::config_dir().map(|dir| {
+        let marker = opendj_mcp::change_marker(&dir);
+        let modified = |p: &std::path::Path| std::fs::metadata(p).and_then(|m| m.modified()).ok();
+        let mut seen = modified(&marker);
+        let browser = browser.clone();
+        let timer = slint::Timer::default();
+        timer.start(
+            slint::TimerMode::Repeated,
+            std::time::Duration::from_secs(1),
+            move || {
+                // Command-line stems and analysis wait while a deck plays.
+                opendj_engine::background::publish_playing();
+                let now = modified(&marker);
+                // Busy (a menu open): try again on the next tick.
+                if now != seen {
+                    if let Ok(mut b) = browser.try_borrow_mut() {
+                        seen = now;
+                        b.changed_outside();
+                    }
+                }
+            },
+        );
+        timer
+    });
     // For the system's Now Playing (installed with the mini player below).
     let media_tracks = engine.loaded_tracks();
     // For Player's Now Playing view (installed with the mini player below).
@@ -1497,21 +1593,92 @@ fn run(graphics: Rc<graphics::Choice>) -> Result<(), Box<dyn std::error::Error>>
     let loaded = engine.loaded_tracks();
     let visual = engine.visual_positions();
 
-    // The switch on an instrument or Groove Box deck's waveform between its
-    // notes or steps and its knobs as macro lanes.
+    // An instrument deck's large waveform: its view (Wave, Knobs or Notes,
+    // the button at its top right steps through them), and from its
+    // right-click menu its look, the Notes view's octaves and the scope's
+    // backdrop, a deck each, kept in the settings.
     {
-        let app_weak = app.as_weak();
-        app.global::<MacroLanes>().on_toggle(move |deck| {
-            let Some(app) = app_weak.upgrade() else {
-                return;
-            };
-            let ui = app.global::<MacroLanes>();
-            let mut shown: Vec<bool> = ui.get_shown().iter().collect();
-            if let Some(s) = shown.get_mut(deck.max(0) as usize) {
-                *s = !*s;
+        /// Each list: its settings key, its choices (from `first`), its
+        /// default.
+        #[derive(Clone, Copy, PartialEq)]
+        enum List {
+            View,
+            Look,
+            Octaves,
+            Backdrop,
+        }
+        impl List {
+            fn spec(self) -> (&'static str, i32, i32, i32) {
+                match self {
+                    List::View => ("instrument_wave_view", 0, 2, 0),
+                    List::Look => ("instrument_wave_look", 0, 1, 0),
+                    List::Octaves => (
+                        "instrument_wave_octaves",
+                        2,
+                        4,
+                        live_trace::DEFAULT_OCTAVES as i32,
+                    ),
+                    List::Backdrop => ("instrument_wave_backdrop", 0, 1, 0),
+                }
             }
-            ui.set_shown(ModelRc::new(VecModel::from(shown)));
+            fn get(self, ui: &MacroLanes) -> ModelRc<i32> {
+                match self {
+                    List::View => ui.get_view(),
+                    List::Look => ui.get_look(),
+                    List::Octaves => ui.get_octaves(),
+                    List::Backdrop => ui.get_backdrop(),
+                }
+            }
+            fn set(self, ui: &MacroLanes, list: Vec<i32>) {
+                let list = ModelRc::new(VecModel::from(list));
+                match self {
+                    List::View => ui.set_view(list),
+                    List::Look => ui.set_look(list),
+                    List::Octaves => ui.set_octaves(list),
+                    List::Backdrop => ui.set_backdrop(list),
+                }
+            }
+        }
+        let ui = app.global::<MacroLanes>();
+        for list in [List::View, List::Look, List::Octaves, List::Backdrop] {
+            let (key, first, last, default) = list.spec();
+            let v = settings::load()[key].clone();
+            let saved = (0..NUM_DECKS)
+                .map(|d| {
+                    v[d].as_i64()
+                        .map_or(default, |n| (n as i32).clamp(first, last))
+                })
+                .collect();
+            list.set(&ui, saved);
+        }
+        // Sets deck `deck`'s entry in one of the lists, and saves it.
+        let pick = |app: &AppWindow, list: List, deck: i32, to: &dyn Fn(i32) -> i32| {
+            let ui = app.global::<MacroLanes>();
+            let (key, first, last, _) = list.spec();
+            let mut values: Vec<i32> = list.get(&ui).iter().collect();
+            if let Some(v) = values.get_mut(deck.max(0) as usize) {
+                *v = to(*v).clamp(first, last);
+            }
+            settings::set(key, serde_json::json!(values));
+            list.set(&ui, values);
             app.window().request_redraw();
+        };
+        let app_weak = app.as_weak();
+        ui.on_cycle(move |deck| {
+            if let Some(app) = app_weak.upgrade() {
+                pick(&app, List::View, deck, &|v| (v + 1) % 3);
+            }
+        });
+        let app_weak = app.as_weak();
+        ui.on_choose(move |what, deck, value| {
+            let list = match what.as_str() {
+                "look" => List::Look,
+                "octaves" => List::Octaves,
+                _ => List::Backdrop,
+            };
+            if let Some(app) = app_weak.upgrade() {
+                pick(&app, list, deck, &|_| value);
+            }
         });
     }
 
@@ -1532,9 +1699,7 @@ fn run(graphics: Rc<graphics::Choice>) -> Result<(), Box<dyn std::error::Error>>
             step_lanes::GrooveHandles::new(&registry, d)
         }));
         let mut knobs = Some(macro_lanes::KnobHandles::new(&registry));
-        let scale_mask = registry
-            .get("[Instrument1]", "scale_mask")
-            .expect("the instrument's scale mask");
+        let mut paging = paging::Paging::new(&registry);
         app.window()
             .set_rendering_notifier(move |state, api| match (state, api) {
                 (
@@ -1567,7 +1732,6 @@ fn run(graphics: Rc<graphics::Choice>) -> Result<(), Box<dyn std::error::Error>>
                         steps: steps.take(),
                         grooves: grooves.take().expect("groove handles"),
                         knobs: knobs.take().expect("knob handles"),
-                        scale_mask: scale_mask.clone(),
                         macros: Default::default(),
                         knobs_moved: Default::default(),
                         live_tracks: Default::default(),
@@ -1600,7 +1764,7 @@ fn run(graphics: Rc<graphics::Choice>) -> Result<(), Box<dyn std::error::Error>>
                         scale,
                         frame_timer,
                         clocks,
-                        ui_load::take_report,
+                        || format!("{}, {}", ui_load::take_report(), paging.report()),
                     );
                 }
                 (slint::RenderingState::AfterRendering, _) => {
@@ -1652,6 +1816,22 @@ fn run(graphics: Rc<graphics::Choice>) -> Result<(), Box<dyn std::error::Error>>
     let play_controls: Vec<ControlHandle> = (0..NUM_DECKS)
         .filter_map(|d| registry.get(&deck_group(d), "play"))
         .collect();
+    // Closing the window or picking Quit mid-set asks first.
+    {
+        let play = play_controls.clone();
+        let recorder = recorder.clone();
+        let broadcast = broadcast.clone();
+        quit_prompt::install(&app, move || quit_prompt::Busy {
+            decks: play
+                .iter()
+                .enumerate()
+                .filter(|(_, c)| c.get() > 0.5)
+                .map(|(i, _)| i + 1)
+                .collect(),
+            recording: recorder.is_recording(),
+            on_air: broadcast.as_ref().is_some_and(|b| b.is_on_air()),
+        });
+    }
     {
         let update = update.clone();
         let installing = installing.clone();
@@ -3056,15 +3236,14 @@ struct Gpu {
     frame_stats: FrameStats,
     /// The sound of decks playing live, and each one's waveform on the GPU.
     live: Option<live_trace::LiveTraces>,
-    /// The notes the Instrument input holds, for its deck's note roll.
+    /// The notes the Instrument input holds and its sound, for its deck's
+    /// Notes view and scope.
     instrument: Arc<opendj_engine::InstrumentView>,
     /// The Groove Box decks' step lanes, and their Groove Boxes' controls.
     steps: Option<step_lanes::StepLanes>,
     grooves: [step_lanes::GrooveHandles; NUM_DECKS],
     /// The knobs the macro lanes follow, and their values so far.
     knobs: macro_lanes::KnobHandles,
-    /// The instrument's scale now, whose rows its note roll tints.
-    scale_mask: ControlHandle,
     macros: macro_lanes::MacroLanes,
     /// Which of the knobs drew a line last, as the list beside them shows.
     knobs_moved: [bool; macro_lanes::KNOBS],
@@ -3180,7 +3359,12 @@ impl Gpu {
         let mut changed = !self.images_set;
         self.moving = false;
         let four = app.get_layout() == FOUR_DECK_LAYOUT;
-        let macros_shown = app.global::<MacroLanes>().get_shown();
+        let views = app.global::<MacroLanes>().get_view();
+        let looks = app.global::<MacroLanes>().get_look();
+        let octaves = app.global::<MacroLanes>().get_octaves();
+        let backdrops = app.global::<MacroLanes>().get_backdrop();
+        // The instrument's own color, for the outline look.
+        let own_color = strip_color(app.global::<InstrumentsUi>().invoke_color_index());
         // The large waveforms' shared zoom, gliding to a new step: the next
         // frame comes at once until it gets there.
         let (zoom, gliding) = waveform_zoom::now(now);
@@ -3381,22 +3565,26 @@ impl Gpu {
             if d >= 2 && !four {
                 continue;
             }
-            // An instrument deck's notes, for its note roll.
+            // An instrument deck's notes, for its Notes view.
             let held = (decks.0[d].live_input.get().round() == INSTRUMENT_INPUT)
                 .then(|| self.instrument.held());
-            if let (Some(_), Some(traces)) = (held, self.live.as_mut()) {
-                traces.set_scale(d, self.scale_mask.get().round() as u16);
-            }
+            // Its view: 0 the waveform (Wave), 1 its knobs, 2 its notes.
+            let view = views.row_data(d).unwrap_or(0);
             let window = live[d]
                 .then(|| {
                     let color = DECK_COLORS[d];
-                    self.live
-                        .as_mut()
-                        .and_then(|t| t.window(d, now, held, color))
+                    self.live.as_mut().and_then(|t| {
+                        let octaves = octaves.row_data(d).unwrap_or(4).clamp(2, 4) as u8;
+                        t.window(d, now, held, octaves, color)
+                    })
                 })
                 .flatten();
-            // A Groove Box deck's step lanes, in place of a note roll.
+            // A Groove Box deck's step lanes; an instrument deck's notes in
+            // its Notes view only.
             let window = window.map(|mut w| {
+                if view != 2 || groove[d] {
+                    w.lanes = None;
+                }
                 if let (true, Some(steps)) = (groove[d], self.steps.as_mut()) {
                     let state = self.grooves[d].state();
                     let start = w.clock - w.play_seconds;
@@ -3409,7 +3597,7 @@ impl Gpu {
             // is on (2-Deck Basic only).
             let page = (held.is_some() && !groove[d] && !four)
                 .then(|| app.global::<InstrumentsUi>().get_knob_page().max(0) as usize)
-                .filter(|_| macros_shown.row_data(d).unwrap_or(false));
+                .filter(|_| view == 1);
             let window = match (window, page) {
                 (Some(mut w), Some(page)) => {
                     let values = self.knobs.values(page);
@@ -3431,6 +3619,24 @@ impl Gpu {
                 }
             };
             self.scrolling[d].set_live(window.is_some());
+            // An instrument deck in its own look, with its scope right of
+            // the play line.
+            let instrument = window.is_some() && held.is_some() && !groove[d];
+            self.scrolling[d].set_live_look(match (instrument, looks.row_data(d)) {
+                (false, _) => LiveLook::Track,
+                (true, Some(1)) => LiveLook::Colored(own_color),
+                (true, _) => LiveLook::Lilac,
+            });
+            self.scrolling[d].set_scope_backdrop(if backdrops.row_data(d) == Some(1) {
+                ScopeBackdrop::Fade
+            } else {
+                ScopeBackdrop::None
+            });
+            self.scrolling[d].set_scope(
+                instrument
+                    .then(|| live_trace::scope_points(&self.instrument.wave()))
+                    .flatten(),
+            );
             // Grid edit mode (Prep's deck 1 always), while the grid is unlocked.
             let prep_deck = prep_shown && d == 0;
             let h = &decks.0[d];
@@ -3440,6 +3646,9 @@ impl Gpu {
                 self.scrolling[d].set_lanes(None);
             }
             if let Some(w) = window {
+                // An earlier track's audio is no use to a live deck.
+                self.samples[d] = None;
+                self.scrolling[d].set_samples(None);
                 let leader = leader.map(|l| (l, clocks[l].0));
                 self.draw_live(d, w, leader, show_flags, tracks, decks, scale);
                 continue;
@@ -3740,49 +3949,6 @@ fn loop_label(beats: f64) -> SharedString {
 pub(crate) fn export_mixcloud(app: &AppWindow) {
     app.global::<FilesUi>()
         .invoke_export_mixcloud(app.get_current_track());
-}
-
-/// Path commands for the instrument's scope in a 128 by 32 box: its
-/// outline, along each bin's highest sample and back along the lowest.
-fn scope_path(bins: &[(f32, f32)]) -> String {
-    use std::fmt::Write;
-    let y = |v: f32| 16.0 - 15.0 * v.clamp(-1.0, 1.0);
-    let last = bins.len().saturating_sub(1).max(1) as f32;
-    let x = |i: usize| i as f32 * 128.0 / last;
-    let mut out = String::with_capacity(bins.len() * 28);
-    for (i, &(_, hi)) in bins.iter().enumerate() {
-        let _ = write!(
-            out,
-            "{} {:.1} {:.1} ",
-            if i == 0 { 'M' } else { 'L' },
-            x(i),
-            y(hi)
-        );
-    }
-    for (i, &(lo, _)) in bins.iter().enumerate().rev() {
-        let _ = write!(out, "L {:.1} {:.1} ", x(i), y(lo));
-    }
-    out.push('Z');
-    out
-}
-
-/// Path commands for the instrument's spectrum in the scope's 128 by 32
-/// box: an area rising from the bottom, low notes on the left.
-fn spectrum_path(bands: &[f32]) -> String {
-    use std::fmt::Write;
-    let last = bands.len().saturating_sub(1).max(1) as f32;
-    let mut out = String::with_capacity(bands.len() * 16 + 16);
-    out.push_str("M 0 32 ");
-    for (i, &v) in bands.iter().enumerate() {
-        let _ = write!(
-            out,
-            "L {:.1} {:.1} ",
-            i as f32 * 128.0 / last,
-            32.0 - 31.0 * v.clamp(0.0, 1.0)
-        );
-    }
-    out.push_str("L 128 32 Z");
-    out
 }
 
 #[cfg(test)]
