@@ -1,6 +1,6 @@
 # Proposal
 
-Planned for: **v0.9.6**. Issue #1172, a user request (2026-11-26) after an assessment of Envelop for Live (E4L) and open-source spatial audio libraries.
+Planned for: **v0.9.7**. Issue #1172, a user request (2026-11-26) after an assessment of Envelop for Live (E4L) and open-source spatial audio libraries.
 
 ## Why
 
