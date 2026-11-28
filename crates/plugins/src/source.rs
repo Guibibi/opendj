@@ -335,7 +335,8 @@ pub trait SearchSource: Send {
 }
 
 /// The key of a source plugin's setting for where its downloads go. Left
-/// empty, they go to `Downloaded/<source name>` in the music folder. `~`
+/// empty, they go to `<source name>` in the Inbox stage folder, or
+/// `Downloaded/<source name>` in the music folder without one. `~`
 /// at the start is the home folder.
 pub const DOWNLOAD_FOLDER: &str = "download_folder";
 

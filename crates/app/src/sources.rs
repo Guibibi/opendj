@@ -707,7 +707,8 @@ pub struct Sources {
     anchor: Option<usize>,
     rows: Vec<Row>,
     /// The music folder; downloads go to `Downloaded/<source>/` in it
-    /// unless the source's settings name a folder.
+    /// when there's no Inbox stage folder and the source's settings name
+    /// no folder.
     music: Option<PathBuf>,
     list: Rc<VecModel<FoundRow>>,
     /// What the DJ typed in the shown source's set-up form, by setting.
@@ -2525,16 +2526,39 @@ fn keep(from: &Path, to: &Path) -> Result<(), String> {
 }
 
 /// Where a source's downloads go: its download folder setting, else
-/// `<music>/Downloaded/<source>`.
+/// `<source>` in the Inbox stage folder, else `<music>/Downloaded/<source>`.
 fn download_dir(id: &str, name: &str, music: Option<&Path>) -> Option<PathBuf> {
     let config = crate::settings::plugin_config(id);
-    folder_or_default(config.get(DOWNLOAD_FOLDER), name, music)
+    let folders = crate::settings::stage_folders();
+    let inbox = folders.folder(opendj_library::stages::Stage::Inbox);
+    folder_or_default(config.get(DOWNLOAD_FOLDER), name, inbox, music)
 }
 
-fn folder_or_default(set: &str, name: &str, music: Option<&Path>) -> Option<PathBuf> {
+/// The default download folder for source `name`, as Settings shows it.
+pub fn default_download_folder(name: &str) -> String {
+    let folders = crate::settings::stage_folders();
+    match folders.folder(opendj_library::stages::Stage::Inbox) {
+        Some(inbox) => inbox
+            .join(safe_name(name, "Downloads"))
+            .display()
+            .to_string(),
+        None => format!("Downloaded/{name}"),
+    }
+}
+
+fn folder_or_default(
+    set: &str,
+    name: &str,
+    inbox: Option<&Path>,
+    music: Option<&Path>,
+) -> Option<PathBuf> {
     let set = set.trim();
     if set.is_empty() {
-        return music.map(|m| m.join("Downloaded").join(safe_name(name, "Downloads")));
+        let base = match inbox {
+            Some(inbox) => inbox.to_path_buf(),
+            None => music?.join("Downloaded"),
+        };
+        return Some(base.join(safe_name(name, "Downloads")));
     }
     opendj_engine::paths::expand_tilde(set)
 }
@@ -2946,17 +2970,21 @@ mod tests {
     fn download_folders() {
         let music = Path::new("/m");
         assert_eq!(
-            folder_or_default("", "Soulseek", Some(music)),
+            folder_or_default("", "Soulseek", None, Some(music)),
             Some(PathBuf::from("/m/Downloaded/Soulseek"))
         );
-        assert_eq!(folder_or_default(" ", "Soulseek", None), None);
         assert_eq!(
-            folder_or_default("/data/slsk", "Soulseek", None),
+            folder_or_default("", "TIDAL Play", Some(Path::new("/sd/Inbox")), Some(music)),
+            Some(PathBuf::from("/sd/Inbox/TIDAL Play"))
+        );
+        assert_eq!(folder_or_default(" ", "Soulseek", None, None), None);
+        assert_eq!(
+            folder_or_default("/data/slsk", "Soulseek", Some(Path::new("/sd/Inbox")), None),
             Some(PathBuf::from("/data/slsk"))
         );
         let home = opendj_engine::paths::home_dir().unwrap();
         assert_eq!(
-            folder_or_default("~/Music/In", "Soulseek", None),
+            folder_or_default("~/Music/In", "Soulseek", None, None),
             Some(home.join("Music/In"))
         );
     }
