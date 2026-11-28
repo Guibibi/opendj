@@ -3646,6 +3646,9 @@ impl Gpu {
                 self.scrolling[d].set_lanes(None);
             }
             if let Some(w) = window {
+                // An earlier track's audio is no use to a live deck.
+                self.samples[d] = None;
+                self.scrolling[d].set_samples(None);
                 let leader = leader.map(|l| (l, clocks[l].0));
                 self.draw_live(d, w, leader, show_flags, tracks, decks, scale);
                 continue;
