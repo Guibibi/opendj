@@ -507,10 +507,22 @@ box narrows it. A track leaves the list once your collection has it; to
 take tracks off by hand, pick them (⌘A picks all) and right-click for
 **Remove from Wanted**.
 
+### Downloading Wanted tracks
+
+With the TIDAL add-on installed, right-click tracks on the Wanted list and
+choose **Download from TIDAL**. openDJ looks for each one on TIDAL by its
+ISRC, else by its title and a length within 3 seconds, and downloads only
+the same recording: a remix or a radio edit isn't taken instead. The row
+shows how far it got, then the track goes to the **Inbox** stage and comes
+off the Wanted list. A track TIDAL doesn't have says **Not on TIDAL** and
+stays on the list. **Download from** a download source (Soulseek, yt-dlp)
+searches that source instead. **Open in Spotify** (or the track's store)
+opens its page.
+
 ### Buying Wanted tracks
 
-Pick tracks on the Wanted list, right-click and choose **Buy…** (or **Buy
-N Tracks…**). openDJ looks for each track in the stores it knows: the
+Pick tracks on the Wanted list, right-click and choose **Buy Track** (or
+**Buy N Tracks**). openDJ looks for each track in the stores it knows: the
 artist's own site and Bandcamp, Mirlo, the iTunes Store, Qobuz, Bleep,
 Boomkat, Beatport, Juno Download, Traxsource and Amazon Music. It finds
 tracks by their ISRC on MusicBrainz, by Bandcamp's and the iTunes Store's

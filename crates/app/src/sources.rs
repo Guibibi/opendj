@@ -112,6 +112,24 @@ pub struct StreamPlay {
     pub service: String,
     pub stream_id: String,
     pub deck: Option<usize>,
+    /// A track from elsewhere (a Wanted row) looked for on another
+    /// service by name: `link` is then its own page, and only a result
+    /// that is the same recording is downloaded.
+    pub want: Option<WantMatch>,
+}
+
+/// What a track looked for on another service must match.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct WantMatch {
+    /// The site of the service to look on ("tidal.com").
+    pub site: &'static str,
+    /// The service as the DJ knows it ("TIDAL").
+    pub label: &'static str,
+    /// What to search for there: "Artist - Title".
+    pub query: String,
+    pub isrc: String,
+    /// Seconds; 0 when unknown.
+    pub duration: f64,
 }
 
 /// How fetching a [`StreamPlay`] goes.
@@ -1224,21 +1242,29 @@ impl Sources {
     /// back from [`Self::take_play_updates`]. Returns the source's name, if
     /// one takes it.
     pub fn play_link(&mut self, play: StreamPlay) -> Option<&'static str> {
-        let host = link_host(&play.link)?;
+        let host = match &play.want {
+            Some(w) => w.site,
+            None => link_host(&play.link)?,
+        };
         let s = self
             .sources
             .iter()
             .position(|x| x.cache.is_some() && x.sites.contains(&host))?;
         let name = self.sources[s].info.name;
+        // A wanted track is looked for by name; a streamed one by its link.
+        let text = match &play.want {
+            Some(w) => w.query.clone(),
+            None => play.link.clone(),
+        };
         let earlier = self.sources[s]
             .searches
             .iter()
-            .position(|x| x.query.text == play.link && x.error.is_none());
+            .position(|x| x.query.text == text && x.error.is_none());
         let i = match earlier {
             Some(i) => i,
             None => {
                 let query = SourceQuery {
-                    text: play.link.clone(),
+                    text,
                     kind: QueryKind::Track,
                     ..Default::default()
                 };
@@ -1280,17 +1306,18 @@ impl Sources {
             };
             if f.key.is_none() {
                 let search = &self.sources[f.s].searches[i];
-                match search.items.iter().find(|x| !x.folder) {
+                match pick(&search.items, &f.play) {
                     Some(found) => {
                         let key = found.key.clone();
                         f.key = Some(key.clone());
                         self.download_in(f.s, i, vec![key]);
                     }
                     None if search.done => {
-                        let why = search
-                            .error
-                            .clone()
-                            .unwrap_or_else(|| "Couldn't find it to download.".into());
+                        let why = match (&search.error, &f.play.want) {
+                            (Some(e), _) => e.clone(),
+                            (None, Some(w)) => format!("Not on {}", w.label),
+                            (None, None) => "Couldn't find it to download.".into(),
+                        };
                         self.tell(&f, FetchState::Failed(why));
                         continue;
                     }
@@ -2367,6 +2394,73 @@ pub fn needs_setup(settings: &[Setting], config: &PluginConfig) -> bool {
 /// Where playing sources keep their caches: `sources` in the app's cache
 /// folder, one folder per source.
 /// The host of a link, e.g. "tidal.com" for "https://tidal.com/browse/track/1".
+/// The result to download for `play`: the first file, or for a track
+/// looked for by name, the same recording (its ISRC, else its title and a
+/// length within 3 seconds). None rather than a guess.
+fn pick<'a>(items: &'a [Found], play: &StreamPlay) -> Option<&'a Found> {
+    let mut files = items.iter().filter(|x| !x.folder);
+    let Some(want) = &play.want else {
+        return files.next();
+    };
+    let isrc = isrc_key(&want.isrc);
+    if !isrc.is_empty() {
+        if let Some(found) = items
+            .iter()
+            .find(|x| !x.folder && isrc_key(&x.isrc) == isrc)
+        {
+            return Some(found);
+        }
+    }
+    files.find(|x| {
+        let same_length =
+            want.duration <= 0.0 || x.duration <= 0.0 || (want.duration - x.duration).abs() <= 3.0;
+        same_length && same_title(&x.title, &play.title)
+    })
+}
+
+fn isrc_key(s: &str) -> String {
+    s.chars()
+        .filter(char::is_ascii_alphanumeric)
+        .map(|c| c.to_ascii_uppercase())
+        .collect()
+}
+
+/// Whether two services' titles name the same track: the same letters
+/// and digits, or the same name and version, with "Original Mix" the same
+/// as none ("Kerala - Original Mix", "Kerala (Original Mix)", "Kerala").
+fn same_title(a: &str, b: &str) -> bool {
+    let (la, lb) = (letters(a), letters(b));
+    if !la.is_empty() && la == lb {
+        return true;
+    }
+    let (na, va) = name_and_version(a);
+    let (nb, vb) = name_and_version(b);
+    !na.is_empty() && na == nb && va == vb
+}
+
+/// A title's name and the version it gives in brackets or after " - ",
+/// as letters and digits; "original mix" counts as no version.
+fn name_and_version(s: &str) -> (String, String) {
+    let end = [" (", " [", " - "]
+        .iter()
+        .filter_map(|cut| s.find(cut))
+        .min()
+        .unwrap_or(s.len());
+    let version = letters(&s[end..]);
+    let version = match version.as_str() {
+        "originalmix" | "original" | "originalversion" => String::new(),
+        _ => version,
+    };
+    (letters(&s[..end]), version)
+}
+
+fn letters(s: &str) -> String {
+    s.chars()
+        .filter(|c| c.is_alphanumeric())
+        .flat_map(char::to_lowercase)
+        .collect()
+}
+
 fn link_host(link: &str) -> Option<&str> {
     let rest = link.split_once("://")?.1;
     let host = rest.split(['/', '?', '#']).next()?;
@@ -2964,6 +3058,51 @@ mod tests {
         // its other copy isn't tried either.
         drop_entry(&mut source, 1, "a");
         assert_eq!(auto_picks(&source, &source.searches[0]), ["c"]);
+    }
+
+    #[test]
+    fn same_titles_across_services() {
+        assert!(same_title("Kerala", "Kerala"));
+        assert!(same_title("Kerala - Original Mix", "Kerala (Original Mix)"));
+        assert!(same_title("Kerala", "Kerala (Original Mix)"));
+        assert!(!same_title("Kerala", "Kerala (Daniel Avery Remix)"));
+        assert!(!same_title("Kerala - Extended Mix", "Kerala"));
+        assert!(!same_title("Kerala", "Cirrus"));
+    }
+
+    #[test]
+    fn picks_the_same_recording_for_a_wanted_track() {
+        let file = |key: &str, title: &str, duration: f64, isrc: &str| Found {
+            key: key.into(),
+            title: title.into(),
+            duration,
+            isrc: isrc.into(),
+            ..Default::default()
+        };
+        let items = vec![
+            file("remix", "Kerala (Remix)", 300.0, "GB0000000002"),
+            file("radio", "Kerala", 200.0, ""),
+            file("same", "Kerala", 312.0, "GB0000000001"),
+        ];
+        let mut play = StreamPlay {
+            title: "Kerala".into(),
+            want: Some(WantMatch {
+                isrc: "gb-000-00-00001".into(),
+                duration: 311.0,
+                ..Default::default()
+            }),
+            ..Default::default()
+        };
+        assert_eq!(pick(&items, &play).map(|f| f.key.as_str()), Some("same"));
+        // No ISRC: the title and a length within 3 seconds.
+        play.want.as_mut().unwrap().isrc.clear();
+        assert_eq!(pick(&items, &play).map(|f| f.key.as_str()), Some("same"));
+        // Nothing close enough: none rather than a guess.
+        play.want.as_mut().unwrap().duration = 250.0;
+        assert_eq!(pick(&items, &play), None);
+        // A streamed track's own link: the first file.
+        play.want = None;
+        assert_eq!(pick(&items, &play).map(|f| f.key.as_str()), Some("remix"));
     }
 
     #[test]

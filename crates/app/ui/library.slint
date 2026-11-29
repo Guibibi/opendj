@@ -968,6 +968,14 @@ export global WantedUi {
     callback remove(first: int, last: int);
     // A row of the Wanted list: its page on the store or service.
     callback open(row: int);
+    // What opening a row's page is called: "Open in Spotify".
+    pure callback open-text(row: int) -> string;
+    // The service Wanted tracks can be downloaded from ("TIDAL"), when an
+    // add-on plays its tracks; empty when none does.
+    in property <string> downloads-service;
+    // Rows of the Wanted list are looked for on that service and
+    // downloaded when the same recording is there.
+    callback download-from(first: int, last: int);
 }
 
 // A store on the Buy sheet, with the tracks chosen to buy there.
@@ -5484,34 +5492,41 @@ component TrackList inherits Rectangle {
         count: menu-count;
         play => { activate(menu-row); }
     }
-    // Right-click on the Wanted list: open the page, download, or take the
-    // picked tracks off the list.
+    // Right-click on the Wanted list: buy, download from a service or a
+    // download source, open the page, or take the picked tracks off the list.
     wanted-menu := PopupWindow {
-        x: min(menu-x, root.width - 230px);
-        y: min(menu-y, root.height - 140px);
-        width: 220px;
+        x: min(menu-x, root.width - 270px);
+        y: min(menu-y, root.height - 200px);
+        width: 260px;
         close-policy: close-on-click-outside;
         MenuBackground {}
         VerticalLayout {
             padding: 6px;
             MenuLine {
-                text: menu-count > 1 ? "Buy " + menu-count + " Tracks…" : "Buy…";
+                text: menu-count > 1 ? "Buy " + menu-count + " Tracks" : "Buy Track";
                 clicked => {
                     BuyUi.start(menu-row, menu-row);
                     wanted-menu.close();
                 }
             }
-            if menu-count == 1: MenuLine {
-                text: "Open Page";
+            if WantedUi.downloads-service != "": MenuLine {
+                text: menu-count > 1 ? "Download " + menu-count + " from " + WantedUi.downloads-service : "Download from " + WantedUi.downloads-service;
                 clicked => {
-                    WantedUi.open(menu-row);
+                    WantedUi.download-from(menu-row, menu-row);
                     wanted-menu.close();
                 }
             }
             if StoreUi.downloads-to != "": MenuLine {
-                text: menu-count > 1 ? "Add " + menu-count + " Tracks to Downloads" : "Add to Downloads";
+                text: menu-count > 1 ? "Download " + menu-count + " from " + StoreUi.downloads-to : "Download from " + StoreUi.downloads-to;
                 clicked => {
                     StoreUi.download-tracks(menu-row, menu-row);
+                    wanted-menu.close();
+                }
+            }
+            if menu-count == 1: MenuLine {
+                text: WantedUi.open-text(menu-row);
+                clicked => {
+                    WantedUi.open(menu-row);
                     wanted-menu.close();
                 }
             }

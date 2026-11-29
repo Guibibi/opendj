@@ -14,7 +14,7 @@ use slint::Model;
 use opendj_engine::scan::read_track;
 
 use super::{open_in_browser, Browser, NUM_DECKS};
-use crate::sources::{FetchState, PlayUpdate, StreamPlay};
+use crate::sources::{FetchState, PlayUpdate, StreamPlay, WantMatch};
 use crate::spotify::StreamTrack;
 
 /// How long a failed fetch stays on its deck.
@@ -27,6 +27,12 @@ const FAILED_SHOWN: Duration = Duration::from_secs(8);
 pub struct RowFetches {
     by_link: HashMap<String, (f32, bool, Option<Instant>)>,
     shown: bool,
+    /// Wanted tracks being looked for on a service, by page: the service
+    /// ("TIDAL"), for their rows to say.
+    wanted: HashMap<String, &'static str>,
+    /// Wanted tracks that couldn't be got, by page: why ("Not on TIDAL").
+    /// Kept while the app runs.
+    missing: HashMap<String, String>,
 }
 
 /// A streamed track downloading to load onto a deck, as the deck shows it.
@@ -64,6 +70,7 @@ impl Browser {
             service: service.to_string(),
             stream_id: t.id.clone(),
             deck,
+            want: None,
         }
     }
 
@@ -127,6 +134,68 @@ impl Browser {
             .is_some_and(|(t, _)| self.plays_link(&t.page))
     }
 
+    /// "Download from TIDAL" on Wanted rows: each picked track is looked
+    /// for on the service by name and downloaded when the same recording
+    /// is there. Its row says how it goes.
+    pub(super) fn fetch_wanted(
+        &mut self,
+        first: usize,
+        last: usize,
+        site: &'static str,
+        label: &'static str,
+    ) {
+        let picked: Vec<opendj_library::Wanted> =
+            self.wanted_at(first, last).into_iter().cloned().collect();
+        for w in picked {
+            if self
+                .row_fetches
+                .by_link
+                .get(&w.page_url)
+                .is_some_and(|f| !f.1)
+            {
+                continue;
+            }
+            self.row_fetches.missing.remove(&w.page_url);
+            self.row_fetches.wanted.insert(w.page_url.clone(), label);
+            self.row_fetches
+                .by_link
+                .insert(w.page_url.clone(), (0.0, false, None));
+            // The first artist only: a service finds more that way.
+            let first_artist = w.artist.split(", ").next().unwrap_or_default();
+            self.stream_plays.push(StreamPlay {
+                link: w.page_url.clone(),
+                title: w.title.clone(),
+                artist: w.artist.clone(),
+                want: Some(WantMatch {
+                    site,
+                    label,
+                    query: super::wanted::search_text(first_artist, &w.title),
+                    isrc: w.isrc.clone(),
+                    duration: w.duration,
+                }),
+                ..Default::default()
+            });
+        }
+    }
+
+    /// What a Wanted row says where its store goes: how getting it from a
+    /// service goes, why that failed, or where it came from.
+    pub(super) fn wanted_detail(&self, w: &opendj_library::Wanted) -> String {
+        let page = &w.page_url;
+        let going = self.row_fetches.by_link.get(page).filter(|f| !f.1);
+        if let (Some(&(p, _, _)), Some(label)) = (going, self.row_fetches.wanted.get(page)) {
+            return if p > 0.0 {
+                format!("{label} {:.0}%", p * 100.0)
+            } else {
+                format!("Looking on {label}…")
+            };
+        }
+        match self.row_fetches.missing.get(page) {
+            Some(why) => why.clone(),
+            None => super::wanted::detail(w),
+        }
+    }
+
     /// Streamed tracks to fetch, for the frame loop to hand to the add-on.
     pub fn take_stream_plays(&mut self) -> Vec<StreamPlay> {
         std::mem::take(&mut self.stream_plays)
@@ -146,11 +215,19 @@ impl Browser {
                     f.0 = *p;
                 }
             }
-            FetchState::Failed(_) => {
+            FetchState::Failed(why) => {
                 self.row_fetches.by_link.insert(
                     u.play.link.clone(),
                     (0.0, true, Some(Instant::now() + FAILED_SHOWN)),
                 );
+                if let Some(w) = &u.play.want {
+                    let why = if why.starts_with("Not on ") {
+                        why.clone()
+                    } else {
+                        format!("{}: {why}", w.label)
+                    };
+                    self.row_fetches.missing.insert(u.play.link.clone(), why);
+                }
             }
             FetchState::Done(_) => {
                 self.row_fetches.by_link.remove(&u.play.link);
@@ -231,6 +308,22 @@ impl Browser {
             return;
         }
         self.row_fetches.shown = !self.row_fetches.by_link.is_empty();
+        if self.shows_wanted() {
+            for row in 0..self.list.row_count() {
+                let Some(super::StoreRow::Wanted(w)) = self.store.rows.get(row) else {
+                    continue;
+                };
+                let text = self.wanted_detail(w);
+                let Some(mut r) = self.list.row_data(row) else {
+                    continue;
+                };
+                if r.genre.as_str() != text {
+                    r.genre = text.into();
+                    self.list.set_row_data(row, r);
+                }
+            }
+            return;
+        }
         for row in 0..self.list.row_count() {
             let want = self
                 .stream_track(row)

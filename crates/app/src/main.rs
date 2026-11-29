@@ -1087,6 +1087,14 @@ fn run(graphics: Rc<graphics::Choice>) -> Result<(), Box<dyn std::error::Error>>
             .takes_links(SPOTIFY_SITE)
             .unwrap_or_default();
         ui.set_downloads_to(to.into());
+        // "Download from TIDAL" on Wanted rows, when an add-on plays TIDAL.
+        let service = if sources.borrow().takes_links(browser::TIDAL_SITE).is_some() {
+            "TIDAL"
+        } else {
+            ""
+        };
+        app.global::<WantedUi>()
+            .set_downloads_service(service.into());
         let b = browser.clone();
         ui.on_open_playlist(move |i| {
             if let Some(link) = b.borrow().spotify_playlist_link(i as usize) {

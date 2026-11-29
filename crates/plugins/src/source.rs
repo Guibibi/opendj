@@ -144,6 +144,9 @@ pub struct Found {
     /// download lands, relative to the folder it downloads into, e.g.
     /// "Bonobo/Migration/03 Kerala.flac". Lets the app find it in the cache.
     pub file: String,
+    /// The recording's ISRC, when the source knows it: how the app tells
+    /// the same recording apart from other versions.
+    pub isrc: String,
 }
 
 /// What a search has found so far.
