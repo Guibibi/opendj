@@ -3,8 +3,8 @@
 //! or picked from the catalog search downloads through the add-on that
 //! plays the service's tracks. The deck shows its title and artist and how
 //! the download goes over its waveform, then loads it. The file joins the
-//! collection in the Inbox and takes the streamed track's place in the
-//! lists it stood in.
+//! collection in the Inbox, takes the streamed track's place in the lists
+//! it stood in, and shows as in the collection wherever the track is listed.
 
 use std::collections::HashMap;
 use std::time::{Duration, Instant};
@@ -256,7 +256,13 @@ impl Browser {
                     None => self.add_browsed(read_track(0, &path)),
                 };
                 let Some(i) = index else { return };
+                // The download joins the collection, takes the streamed
+                // track's place in its lists, and every list showing that
+                // track shows it as in the collection from now on.
+                self.adopt(&[i]);
                 self.fill_placeholders(&u.play, i);
+                self.match_download(&u.play, i);
+                self.refresh_rows_keeping_current();
                 // Onto its deck, unless that started playing meanwhile.
                 let deck = deck.filter(|&d| !self.play[d].get_bool()).or_else(|| {
                     deck.and_then(|_| (0..self.decks_shown).find(|&d| !self.play[d].get_bool()))
@@ -288,11 +294,36 @@ impl Browser {
             Ok(lists) if !lists.is_empty() => {
                 if self.placed.entries.is_some() {
                     self.load_placed();
-                    self.refresh_rows();
                 }
             }
             Ok(_) => {}
             Err(e) => eprintln!("can't put the download in its lists: {e}"),
+        }
+    }
+
+    /// Remembers that the streamed track `play` fetched is the downloaded
+    /// track (an index into `library`), so the service's lists, searches
+    /// and imported lists show it as in the collection even when its tags
+    /// name it differently.
+    fn match_download(&mut self, play: &StreamPlay, i: usize) {
+        if play.service.is_empty()
+            || play.stream_id.is_empty()
+            || super::is_browsed(&self.library[i])
+        {
+            return;
+        }
+        let id = self.library[i].id;
+        if let Some(db) = &self.db {
+            if let Err(e) = db.set_stream_match(&play.service, &play.stream_id, Some(id), false) {
+                eprintln!("can't save the download's match: {e}");
+                return;
+            }
+        }
+        if let Some(st) = self.streams.iter_mut().find(|s| s.id == play.service) {
+            st.state.manual.insert(play.stream_id.clone(), Some(id));
+        }
+        if let Some(m) = self.placed.manual.get_mut(&play.service) {
+            m.insert(play.stream_id.clone(), Some(id));
         }
     }
 
