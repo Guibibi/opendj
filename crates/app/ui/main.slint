@@ -1,12 +1,13 @@
 import { BrowserFocus, BrowserPane } from "browser_focus.slint";
 import { Palette } from "std-widgets.slint";
 import { Theme, KeyNotation, CloseIcon } from "theme.slint";
-import { SectionTitle } from "pills.slint";
-import { DownbeatIcon, GridEditorBar, GridEditorUi } from "grid_editor.slint";
+import { ListRow, SectionTitle, TitledList } from "pills.slint";
+import { DownbeatIcon, GridEditIcon, GridEditorBar, GridEditorUi, StemsIcon, StemsUi } from "grid_editor.slint";
+import { StemsBar } from "stems_bar.slint";
 import { TourMark } from "tourmark.slint";
 import { Controls, ControlButton, VuMeter, ControlKnob, HoverTipView, HoverTip, KnobTipView, ViewSegment, SegmentLine, SegmentPill } from "controls.slint";
 import { Deck, DeckInfo, GridModePicker, PadsUi, KeyItem, EffectList, FxRow, FxTag, FxGroup, DeckActions, PhraseView, PhraseTip, BeatCounter, BeatCount, GrooveUi, GrooveKit, GrooveGenre, GrooveName } from "deck.slint";
-import { Mixer, ExternalMixer, AudioSettings, OutputRow, MixerMode, InputSettings, InputRow } from "mixer.slint";
+import { Mixer, ExternalMixer, AudioSettings, OutputRow, MixerMode, InputSettings, InputRow, ModeIcon } from "mixer.slint";
 import { MasterPanel, MicPanel, OnAirPanel, BroadcastState, BroadcastStation, AirTime } from "toppanels.slint";
 import { PlayerBar, PlayerDeck, PlayerMixer, TopSearch, QuickResults, QuickSearch, QuickRow } from "player.slint";
 export { QuickSearch, QuickRow, SleepUi } from "player.slint";
@@ -1411,19 +1412,11 @@ component FxButton inherits ViewSegment {
     in property <bool> folded;
     callback unfold();
     callback changed-to(on: bool);
-    // Lit while the FX bar shows: not while the grid editor has its place.
-    lit: on && !folded && !GridEditorUi.shown;
+    lit: on && !folded;
     tip: "FX bar";
     clicked => {
         if folded {
             unfold();
-        } else if GridEditorUi.shown {
-            // From the grid editor back to the effects.
-            GridEditorUi.shown = false;
-            if !on {
-                on = true;
-                changed-to(true);
-            }
         } else {
             on = !on;
             changed-to(on);
@@ -1435,25 +1428,90 @@ component FxButton inherits ViewSegment {
     TourMark { id: "ui,fx_button"; }
 }
 
-// Shows or hides the grid editor in the FX bar's place: beat lines with
-// the waveform's pencil, lit while it shows. Off, the FX bar comes back
-// (if it was on).
-component GridButton inherits ViewSegment {
-    lit: GridEditorUi.shown;
-    tip: "Grid editor";
-    clicked => { GridEditorUi.shown = !GridEditorUi.shown; }
+// Shows or hides the slot under the FX bar: the Stems bar (2-Deck) or the
+// grid editor. The icon is the bar it holds (the mixer's stems drum, or
+// beat lines with the pencil), lit while it shows; the caret picks one
+// from a short list. Closed, it remembers the last pick. In 4-Deck
+// (`grid-only`) it is only the grid editor, with no caret.
+component SlotButton inherits ViewSegment {
+    in property <bool> grid-only;
+    property <bool> grid: grid-only || GridEditorUi.shown || (!StemsUi.shown && StemsUi.last-grid);
+    lit: GridEditorUi.shown || (StemsUi.shown && !grid-only);
+    tip: grid ? "Grid editor" : "Stems bar";
+    pad: grid-only ? 10px : 8px;
+    function open(pick-grid: bool) {
+        StemsUi.last-grid = pick-grid;
+        if pick-grid {
+            GridEditorUi.shown = true;
+        } else {
+            GridEditorUi.shown = false;
+            StemsUi.shown = true;
+        }
+    }
+    clicked => {
+        if grid-only {
+            GridEditorUi.shown = !GridEditorUi.shown;
+        } else if root.lit {
+            StemsUi.last-grid = GridEditorUi.shown;
+            GridEditorUi.shown = false;
+            StemsUi.shown = false;
+        } else {
+            open(StemsUi.last-grid);
+        }
+    }
+    right-clicked => { if !grid-only { menu.show(); } }
     VerticalLayout {
         alignment: center;
+        if grid: GridEditIcon { ink: root.ink; }
+        if !grid: ModeIcon { mode: 1; ink: root.ink; width: 16px; height: 16px; }
+    }
+    // The caret: a short list of the two bars.
+    if !grid-only: Rectangle {
+        width: 10px;
         Path {
-            width: 16px;
-            height: 14px;
-            viewbox-width: 16;
-            viewbox-height: 14;
-            fill: transparent;
-            stroke: root.ink;
-            stroke-width: 1.4px;
+            width: 7px;
+            height: 4px;
+            viewbox-width: 7;
+            viewbox-height: 4;
+            commands: "M 0.5 0.5 L 3.5 3.5 L 6.5 0.5";
+            stroke: caret-ta.has-hover ? Theme.text : root.ink;
+            stroke-width: 1.3px;
             stroke-line-cap: round;
-            commands: "M 2 3 L 2 13 M 6 3 L 6 13 M 10 3 L 10 13 M 9.5 9.5 L 14 1.5 L 15.3 2.3 L 10.8 10.3 L 9.3 10.9 Z";
+            fill: transparent;
+        }
+        caret-ta := TouchArea {
+            x: -4px;
+            width: parent.width + 12px;
+            mouse-cursor: pointer;
+            clicked => { menu.show(); }
+        }
+    }
+    menu := PopupWindow {
+        x: 0;
+        y: root.height + 6px;
+        width: 180px;
+        TitledList {
+            title: "Show";
+            stems-row := ListRow {
+                selected: !root.grid;
+                clicked => { root.open(false); menu.close(); }
+                HorizontalLayout {
+                    padding-left: 8px;
+                    spacing: 9px;
+                    VerticalLayout { alignment: center; ModeIcon { mode: 1; ink: stems-row.ink; width: 16px; height: 16px; } }
+                    Text { text: "Stems"; color: stems-row.ink; font-size: 13px; vertical-alignment: center; }
+                }
+            }
+            grid-row := ListRow {
+                selected: root.grid;
+                clicked => { root.open(true); menu.close(); }
+                HorizontalLayout {
+                    padding-left: 8px;
+                    spacing: 9px;
+                    VerticalLayout { alignment: center; GridEditIcon { ink: grid-row.ink; } }
+                    Text { text: "Grid Editor"; color: grid-row.ink; font-size: 13px; vertical-alignment: center; }
+                }
+            }
         }
     }
 }
@@ -1733,10 +1791,12 @@ export component AppWindow inherits Window {
         : lite ? lite-row + (PadsUi.visible ? 1px + LiteUi.bar-height : 0px)
         : four ? (four-pads ? 330px : 247px) + 1px + 48px
         : prep ? 280px : 0px;
-    // The FX bar's row: two rows of effects in 2-Deck, or the grid editor's
-    // three in its place.
-    property <length> fx-bar-height: four ? 96px : GridEditorUi.shown ? 100px : 72px;
-    property <length> other-rows: 52px + 1px + 1px + deck-rows + 1px + (fx-bar-shown ? fx-bar-height + 1px : 0px) + 1px + 36px;
+    // The FX bar's row: two rows of effects in 2-Deck.
+    property <length> fx-bar-height: four ? 96px : 72px;
+    // The slot under it: the grid editor, or the Stems bar (2-Deck).
+    property <bool> slot-shown: (GridEditorUi.shown || (StemsUi.shown && !four)) && !prep && !player && !library-expanded;
+    property <length> slot-height: GridEditorUi.shown ? (four ? 96px : 100px) : 58px;
+    property <length> other-rows: 52px + 1px + 1px + deck-rows + 1px + (fx-bar-shown ? fx-bar-height + 1px : 0px) + (slot-shown ? slot-height + 1px : 0px) + 1px + 36px;
     // A short window gives way in order: the waveforms step down first
     // (wave-level), keeping about five tracks in the library. When even the
     // lowest step leaves fewer than about three, 4-Deck's pads fold, then
@@ -1759,7 +1819,7 @@ export component AppWindow inherits Window {
     changed fx-short => { if !fx-short { fx-unfold = false; } }
     property <bool> fx-unfold;
     property <bool> fx-folded: fx-short && !fx-unfold;
-    property <bool> fx-bar-shown: (fx-bar-visible || GridEditorUi.shown) && !prep && !fx-folded;
+    property <bool> fx-bar-shown: fx-bar-visible && !prep && !fx-folded;
     // The library keeps room for about five tracks under its header: a
     // step with less shows the highest one that fits, but never below 3
     // unless the DJ chose less. The chosen one comes back
@@ -2304,7 +2364,7 @@ export component AppWindow inherits Window {
                         SegmentLine { }
                         FxButton { on <=> root.fx-bar-visible; folded: fx-folded; unfold => { fx-unfold = true; } changed-to(on) => { fx-bar-visible-changed(on); } }
                         SegmentLine { }
-                        GridButton { }
+                        SlotButton { grid-only: layout == 2; }
                         if layout == 2 || layout == 4: SegmentLine { }
                         if layout == 2 || layout == 4: PadsButton { on <=> root.pads-visible; folded: pads-folded; unfold => { pads-unfold = true; } changed-to(on) => { pads-visible-changed(on); } }
                         if layout == 4: SegmentLine { }
@@ -2513,18 +2573,25 @@ export component AppWindow inherits Window {
             // bar hides it.
             FxBar {
                 four: four;
-                height: library-expanded || !fx-bar-shown || player || GridEditorUi.shown ? 0px : fx-bar-height;
-                visible: !library-expanded && fx-bar-shown && !player && !GridEditorUi.shown;
+                height: library-expanded || !fx-bar-shown || player ? 0px : fx-bar-height;
+                visible: !library-expanded && fx-bar-shown && !player;
             }
-            // The grid editor takes the FX bar's place while shown.
+            Rectangle { height: !library-expanded && fx-bar-shown && !player ? 1px : 0px; }
+
+            // Under the FX bar, one or the other: the grid editor, or the
+            // Stems bar (2-Deck).
             GridEditorBar {
                 decks: root.decks;
                 one: four;
-                height: library-expanded || !fx-bar-shown || player || !GridEditorUi.shown ? 0px : four ? 96px : 100px;
-                visible: !library-expanded && fx-bar-shown && !player && GridEditorUi.shown;
+                height: slot-shown && GridEditorUi.shown ? slot-height : 0px;
+                visible: slot-shown && GridEditorUi.shown;
             }
-
-            Rectangle { height: !library-expanded && fx-bar-shown && !player ? 1px : 0px; }
+            StemsBar {
+                decks: root.decks;
+                height: slot-shown && !GridEditorUi.shown ? slot-height : 0px;
+                visible: slot-shown && !GridEditorUi.shown;
+            }
+            Rectangle { height: slot-shown ? 1px : 0px; }
 
             browser := Browser {
                 narrow: browser-narrow;

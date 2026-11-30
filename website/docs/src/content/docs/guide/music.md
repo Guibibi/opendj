@@ -353,13 +353,15 @@ in lilac, and the pencil lights up. While you edit:
   (the beats stay where they are).
 - **Reset** goes back to the detected grid.
 - **Show Editor** opens the grid editor; **Hide Editor** closes it. The
-  grid icon (beat lines with a pencil) next to **FX** in the top bar does the
-  same.
+  last button in the top bar's view pill does the same (its caret picks
+  Stems or Grid Editor in 2-Deck).
 
 ### Grid editor
 
-The grid editor takes the FX bar's place. In 2-Deck it has deck 1's tools
-on the left and deck 2's on the right; in 4-Deck it shows the deck whose
+The grid editor shows under the FX bar, in the slot it shares with the
+[Stems bar](stems.md#stems-bar). In 2-Deck it has deck 1's tools on the left
+and deck 2's on the right, with the **Stems | Grid** switch between them;
+in 4-Deck it shows the deck whose
 pencil opened it, and Prep shows deck 1's. At each outer edge are the grid
 **Type** (click it to pick **Auto**, **Fixed** or **Flexible**) and
 **Reset**. Then four groups:

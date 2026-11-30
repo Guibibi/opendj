@@ -548,7 +548,7 @@ export component ModeMenu inherits Rectangle {
 
 // A knob mode's icon, 16 px: faders for EQ, a drum for stems, a contour
 // knob (ticks over a pointer knob) for sculpt.
-component ModeIcon inherits Rectangle {
+export component ModeIcon inherits Rectangle {
     in property <int> mode;
     in property <color> ink;
     width: 16px;

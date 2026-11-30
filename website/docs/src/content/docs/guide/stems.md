@@ -11,47 +11,61 @@ The stems play over the original track: with every stem on you hear the track
 exactly as it is, and turning a stem down only takes that stem out. Where a
 part of the track isn't separated yet, the original plays.
 
+## Stems bar
+
+In 2-Deck, the last button in the top bar's view pill shows the bar under the
+FX bar: the Stems bar or the grid editor, whichever was there last. Its icon
+says which (a drum for stems, beat lines with a pencil for the grid), and its
+caret (or a right-click) picks one from a short list. Each deck's side of
+the Stems bar has, from its outer edge:
+
+- the **HQ** ring (see [High quality stems](#high-quality-stems)),
+- **Vocals**, **Melody**, **Bass** and **Drums**, each a button and a level
+  slider. The button is lit in the stem's colour while it plays and dark
+  while it is muted: click it to mute or bring back the stem,
+  **Shift**-click to hear it alone (again for every stem). Drag the slider
+  for the stem's level; double-click it to reset,
+- **Acapella** over **Instrumental** at the deck's inner end: the vocals
+  alone, or everything but; press again for every stem.
+
+The Stems bar and the [grid editor](music.md#grid-editor) share the slot
+under the FX bar: the **Stems | Grid** switch in the middle of either one
+swaps them. The FX bar can show above either.
+
 ## Stems pads
 
-Open the **STEMS** pad page (right-click a pad tab to put it there). The pads
-are laid out as in VirtualDJ:
+Open the **STEMS** pad page (right-click a pad tab to put it there):
 
-| Vocal | Instru | Bass | Acapella |
+| Vocals | Melody | Bass | Drums |
 |---|---|---|---|
-| **Kick** | **HiHat** | **Stems FX** | **Instrumental** |
+| **Acapella** | **Instrumental** | **Vocal Echo** | **Drum Echo** |
 
-- **Vocal**, **Instru**, **Bass**, **Kick** and **HiHat** mute and unmute
-  their stem. A pad is lit while its stem plays.
+- **Vocals**, **Melody**, **Bass** and **Drums** mute and unmute their
+  stem. A pad is lit while its stem plays.
 - **Acapella** plays the vocals alone; press it again for every stem.
 - **Instrumental** plays everything but the vocals; press it again for every
   stem.
-- **Stems FX** switches the pads to echo out (the pad is lit while it's on).
-  See below.
+- **Vocal Echo** and **Drum Echo** echo that stem out (see below); press
+  again to bring it back dry.
 
-Set how loud each stem is with the mixer's knobs in stems mode (the **EQ**
-menu above the mixer).
+The mixer's knobs in stems mode (the **EQ** menu above the mixer) also set how
+loud each stem is.
 
-On the DDJ-FLX4, press **KEYBOARD** twice for the stems pads, in the same
-layout. **SHIFT** + a stem's pad plays that stem alone. On the Xone K2 and the
-FLX4, the EQ knobs turn the stems while the mixer is in stems mode.
+On the DDJ-FLX4, press **KEYBOARD** twice for the stems pads. **SHIFT** + a
+stem's pad plays that stem alone. On the Xone K2 and the FLX4, the EQ knobs
+turn the stems while the mixer is in stems mode.
 
 ## Echo out a stem
 
-Press **Stems FX** and the stem pads echo out instead of cutting:
+**Vocal Echo** and **Drum Echo** send that stem into an echo and mute it, so
+its echo rings on and fades while the rest plays dry. Press again to bring
+the stem back (any echo still ringing fades out by itself). The echo is half
+a beat, at the track's tempo, and the stem keeps playing for half a beat
+after the press, so the echo has something to repeat.
 
-- A stem's pad sends that stem into an echo and mutes it, so its echo rings
-  on and fades while the rest plays dry. Press it again to bring the stem
-  back (any echo still ringing fades out by itself).
-- **Instrumental** echoes out the vocals; **Acapella** echoes out everything
-  but the vocals. Press again to bring them back.
-- The echo is half a beat, at the track's tempo. Right-click **Stems FX** to
-  pick **Reverb** instead.
-- The stem keeps playing for half a beat after the press, so the echo has
-  something to repeat.
-
-The pads' corners show the effect, lit on the stems that are in it. Press
-**Stems FX** again for the normal pads. On the DDJ-FLX4, **Stems FX** is pad 7
-of the stems pads, as on screen.
+On the DDJ-FLX4, pad 7 of the stems pads switches them all to echo out:
+each stem's pad then echoes its stem out, **Instrumental** echoes out the
+vocals and **Acapella** everything but the vocals.
 
 Controllers can also use Mixxx's
 `[QuickEffectRack1_[ChannelN_StemM]],enabled` to send a stem into the echo,
@@ -74,10 +88,12 @@ crossfades to them in a fiftieth of a second, so nothing clicks even with a
 stem muted; if you jump somewhere they haven't reached yet, the quick stems play
 there until they do. Once it's done, the track loads with them from then on.
 
-The top-right stems pad shows which stems are playing: **INSTANT** for the
-quick ones made on load, **HQ…** while they wait their turn, **HQ 42%** while
-they are being prepared (the part already done plays them), and **HQ** once
-the whole track has them.
+The **HQ** ring at each deck's outer end of the Stems bar shows which stems
+are playing: grey for the quick ones made on load, a grey arc filling while
+the high quality ones are prepared (the part already done plays them; point
+at it for the percent), and white all round once the whole track has them.
+Click it to prepare them. The top-right stems pad says the same in words:
+**INSTANT**, **HQ…** while waiting, **HQ 42%**, then **HQ**.
 
 ## Settings
 

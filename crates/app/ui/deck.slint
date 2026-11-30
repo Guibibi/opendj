@@ -2533,11 +2533,17 @@ export global StemPads {
     out property <int> acapella: 0;
     out property <int> instrumental: -1;
     out property <int> fx: -2;
+    // Echo the vocals (stem 4) or the drums (stem 1) out: into the deck's
+    // stem effect set to Echo, muted, so the tail rings on.
+    out property <int> vocal-echo: -3;
+    out property <int> drum-echo: -4;
 }
 
-// A STEMS pad, laid out as VirtualDJ's (see Pads.stem-pads). A stem's pad
-// mutes it and is lit while it plays; ACAPELLA plays the vocals alone and
-// INSTRUMENTAL everything but, a second press bringing every stem back.
+// A STEMS pad (see Pads.stem-pads). A stem's pad mutes it and is lit
+// while it plays; ACAPELLA plays the vocals alone and INSTRUMENTAL
+// everything but, a second press bringing every stem back. VOCAL ECHO and
+// DRUM ECHO echo that stem out (lit while it is out); a second press
+// brings it back dry.
 // STEMS FX switches the pads to echo out instead: a stem's pad sends it
 // into the deck's stem effect (Echo or Reverb, picked on right-click) and
 // mutes it, so its tail rings on; a second press brings it back dry.
@@ -2581,7 +2587,9 @@ component StemPad inherits Rectangle {
         : stem == 2 ? Controls.value(f2, Controls.tick) > 0
         : stem == 3 ? Controls.value(f3, Controls.tick) > 0
         : stem == 4 ? Controls.value(f4, Controls.tick) > 0
-        : stem == 5 ? Controls.value(f5, Controls.tick) > 0 : false;
+        : stem == 5 ? Controls.value(f5, Controls.tick) > 0
+        : stem == StemPads.vocal-echo ? Controls.value(f4, Controls.tick) > 0
+        : stem == StemPads.drum-echo ? Controls.value(f1, Controls.tick) > 0 : false;
     property <bool> others-on: on1 && on2 && on3 && on5;
     property <bool> others-off: !on1 && !on2 && !on3 && (!on5 || count < 5);
     property <bool> available: stem > 0 ? count >= stem : count >= 4;
@@ -2589,7 +2597,8 @@ component StemPad inherits Rectangle {
         : stem == StemPads.fx ? fx-mode
         : stem == 1 ? on1 : stem == 2 ? on2 : stem == 3 ? on3 : stem == 4 ? on4 : stem == 5 ? on5
         : stem == StemPads.acapella ? on4 && others-off
-        : stem == StemPads.instrumental ? !on4 && others-on : false;
+        : stem == StemPads.instrumental ? !on4 && others-on
+        : stem == StemPads.vocal-echo || stem == StemPads.drum-echo ? sent : false;
     function set-all(vocals: bool, rest: bool) {
         Controls.set-value(m4, vocals ? 0 : 1);
         Controls.set-value(m1, rest ? 0 : 1);
@@ -2684,6 +2693,12 @@ component StemPad inherits Rectangle {
                 menu.show();
             } else if e.button == PointerEventButton.left && available && stem == StemPads.fx {
                 Controls.toggle(mode-index);
+            } else if e.button == PointerEventButton.left && available && (stem == StemPads.vocal-echo || stem == StemPads.drum-echo) {
+                if !sent {
+                    Controls.set-value(effect-index, 1);
+                }
+                if stem == StemPads.vocal-echo { echo(m4, f4, on4, !sent); }
+                else { echo(m1, f1, on1, !sent); }
             } else if e.button == PointerEventButton.left && available && fx-mode {
                 if stem == 1 { echo(m1, f1, on1, on1); }
                 else if stem == 2 { echo(m2, f2, on2, on2); }
@@ -3129,17 +3144,18 @@ export component Pads inherits HorizontalLayout {
         { key: "beatjump_32_backward", light: "beatjump_32_backward", text: "−32" },
         { key: "beatjump_32_forward", light: "beatjump_32_forward", text: "+32" },
     ];
-    // The STEMS pads: stems 1 to 5 are kick, bass, instruments,
-    // vocals and hi-hats (see opendj_engine::stems::default_info).
+    // The STEMS pads: the four stems on top (stems 1 to 4 are drums,
+    // bass, melody and vocals; see opendj_engine::stems::default_info),
+    // then Acapella, Instrumental and the two echo outs.
     property <[StemPadSpec]> stem-pads: [
-        { stem: 4, text: "Vocal", tint: Theme.stem-vocal },
-        { stem: 3, text: "Instru", tint: Theme.stem-instru },
+        { stem: 4, text: "Vocals", tint: Theme.stem-vocal },
+        { stem: 3, text: "Melody", tint: Theme.stem-instru },
         { stem: 2, text: "Bass", tint: Theme.stem-bass },
+        { stem: 1, text: "Drums", tint: Theme.stem-kick },
         { stem: 0, text: "Acapella", tint: Theme.n-a9aaab },
-        { stem: 1, text: "Kick", tint: Theme.stem-kick },
-        { stem: 5, text: "HiHat", tint: Theme.stem-hihat },
-        { stem: -2, text: "Stems FX", tint: Theme.n-5d5d5e },
         { stem: -1, text: "Instrumental", tint: Theme.n-a9aaab },
+        { stem: -3, text: "Vocal Echo", tint: Theme.stem-vocal },
+        { stem: -4, text: "Drum Echo", tint: Theme.stem-kick },
     ];
     property <[PadEffect]> pad-fx: [
         { effect: 1, meta: 0.6, text: "Echo" },
