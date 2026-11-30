@@ -150,6 +150,20 @@ on white, and the Player layout drops its striped rows. **Match system**
 follows your computer's light or dark setting, also when it changes while
 openDJ is open. The mini player and the karaoke screen stay dark.
 
+### Accent color
+
+**Settings › Appearance › Accent color** changes openDJ's lilac to
+another color: lit buttons and switches, selected rows, tabs, key marks
+and other highlights all follow it, in Dark and in Light. Click a dot to
+pick **Lilac**, **Blue**, **Cyan**, **Mint**, **Lime**, **Amber**,
+**Coral** or **Pink**. They are all as light as lilac, so text stays as
+easy to read. **+** opens a picker for any color: drag in the square and
+along the rainbow strip, or type a hex code such as `#7CB4FF` and press
+Return; **Reset** goes back to lilac. The last color you picked yourself
+stays as a dot after the others. The list waveforms' **Accent shades**
+follow the accent too. The logo, the deck waveforms, cue and track colors
+and the karaoke screen's colors keep their own.
+
 ## Prep
 
 Prep shows deck 1 alone, with no mixer, crossfader or effects, and opens the

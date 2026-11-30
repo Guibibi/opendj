@@ -189,6 +189,9 @@ const TRACK_COLOR: i32 = 22;
 const STORAGE: i32 = 23;
 /// The Room EQ editor (see room_eq.slint).
 const ROOM_EQ: i32 = 24;
+/// The accent color's swatches and picker (see accent.slint); picks go
+/// straight to appearance.rs through AccentUi.
+const ACCENT: i32 = 25;
 /// The Manage menu's clean-ups, in its order.
 const STORAGE_ACTIONS: [&str; 5] = [
     "Clear analysis cache…",
@@ -1728,6 +1731,14 @@ impl Prefs {
                              computer's light or dark setting.",
                     )
                 }]);
+                items.push(item(
+                    crate::appearance::ACCENT_KEY,
+                    ACCENT,
+                    "Accent color",
+                    "The color of lit buttons, selected rows and highlights, in Dark \
+                     and Light. + picks any color; the last one you picked stays in \
+                     the row.",
+                ));
                 items.extend([PrefItem {
                     choices: strings(&crate::ui_scale::LABELS),
                     chosen: crate::ui_scale::step() as i32,

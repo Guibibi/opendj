@@ -9,7 +9,7 @@ Most DJs who want openDJ to look like their own only want a different accent col
 ## What Changes
 
 - `Theme.accent` becomes a value Rust sets. Every lilac shade derives from it in OKLCH: its lightness stays (so text and fills keep their contrast), its chroma scales with the accent's and its hue turns by the angle from lilac to the accent. With the accent at lilac every shade is exactly what it was.
-- Settings › Layouts › Appearance gets an Accent color row: a few swatches with lilac first, plus a custom colour. The choice is saved and applies at once in Dark and Light.
+- Settings › Appearance gets an Accent color row: eight swatches at lilac's lightness, lilac first, and + opening a picker for any colour. The list waveforms' Lilac shades become Accent shades and follow it. The choice is saved and applies at once in Dark and Light.
 
 ## Capabilities
 

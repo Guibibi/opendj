@@ -20,9 +20,10 @@ const WIDTH: usize = OVERVIEW_SLICES;
 const HEIGHT: usize = 44;
 
 /// How the mini waveforms are colored (Settings › Appearance): 0 in
-/// shades of lilac, 1 in the deck waveforms' full color.
+/// shades of the accent (lilac unless another is picked), 1 in the deck
+/// waveforms' full color.
 pub const STYLE_KEY: &str = "list_wave_color";
-pub const STYLES: [&str; 2] = ["Lilac shades", "Full color"];
+pub const STYLES: [&str; 2] = ["Accent shades", "Full color"];
 /// The style chosen, read from the settings when first asked for.
 static STYLE: AtomicU8 = AtomicU8::new(u8::MAX);
 /// Set when the style changes, so the rows in view are drawn again.
@@ -48,7 +49,12 @@ pub fn choose_style(index: usize) {
     RESTYLED.store(true, Ordering::Relaxed);
 }
 
-/// True once after the style changed.
+/// The accent changed: the rows in view are drawn again in its shades.
+pub fn accent_changed() {
+    RESTYLED.store(true, Ordering::Relaxed);
+}
+
+/// True once after the style or the accent changed.
 pub fn take_restyled() -> bool {
     RESTYLED.swap(false, Ordering::Relaxed)
 }
@@ -171,6 +177,22 @@ const DEEP: [f32; 3] = [122.0, 92.0, 214.0]; // #7A5CD6
 const LILAC: [f32; 3] = [182.0, 156.0, 255.0]; // #B69CFF
 const PALE: [f32; 3] = [232.0, 224.0, 255.0]; // #E8E0FF
 
+/// [`DEEP`], [`LILAC`] and [`PALE`] moved onto the accent, worked out
+/// again only when the accent changes.
+fn shades() -> [[f32; 3]; 3] {
+    static CACHE: std::sync::Mutex<Option<(u32, [[f32; 3]; 3])>> = std::sync::Mutex::new(None);
+    let accent = crate::appearance::accent();
+    let mut cache = CACHE.lock().unwrap_or_else(|e| e.into_inner());
+    match *cache {
+        Some((a, s)) if a == accent => s,
+        _ => {
+            let s = [DEEP, LILAC, PALE].map(crate::appearance::tint);
+            *cache = Some((accent, s));
+            s
+        }
+    }
+}
+
 /// The deck waveforms' colors for the lows, mids and highs.
 const LOW: [f32; 3] = [0.784, 0.216, 0.176];
 const MID: [f32; 3] = [0.941, 0.659, 0.188];
@@ -206,10 +228,11 @@ fn full(mid: u8, high: u8) -> [f32; 3] {
 /// mids) to 1 (all highs).
 fn shade(mid: u8, high: u8) -> [f32; 3] {
     let t = ((0.5 * mid as f32 + high as f32) / 255.0).clamp(0.0, 1.0);
+    let [deep, lilac, pale] = shades();
     let (from, to, k) = if t < 0.5 {
-        (DEEP, LILAC, t * 2.0)
+        (deep, lilac, t * 2.0)
     } else {
-        (LILAC, PALE, (t - 0.5) * 2.0)
+        (lilac, pale, (t - 0.5) * 2.0)
     };
     std::array::from_fn(|i| from[i] + (to[i] - from[i]) * k)
 }

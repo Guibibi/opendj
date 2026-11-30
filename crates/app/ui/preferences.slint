@@ -9,6 +9,7 @@ export { Switch }
 import { AudioSettings, MenuField, OutputsTable, ExternalOutputsTable, InputsTable } from "mixer.slint";
 import { RoomEqEditor } from "room_eq.slint";
 import { SectionTitle } from "pills.slint";
+import { AccentSwatches, AccentPicker, AccentUi } from "accent.slint";
 
 // One row of a settings page. The app builds the rows for the page shown,
 // or for a search.
@@ -39,7 +40,8 @@ export struct PrefItem {
     // id + "#add", id + "#remove:" + index and id + "#reveal:" + path, 22
     // how track colors show: the title, then `choices` as segmented
     // buttons with a small preview of the `chosen` one beside them, 24
-    // the Room EQ editor (room_eq.slint).
+    // the Room EQ editor (room_eq.slint), 25 the accent color's swatches
+    // and picker (accent.slint).
     // (18 is a tag group: ↑ (id + "#up", hidden when `action` is
     // "first"), its name to edit in `value` (typing sends id), Several or
     // One tag per track (`choices`, `chosen`), Tags (id + "#open"; `on`
@@ -868,7 +870,7 @@ export component PrefRow inherits Rectangle {
     // line holds goes in an ⓘ beside the name instead of being cut short or
     // wrapping into the rows below (not in the tour's dialog).
     property <bool> info: !bright && item.detail.character-count > 64
-        && (item.kind == 0 || item.kind == 1 || item.kind == 8 || item.kind == 9);
+        && (item.kind == 0 || item.kind == 1 || item.kind == 8 || item.kind == 9 || item.kind == 25);
     min-height: item.kind == 7 ? 34px : item.kind == 12 ? 30px : item.kind == 16 || item.kind == 17 ? 44px : 52px;
     // A source with settings opens and closes with a click on its row;
     // its switch, drawn over this, still works.
@@ -1309,7 +1311,13 @@ export component PrefRow inherits Rectangle {
                 alignment: center;
                 Segmented { choices: item.choices; chosen: item.chosen; picked(i) => { Preferences.picked(item.id, i); } }
             }
+            if item.kind == 25: VerticalLayout {
+                alignment: center;
+                AccentSwatches { }
+            }
         }
+        // The accent's color picker, opened by + beside the swatches.
+        if item.kind == 25 && AccentUi.picker-open: AccentPicker { }
         // A path on its own line under the title, with Choose beside it
         // (none when it can't be changed here).
         if item.kind == 3: HorizontalLayout {
