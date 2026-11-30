@@ -125,6 +125,26 @@ const PAGE_NAMES: [&str; 13] = [
     "Privacy",
 ];
 
+/// Whether this build has Settings page `p`: openDJ Lite has no Sources,
+/// Player (scrobbling), Plugins or Broadcast.
+fn page_offered(p: i32) -> bool {
+    !crate::edition::LITE || !matches!(p, SOURCES | PLAYER | AUDIO_PLUGINS | BROADCAST)
+}
+
+/// The page list as shown: a page this build doesn't have keeps its place,
+/// so page numbers stay the same, with no name (the list skips it).
+fn page_names() -> Vec<&'static str> {
+    (0..PAGE_NAMES.len() as i32)
+        .map(|p| {
+            if page_offered(p) {
+                PAGE_NAMES[p as usize]
+            } else {
+                ""
+            }
+        })
+        .collect()
+}
+
 /// Bitrates offered for a broadcast, in kb/s.
 const BITRATES: [u32; 7] = [64, 96, 128, 160, 192, 256, 320];
 
@@ -711,7 +731,7 @@ impl Prefs {
             .map(|p| p.source().is_some_and(|s| s.plays()))
             .collect();
         let g = app.global::<Preferences>();
-        g.set_pages(strings(&PAGE_NAMES));
+        g.set_pages(strings(&page_names()));
         g.set_audio_page(AUDIO);
         g.set_plugins_page(AUDIO_PLUGINS);
         g.set_broadcast_page(BROADCAST);
@@ -1160,6 +1180,7 @@ impl Prefs {
         } else {
             let words: Vec<&str> = query.split_whitespace().collect();
             (0..PAGE_NAMES.len() as i32)
+                .filter(|&p| page_offered(p))
                 .flat_map(|p| {
                     let name = slint::Model::row_data(&pages, p as usize).unwrap_or_default();
                     self.page(&app, p, None).into_iter().map(move |mut item| {

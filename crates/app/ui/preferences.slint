@@ -1552,9 +1552,11 @@ export component PreferencesOverlay inherits Rectangle {
                         edited => { Preferences.changed(); }
                     }
                     Rectangle { height: 10px; }
+                    // A page this build doesn't have has no name and takes no room.
                     for name[i] in Preferences.pages: Rectangle {
                         property <bool> selected: !searching && i == Preferences.page;
-                        height: 36px;
+                        visible: name != "";
+                        height: name == "" ? 0px : 36px;
                         border-radius: 8px;
                         background: selected ? Theme.n-3a3a3d : pta.has-hover ? Theme.n-222225 : transparent;
                         HorizontalLayout {

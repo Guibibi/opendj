@@ -439,6 +439,25 @@ pub const APP_ITEMS: &[Entry] = &[
     },
 ];
 
+/// Whether this build has `action`: openDJ Lite leaves out the remote,
+/// Live sets, the karaoke screen, exports other than M3U8 and the
+/// update check (the App Store updates it).
+fn in_edition(action: Action) -> bool {
+    !crate::edition::LITE
+        || !matches!(
+            action,
+            Action::OpenLiveSet
+                | Action::Remote
+                | Action::ExportUsb
+                | Action::ExportSpotify
+                | Action::ExportRekordboxXml
+                | Action::ExportMixcloud
+                | Action::ExportStemFiles
+                | Action::KaraokeScreen
+                | Action::CheckForUpdates
+        )
+}
+
 /// The entries this platform shows, without separators left at either end
 /// or doubled where items were left out.
 pub fn shown(entries: &'static [Entry]) -> Vec<&'static Entry> {
@@ -446,6 +465,7 @@ pub fn shown(entries: &'static [Entry]) -> Vec<&'static Entry> {
     for e in entries {
         match e {
             Entry::Submenu { entries, .. } if shown(entries).is_empty() => {}
+            Entry::Item { action, .. } if !in_edition(*action) => {}
             Entry::Separator if out.last().is_none_or(|l| matches!(l, Entry::Separator)) => {}
             _ => out.push(e),
         }
