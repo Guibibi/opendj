@@ -102,3 +102,7 @@ usage-stats = []
 # instruments. Needs the plugin helper built with its `pd` feature:
 # `cargo build -p opendj-plugin-host --features pd`.
 pd = []
+# openDJ Lite, the sandboxed Mac App Store build (src/edition.rs): no
+# add-ons, store or streaming sources, imports, updater or command line, and
+# only the 2-Deck layout.
+lite = []

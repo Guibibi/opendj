@@ -215,6 +215,10 @@ pub const SOURCE_NAMES: [&str; 13] = [
     "Jam",
 ];
 
+/// The rail sources openDJ Lite has: the DJ's own files, nothing that
+/// needs an account, a store or another app's library.
+const LITE_SOURCES: [&str; 4] = ["Collection", "Files", "Albums", "Recordings"];
+
 /// Every source in the rail: the built-in ones, then add-ons' own (see
 /// [`crate::sources`]).
 /// The name Collection Health's rail button is hidden under, beside the
@@ -1765,7 +1769,11 @@ impl Browser {
         let off_rail = crate::sources::off_rail_sources();
         let shown: Vec<bool> = names
             .iter()
-            .map(|n| !hidden.iter().any(|h| h == n) && !off_rail.contains(n))
+            .map(|n| {
+                !hidden.iter().any(|h| h == n)
+                    && !off_rail.contains(n)
+                    && (!crate::edition::LITE || LITE_SOURCES.contains(&n.as_str()))
+            })
             .collect();
         app.set_sources_shown(std::rc::Rc::new(slint::VecModel::from(shown)).into());
         side_tabs::install(app);

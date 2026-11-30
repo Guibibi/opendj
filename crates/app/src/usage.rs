@@ -125,7 +125,8 @@ pub fn allowed() -> bool {
 
 /// Whether usage stats are counted and sent.
 pub fn enabled() -> bool {
-    allowed() && settings::flag(KEY, true)
+    // Lite counts nothing until the DJ says yes.
+    allowed() && settings::flag(KEY, !crate::edition::LITE)
 }
 
 /// Turns usage stats on or off. Off deletes the counters and sends nothing

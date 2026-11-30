@@ -54,6 +54,7 @@ mod cover_scan;
 mod coverart;
 mod diagnostics;
 mod dupe_scan;
+mod edition;
 mod file_drop;
 mod files;
 mod graphics;
@@ -627,6 +628,9 @@ const LAST_LAYOUT: i32 = LITE_LAYOUT;
 /// Whether `layout` is one the menu and controllers offer: Prep and
 /// 2-Deck Basic only while they are offered.
 fn layout_offered(layout: i32) -> bool {
+    if edition::LITE {
+        return layout == 0;
+    }
     (0..=LAST_LAYOUT).contains(&layout)
         && (layout != PREP_LAYOUT || PREP_OFFERED)
         && (layout != LITE_LAYOUT || LITE_OFFERED)
@@ -691,7 +695,7 @@ fn main() {
     // before the single-instance check, so they work beside a running app.
     if let Some(command) = std::env::args()
         .nth(1)
-        .filter(|a| opendj_mcp::is_command(a))
+        .filter(|a| !edition::LITE && opendj_mcp::is_command(a))
     {
         std::process::exit(library_command(&command));
     }
