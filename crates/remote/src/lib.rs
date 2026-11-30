@@ -104,8 +104,9 @@ enum Outgoing {
 /// track and the longest side wanted in pixels, the image as JPEG.
 pub type ArtSource = Arc<dyn Fn(&str, u32) -> Option<Vec<u8>> + Send + Sync>;
 
-/// Art sizes the page asks for: list thumbnails and the big cover.
-pub const ART_SIZES: [u32; 2] = [96, 640];
+/// Art sizes the page asks for: list thumbnails, the deck header's cover
+/// and the big cover.
+pub const ART_SIZES: [u32; 3] = [96, 192, 640];
 /// Covers kept ready to send; the cache starts over beyond this.
 const ART_CACHE: usize = 600;
 
