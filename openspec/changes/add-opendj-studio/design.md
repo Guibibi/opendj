@@ -219,3 +219,38 @@ Tracks have an activator and a solo, saved in the set and read from a
 Live set's mixer. While any track is soloed only soloed ones sound; the
 audio thread gets the tracks that sound as one mask and fades each track
 over 128 frames when it changes.
+
+## Arrangement
+
+Recorded DJ sets move here from openDJ's Mixed Set Editor: editing a set
+after playing it is production work. Research and decisions:
+https://claude.ai/artifact/APBnGUCygEqYYnbLzvmDbY
+
+- **Model.** Each track gets an arrangement list beside its Session slots:
+  clips with a start in beats, a length and an offset into their source
+  (MIDI notes, or audio with warp markers, gain and fades). Automation
+  lanes name a target (mixer volume or pan, any device setting) and hold
+  (beat, value, curve) points. The set holds a tempo lane, locators and a
+  loop brace. Like Live, a track plays its Session clip or the Arrangement.
+- **Engine.** A timeline player per track finds the clips under the
+  playhead each block and plays them through the existing audio clip
+  player and note scheduler. Automation goes through the same setting
+  paths knobs use, smoothed across the block. Long audio streams from a
+  read-ahead thread, a few seconds per clip, so only clips near the
+  playhead are decoded.
+- **Recordings.** `opendj-engine`'s `set_timeline` reads the control log
+  into deck clips, lanes, transitions, loops and hard moves; the studio
+  turns those into tracks. Clips use the original files (the default
+  chosen), the recording sits muted on a Reference track. The DJ Mixer
+  device runs openDJ's own EQ, isolator and filter code, one per deck
+  track. The crossfader is not a device: its position goes through the
+  crossfader curve into each track's volume lane, which keeps each track
+  self-contained and maps straight onto Live.
+- **What replaces the Mixed Set Editor's tools.** Mix it again and Swap a
+  track become plain edits (move a fade, drop another file on the lane);
+  quick fixes become clip gain, fades, ripple delete and a loudness step
+  on export; chapters and tracklists come from locators. Pair mixes stay
+  in openDJ's Automix.
+- **Export.** The .als writer saves what the arrangement holds, in the
+  Live 11.0 schema, with device XML copied from sets Live saved.
+  DAWproject can follow from the same model.
