@@ -78,6 +78,23 @@ Register the app at https://www.mixcloud.com/developers/create/ with the
 redirect URI `https://opendj.app/mixcloud/callback`. Until the variables are
 set, the sign-in pages say it isn't set up yet.
 
+## Usage stats
+
+`functions/api/usage.js` takes openDJ's weekly usage stats
+(`crates/app/src/usage.rs`, described on `/privacy/`), checks every field
+against `functions/api/_schema.js` and stores them by week; `/api/stats`
+gives the public totals that `/stats/` draws. No IP address or header is
+kept. They need a D1 database bound to the Pages project:
+
+1. `npx wrangler d1 create opendj-usage`
+2. `npx wrangler d1 execute opendj-usage --remote --file=usage-schema.sql`
+3. In the Pages project, Settings › Bindings › D1 database: variable name
+   `USAGE_DB`, database `opendj-usage`, for Production.
+
+Until it is bound, payloads are checked and dropped, and `/stats/` says
+there are no stats yet. A field the app starts sending must be added to
+`_schema.js` first, or those payloads are turned away.
+
 ## Controller pages
 
 `tools/controllers.py` writes a docs page for every mapping in

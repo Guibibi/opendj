@@ -32,6 +32,7 @@ opendj-mcp = { path = "../mcp" }
 md5 = "0.8"
 mdns-sd = "0.21"
 opendj-waveform = { path = "../waveform" }
+serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 # Arturia's preset library (read only) and Audio Unit class info for its presets.
 rusqlite = { version = "0.40.2", features = ["bundled"] }
@@ -93,6 +94,10 @@ winresource = { version = "0.1", default-features = false }
 hound = "3"
 
 [features]
+default = ["usage-stats"]
+# Weekly anonymous usage totals to opendj.app (see src/usage.rs); on by
+# default, with a switch in Settings. Packagers can build without it.
+usage-stats = []
 # Experimental: list Pure Data patches from the Pd folder as effects and
 # instruments. Needs the plugin helper built with its `pd` feature:
 # `cargo build -p opendj-plugin-host --features pd`.

@@ -11,6 +11,7 @@ mod broadcasting;
 mod karaoke;
 mod keyboard;
 mod plugins;
+mod privacy;
 mod sources;
 mod storage;
 mod tags;
@@ -105,8 +106,10 @@ const FOLDERS_TAB: usize = 2;
 const BROADCAST: i32 = 11;
 /// Settings › Broadcast's tabs.
 const BROADCAST_TABS: [&str; 2] = ["Stations", "Now playing"];
+/// The update check and usage stats.
+const PRIVACY: i32 = 12;
 /// The page list's names, by page number.
-const PAGE_NAMES: [&str; 12] = [
+const PAGE_NAMES: [&str; 13] = [
     "Audio",
     "Mixer",
     "Decks",
@@ -119,6 +122,7 @@ const PAGE_NAMES: [&str; 12] = [
     "Player",
     "Plugins",
     "Broadcast",
+    "Privacy",
 ];
 
 /// Bitrates offered for a broadcast, in kb/s.
@@ -573,6 +577,8 @@ pub struct Prefs {
     chosen_rx: Receiver<(String, PathBuf)>,
     /// What the last Rescan or Clear did, shown on its row.
     library_note: String,
+    /// Settings › Privacy shows the next usage stats payload.
+    usage_shown: bool,
     /// Whether the Clean-up rules on the Health tab are open.
     cleanup_open: bool,
     /// What the last import change set going, shown on the Import tab.
@@ -718,6 +724,7 @@ impl Prefs {
             chosen_tx,
             chosen_rx,
             library_note: String::new(),
+            usage_shown: false,
             cleanup_open: false,
             import_note: String::new(),
             removing_group: None,
@@ -1293,6 +1300,16 @@ impl Prefs {
                 if !self.library_note.is_empty() {
                     items.push(item("", NOTE, "", &self.library_note));
                 }
+                // Usage stats are on from the start, so the first run says so
+                // with the switch at hand (Settings › Privacy has it too).
+                if crate::usage::allowed() {
+                    items.push(item("", HEADING, "PRIVACY", ""));
+                    items.extend(
+                        self.privacy_items()
+                            .into_iter()
+                            .filter(|i| i.id == crate::usage::KEY),
+                    );
+                }
                 items
             }
             Part::Mixing => Vec::new(),
@@ -1660,6 +1677,7 @@ impl Prefs {
                 }
                 items
             }
+            PRIVACY => self.privacy_items(),
             PLAYER => {
                 let mut items = scrobble_items();
                 items.extend(lastfm_items());
@@ -2925,6 +2943,11 @@ impl Prefs {
             self.refresh();
             return;
         }
+        if id == crate::usage::KEY {
+            crate::usage::set_enabled(on);
+            self.refresh();
+            return;
+        }
         settings::set(id, json!(on));
         if [osc::ENABLED, osc::LOCAL_ONLY, osc::SEND_ONLY].contains(&id) {
             osc::apply();
@@ -3489,7 +3512,7 @@ impl Prefs {
             self.refresh();
             return;
         }
-        if self.broadcast_pressed(id) || self.backup_pressed(id) {
+        if self.broadcast_pressed(id) || self.backup_pressed(id) || self.privacy_pressed(id) {
             return;
         }
         if id == "audio_devices_refresh" {
