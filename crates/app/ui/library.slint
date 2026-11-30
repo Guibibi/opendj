@@ -62,6 +62,16 @@ export struct Folder {
     picked: bool,
 }
 
+// A cue on a row's mini waveform: where it is (0 to 1 along the track),
+// where a saved loop ends (-1 for a cue), its colour, and whether it is a
+// memory cue (a mark on the bottom edge) rather than a hot cue (top edge).
+export struct ListCue {
+    at: float,
+    end: float,
+    color: color,
+    memory: bool,
+}
+
 export struct TrackRow {
     title: string,
     artist: string,
@@ -97,6 +107,9 @@ export struct TrackRow {
     // view have one, and only once the track is analysed.
     wave: image,
     has-wave: bool,
+    // Its cues, marked on the mini waveform: like the wave, only rows in
+    // view have them.
+    cues: [ListCue],
     // Queued for analysis: 1 waiting, 2 being analysed; 0 neither.
     analysing: int,
     // Shown dimmed: a duplicate copy that a fix would merge away.
@@ -6219,6 +6232,38 @@ component TrackList inherits Rectangle {
                             // Its own colors (lilac shades or full color), except as a mask in one color on the
                             // selection and for tracks that can't play.
                             colorize: selected ? Theme.on-row-selection : (r.available && !r.missing && !r.fade && r.played == "") ? transparent : Theme.text-dim;
+                        }
+                        // Its cues: a triangle in the cue's colour hanging from the top
+                        // for a hot cue, a lilac one standing on the bottom for a memory
+                        // cue, and a thin bar along the top for a saved loop. Nothing
+                        // crosses the wave itself.
+                        if col.kind == 6 && r.has-wave && !r.fetching: lane := Rectangle {
+                            y: 4px;
+                            width: 100%;
+                            height: row-height - 8px;
+                            for q in r.cues: Rectangle {
+                                x: clamp(clamp(q.at, 0, 1) * (parent.width - 1px) - self.width / 2, 0px, parent.width - self.width);
+                                y: q.memory ? parent.height - self.height : 0;
+                                width: 7px;
+                                height: 5px;
+                                if q.end >= 0: Rectangle {
+                                    x: parent.width / 2;
+                                    y: 0;
+                                    width: max(3px, (clamp(q.end, 0, 1) - clamp(q.at, 0, 1)) * (lane.width - 1px));
+                                    height: 2px;
+                                    background: selected ? Theme.on-row-selection : q.color;
+                                }
+                                if q.end < 0: Path {
+                                    width: 100%;
+                                    height: 100%;
+                                    viewbox-width: 7;
+                                    viewbox-height: 5;
+                                    commands: q.memory ? "M 0 5 L 7 5 L 3.5 0 Z" : "M 0 0 L 7 0 L 3.5 5 Z";
+                                    fill: q.memory && selected ? Theme.on-row-selection : q.color;
+                                    stroke: selected ? Theme.n-101112 : transparent;
+                                    stroke-width: selected ? 1px : 0px;
+                                }
+                            }
                         }
                         if col.kind == 0 || col.kind == 4 || col.kind == 5: Text {
                             width: 100%;

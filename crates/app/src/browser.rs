@@ -3329,6 +3329,7 @@ impl Browser {
                 if let Some(mut row) = list.row_data(i) {
                     row.wave = Default::default();
                     row.has_wave = false;
+                    row.cues = Default::default();
                     list.set_row_data(i, row);
                 }
             }
@@ -3348,6 +3349,7 @@ impl Browser {
             if let Some(mut row) = list.row_data(i) {
                 row.wave = image;
                 row.has_wave = true;
+                row.cues = ModelRc::new(VecModel::from(cues::list_marks(&self.library[id])));
                 list.set_row_data(i, row);
                 self.wave_rows.push(i);
             }
@@ -6539,6 +6541,7 @@ impl Browser {
                     cells: Default::default(),
                     wave: Default::default(),
                     has_wave: false,
+                    cues: Default::default(),
                     analysing: 0,
                     fade: r.local.is_some_and(|id| fade.contains(&library[id].id)),
                     streamed: r.stream.is_some(),

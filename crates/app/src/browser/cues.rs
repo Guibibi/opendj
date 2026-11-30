@@ -101,6 +101,30 @@ fn shown_color(c: &Hotcue) -> u32 {
     })
 }
 
+/// A track's cues as its row's mini waveform marks them, in the order
+/// drawn: memory cues, then saved loops, then hot cues on top.
+pub(super) fn list_marks(t: &Track) -> Vec<crate::ListCue> {
+    let length = if t.duration > 0.0 {
+        t.duration
+    } else {
+        t.audio.as_ref().map_or(0.0, |a| a.duration())
+    };
+    if length <= 0.0 {
+        return Vec::new();
+    }
+    let mut cues: Vec<&Hotcue> = t.info.hotcues.iter().collect();
+    cues.sort_by_key(|c| (!c.is_memory(), c.end.is_none()));
+    cues.into_iter()
+        .filter(|c| c.seconds >= 0.0 && c.seconds <= length)
+        .map(|c| crate::ListCue {
+            at: (c.seconds / length) as f32,
+            end: c.end.map_or(-1.0, |e| (e.min(length) / length) as f32),
+            color: color(shown_color(c)),
+            memory: c.is_memory(),
+        })
+        .collect()
+}
+
 fn color(rgb: u32) -> Color {
     Color::from_rgb_u8((rgb >> 16) as u8, (rgb >> 8) as u8, rgb as u8)
 }
@@ -759,6 +783,36 @@ mod tests {
         assert_eq!(phrase_target(&starts, 40.0, -1), Some(31.0));
         assert_eq!(phrase_target(&starts, 31.5, -1), Some(15.5));
         assert_eq!(phrase_target(&starts, 0.5, -1), Some(0.0));
+    }
+
+    #[test]
+    fn list_marks_place_cues_along_the_track() {
+        let mut t = (*opendj_engine::sample_library()[0]).clone();
+        t.duration = 200.0;
+        let cue = |number, seconds, end| Hotcue {
+            number,
+            seconds,
+            name: String::new(),
+            end,
+            color: None,
+        };
+        t.info.hotcues = vec![
+            cue(0, 50.0, None),
+            cue(MEMORY_CUE, 100.0, None),
+            cue(1, 150.0, Some(160.0)),
+            cue(2, 900.0, None),
+        ];
+        let marks = list_marks(&t);
+        // Past the end: left out. Memory cues first, hot cues drawn last.
+        assert_eq!(marks.len(), 3);
+        assert!(marks[0].memory && marks[0].at == 0.5);
+        assert_eq!((marks[1].at, marks[1].end), (0.75, 0.8));
+        assert_eq!((marks[2].at, marks[2].end), (0.25, -1.0));
+        assert_eq!(marks[2].color, color(PALETTE[0]));
+        // No length known: nothing to place them by.
+        t.duration = 0.0;
+        t.audio = None;
+        assert!(list_marks(&t).is_empty());
     }
 
     #[test]
