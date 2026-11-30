@@ -33,15 +33,15 @@ export global Theme {
     // and under the pointer or open; the titled list it opens; a slider's
     // thumb, and under the pointer; the SCENE wheel's slices.
     out property <color> pill: root.light ? #ffffff : #111113;
-    out property <color> pill-hover: root.light ? #ffffff : #17151e;
+    out property <color> pill-hover: root.light ? #ffffff : root.tint(#17151e);
     out property <color> pill-list: root.light ? #ffffff : #262629;
-    out property <color> thumb: root.light ? root.lilac-text : #ece8ff;
-    out property <color> thumb-hover: root.light ? #7d5fe0 : #ffffff;
+    out property <color> thumb: root.light ? root.lilac-text : root.tint(#ece8ff);
+    out property <color> thumb-hover: root.light ? root.tint(#7d5fe0) : #ffffff;
     // A switch pill's border while on, and its text while off.
-    out property <color> pill-on-border: root.light ? #c9bdf2 : #3a3346;
+    out property <color> pill-on-border: root.light ? root.tint(#c9bdf2) : root.tint(#3a3346);
     out property <color> pill-off-text: root.light ? #8e8c96 : #6f6d78;
     // The chosen part of a stacked switch (the mixer's knob mode).
-    out property <color> pill-on-fill: root.light ? #e6dfff : #4a4060;
+    out property <color> pill-on-fill: root.light ? root.tint(#e6dfff) : root.tint(#4a4060);
     // Section titles.
     out property <color> section-title: root.light ? #4a4852 : #d9d6e4;
     // A fader's cap (top and bottom of its shading) and its edge: graphite,
@@ -82,13 +82,29 @@ export global Theme {
     out property <color> knob-matte-lo: root.light ? #dcdae4 : #2a2a2f;
     out property <color> fader-handle: root.light ? #6e6c7a : #8e8e93;
     out property <color> tick: root.light ? #b5b3c0 : #3e3e42;
-    // Electric Lilac, openDJ's own color: the logo, the accent and the
-    // library highlight.
-    out property <color> lilac: #b69cff;
-    out property <color> accent: root.lilac;
+    // The accent: Electric Lilac, openDJ's own color, unless the DJ picks
+    // another. Every lit control, selection and highlight follows it; the
+    // logo artwork stays lilac. `lilac` is the accent under its old name.
+    in-out property <color> accent: root.lilac-base;
+    out property <color> lilac-base: #b69cff;
+    out property <color> lilac: root.accent;
+    // A lilac shade moved onto the accent. Its lightness stays, so text and
+    // fills keep their contrast; its chroma scales with the accent's (a grey
+    // accent gives greys) and its hue turns by the angle from lilac to the
+    // accent. With the accent left at lilac the shade comes back unchanged.
+    public pure function tint(shade: color) -> color {
+        if root.accent == root.lilac-base {
+            return shade;
+        }
+        let s = shade.to-oklch();
+        let a = root.accent.to-oklch();
+        let base = root.lilac-base.to-oklch();
+        return oklch(s.lightness, s.chroma * min(1.6, a.chroma / base.chroma),
+            s.hue + a.hue - base.hue, s.alpha);
+    }
     // Lilac used as text or a thin mark: the brand lilac on dark, a deeper
     // lilac on light, where #b69cff on white is too faint to read.
-    out property <color> lilac-text: root.light ? #6a4bd4 : root.lilac;
+    out property <color> lilac-text: root.light ? root.tint(#6a4bd4) : root.lilac;
     // The low, mid and high bands, as the waveforms draw them (deeper on
     // light, where the ice blue would vanish on white).
     out property <color> band-low: root.light ? #b02f26 : #c8372d;
@@ -101,7 +117,7 @@ export global Theme {
     out property <color> edge: root.light ? #c9c7d3 : #000000;
     // The library's key marks: a dimmer lilac for tracks one semitone from
     // mixing with the track playing, grey for two.
-    out property <color> lilac-dim: root.light ? #6a4bd499 : #b69cff99;
+    out property <color> lilac-dim: root.light ? root.tint(#6a4bd499) : root.tint(#b69cff99);
     out property <color> key-far: root.light ? #7a7885 : #8e8e93;
     // The collection's prep stages, at the lilac's lightness and chroma
     // (OKLCH ~0.77 / 0.12) so they sit beside it: Wanted pink-red, Inbox
@@ -138,12 +154,12 @@ export global Theme {
         stage == 1 ? root.stage-inbox : stage == 2 ? root.stage-prep : root.stage-ready
     }
     // The library highlight: a darker lilac so white text reads on it.
-    out property <color> selection: root.light ? #7559cc : #8c72d9;
+    out property <color> selection: root.light ? root.tint(#7559cc) : root.tint(#8c72d9);
     // The highlight in whichever list (folders or tracks) doesn't have focus.
     out property <color> selection-idle: root.light ? #7a7885 : #4a4a4d;
     // Text on the lilac highlight: the logo's ink.
-    out property <color> on-selection: #151329;
-    out property <color> on-selection-dim: #151329b0;
+    out property <color> on-selection: root.tint(#151329);
+    out property <color> on-selection-dim: root.tint(#151329b0);
     // Text on a lilac track row in the library browser.
     out property <color> on-row-selection: #ffffff;
     out property <color> on-row-selection-dim: #ffffffb0;
@@ -161,7 +177,7 @@ export global Theme {
     out property <color> cue: root.light ? #c05600 : #ff9f0a;
     out property <color> sync: root.light ? #5d5b69 : #8e8e93;
     out property <color> loop: root.lilac;
-    out property <color> key: root.light ? #6a4bd4 : #8e7cff;
+    out property <color> key: root.light ? root.tint(#6a4bd4) : root.tint(#8e7cff);
     out property <color> danger: root.light ? #d70015 : #ff453a;
     // The phase meter: beats tight (within 10 ms), close (35 ms), off.
     out property <color> phase-tight: root.c-30d158;
@@ -267,7 +283,7 @@ export global Theme {
     out property <color> n-a1a1a6: root.light ? #6a6a6d : #a1a1a6;
     out property <color> n-a8a8ad: root.light ? #636366 : #a8a8ad;
     out property <color> n-ff6b70: root.light ? #d93a40 : #ff6b70;
-    out property <color> n-6e58a8: root.light ? #8c72d9 : #6e58a8;
+    out property <color> n-6e58a8: root.light ? root.tint(#8c72d9) : root.tint(#6e58a8);
     out property <color> n-2c2c31: root.light ? #d6d4e0 : #2c2c31;
     out property <color> n-38373d: root.light ? #ebe9f3 : #38373d;
     out property <color> n-313036: root.light ? #e4e1f0 : #313036;
@@ -326,7 +342,7 @@ export global Theme {
     out property <color> c-5e5ce6: root.light ? #4a48c8 : #5e5ce6;
     out property <color> c-64d2ff: root.light ? #0a7ab8 : #64d2ff;
     out property <color> c-bf5af2: root.light ? #9a2fc4 : #bf5af2;
-    out property <color> c-cfc4ff: root.light ? #6a4bd4 : #cfc4ff;
+    out property <color> c-cfc4ff: root.light ? root.tint(#6a4bd4) : root.tint(#cfc4ff);
     out property <color> c-e0b050: root.light ? #9a6a00 : #e0b050;
     out property <color> c-e5484d: root.light ? #c62828 : #e5484d;
     out property <color> c-ff375f: root.light ? #c8173f : #ff375f;
@@ -389,12 +405,12 @@ export global Theme {
     out property <color> f-111114: #111114;
     out property <color> f-121214: #121214;
     out property <color> f-141416: #141416;
-    out property <color> f-151329: #151329;
+    out property <color> f-151329: root.tint(#151329);
     out property <color> f-15140f: #15140f;
     out property <color> f-161819: #161819;
-    out property <color> f-1a1424: #1a1424;
-    out property <color> f-1a1426: #1a1426;
-    out property <color> f-1b1230: #1b1230;
+    out property <color> f-1a1424: root.tint(#1a1424);
+    out property <color> f-1a1426: root.tint(#1a1426);
+    out property <color> f-1b1230: root.tint(#1b1230);
     out property <color> f-1c1c1e: #1c1c1e;
     out property <color> f-1d1e23: #1d1e23;
     out property <color> f-1d7bff: #1d7bff;
@@ -406,9 +422,9 @@ export global Theme {
     out property <color> f-232428: #232428;
     out property <color> f-24252a: #24252a;
     out property <color> f-26272b: #26272b;
-    out property <color> f-2a2236: #2a2236;
-    out property <color> f-2a2440: #2a2440;
-    out property <color> f-2a2533: #2a2533;
+    out property <color> f-2a2236: root.tint(#2a2236);
+    out property <color> f-2a2440: root.tint(#2a2440);
+    out property <color> f-2a2533: root.tint(#2a2533);
     out property <color> f-2a2a2e: #2a2a2e;
     out property <color> f-2c2c30: #2c2c30;
     out property <color> f-2d6a43: #2d6a43;
@@ -422,7 +438,7 @@ export global Theme {
     out property <color> f-36363a: #36363a;
     out property <color> f-3fd4ee: #3fd4ee;
     out property <color> f-46464b: #46464b;
-    out property <color> f-4a3f6e: #4a3f6e;
+    out property <color> f-4a3f6e: root.tint(#4a3f6e);
     out property <color> f-4a4a4f: #4a4a4f;
     out property <color> f-4a4c54: #4a4c54;
     out property <color> f-4cd07d: #4cd07d;
@@ -430,9 +446,9 @@ export global Theme {
     out property <color> f-5000ff: #5000ff;
     out property <color> f-505055: #505055;
     out property <color> f-55575f: #55575f;
-    out property <color> f-5a4d80: #5a4d80;
+    out property <color> f-5a4d80: root.tint(#5a4d80);
     out property <color> f-5ac8fa: #5ac8fa;
-    out property <color> f-5b3fd1: #5b3fd1;
+    out property <color> f-5b3fd1: root.tint(#5b3fd1);
     out property <color> f-5cb3f7: #5cb3f7;
     out property <color> f-5e5ce6: #5e5ce6;
     out property <color> f-62d6cd1f: #62d6cd1f;
@@ -443,28 +459,28 @@ export global Theme {
     out property <color> f-6b6c70: #6b6c70;
     out property <color> f-7be495: #7be495;
     out property <color> f-7cc4ff: #7cc4ff;
-    out property <color> f-8a78c8: #8a78c8;
-    out property <color> f-8c72d9: #8c72d9;
+    out property <color> f-8a78c8: root.tint(#8a78c8);
+    out property <color> f-8c72d9: root.tint(#8c72d9);
     out property <color> f-8d7ff5: #8d7ff5;
     out property <color> f-8e8e93: #8e8e93;
     out property <color> f-8e8e94: #8e8e94;
     out property <color> f-98989d: #98989d;
     out property <color> f-9d9da3: #9d9da3;
-    out property <color> f-a78bfa: #a78bfa;
+    out property <color> f-a78bfa: root.tint(#a78bfa);
     out property <color> f-af52de: #af52de;
     out property <color> f-b4e05a: #b4e05a;
-    out property <color> f-b59aff1f: #b59aff1f;
+    out property <color> f-b59aff1f: root.tint(#b59aff1f);
     out property <color> f-b5b5ba: #b5b5ba;
-    out property <color> f-b69cff: #b69cff;
-    out property <color> f-b69cff14: #b69cff14;
-    out property <color> f-b69cff1c: #b69cff1c;
-    out property <color> f-b69cff40: #b69cff40;
-    out property <color> f-b69cff55: #b69cff55;
+    out property <color> f-b69cff: root.tint(#b69cff);
+    out property <color> f-b69cff14: root.tint(#b69cff14);
+    out property <color> f-b69cff1c: root.tint(#b69cff1c);
+    out property <color> f-b69cff40: root.tint(#b69cff40);
+    out property <color> f-b69cff55: root.tint(#b69cff55);
     out property <color> f-b8b8bec0: #b8b8bec0;
     out property <color> f-bf5af2: #bf5af2;
     out property <color> f-c8c8cc: #c8c8cc;
     out property <color> f-c9a27e: #c9a27e;
-    out property <color> f-cdb9ff: #cdb9ff;
+    out property <color> f-cdb9ff: root.tint(#cdb9ff);
     out property <color> f-d0d0d4: #d0d0d4;
     out property <color> f-d13c41: #d13c41;
     out property <color> f-d16be0: #d16be0;

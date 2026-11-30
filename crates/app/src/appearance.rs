@@ -5,6 +5,9 @@
 //! computer's setting is followed, also when it changes while openDJ runs
 //! (winit's `ThemeChanged`, sent on macOS and Windows; elsewhere the
 //! system's look is unknown and Dark is used).
+//!
+//! Also sets `Theme.accent`, the colour every lilac shade follows, from the
+//! saved `accent` (`"#rrggbb"`); lilac when unset or unreadable.
 
 use std::sync::atomic::{AtomicU8, Ordering};
 use std::time::Duration;
@@ -17,6 +20,8 @@ use slint::ComponentHandle;
 use crate::{settings, AppWindow, LayoutsUi, Theme};
 
 pub const KEY: &str = "appearance";
+/// The accent colour, saved as `"#rrggbb"`.
+pub const ACCENT_KEY: &str = "accent";
 /// In Settings order; the index is what's saved.
 pub const LABELS: [&str; 3] = ["Dark", "Light", "Match system"];
 const DARK: u8 = 0;
@@ -36,6 +41,9 @@ pub fn install(app: &AppWindow) {
     let saved = settings::number(KEY, 0.0).clamp(0.0, SYSTEM as f64) as u8;
     MODE.store(saved, Ordering::Relaxed);
     apply(app);
+    if let Some(c) = parse_hex(&settings::string(ACCENT_KEY)) {
+        app.global::<Theme>().set_accent(c);
+    }
     let weak = app.as_weak();
     slint::Timer::single_shot(Duration::ZERO, move || {
         if let Some(app) = weak.upgrade() {
@@ -78,4 +86,38 @@ fn apply(app: &AppWindow) {
         .unwrap_or(m == LIGHT);
     app.global::<Theme>().set_light(light);
     app.global::<LayoutsUi>().set_appearance(m as i32);
+}
+
+/// `"#rrggbb"` (the `#` optional) as a colour.
+fn parse_hex(s: &str) -> Option<slint::Color> {
+    let h = s.trim().trim_start_matches('#');
+    if h.len() != 6 || !h.chars().all(|c| c.is_ascii_hexdigit()) {
+        return None;
+    }
+    let v = u32::from_str_radix(h, 16).ok()?;
+    Some(slint::Color::from_rgb_u8(
+        (v >> 16) as u8,
+        (v >> 8) as u8,
+        v as u8,
+    ))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::parse_hex;
+
+    #[test]
+    fn accent_hex() {
+        assert_eq!(
+            parse_hex("#0a84ff"),
+            Some(slint::Color::from_rgb_u8(0x0a, 0x84, 0xff))
+        );
+        assert_eq!(
+            parse_hex(" B69CFF "),
+            Some(slint::Color::from_rgb_u8(0xb6, 0x9c, 0xff))
+        );
+        assert_eq!(parse_hex(""), None);
+        assert_eq!(parse_hex("#12345"), None);
+        assert_eq!(parse_hex("#gggggg"), None);
+    }
 }

@@ -8,6 +8,7 @@ DJs coming from VirtualDJ and Mixxx expect to change how the app looks, and open
 
 ## What Changes
 
+- Builds on add-accent-color (v0.9.7), which already makes the accent a value Rust sets and derives every lilac shade from it; a scheme can set the accent like any other token.
 - `Theme` colours become values Rust sets from one token table holding the Dark and Light values, instead of `out` properties computed from `Theme.light`. Dark and Light look exactly as before.
 - The colour literals still written in `.slint` files move onto tokens, except the few kept on purpose (the karaoke screen, the mini player's artwork overlay, brand art and fader caps).
 - The shared controls (power button, stepper and value pills, titled menus, arc knobs, section titles) read a few style values from `Theme`: corner radius, power ring width, knob arc width, pill fill. A scheme can change them.
