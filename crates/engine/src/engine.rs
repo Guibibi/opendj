@@ -2784,6 +2784,9 @@ impl Engine {
     /// while playing, or beatsync, lines the beats up at once. With Link on,
     /// the master deck also leads the Link session (see [`Engine::lead_link`]).
     fn sync(&mut self, link: Option<Moment>) {
+        let synced: [bool; NUM_DECKS] =
+            std::array::from_fn(|i| self.decks[i].c.sync_enabled.get_bool());
+        self.pick_sync_leader(synced);
         let changed = self.pick_master_deck();
         let source = LeaderSource::from_value(self.leader_source.get());
         let external = self.external_leader(source, link);
@@ -2792,9 +2795,6 @@ impl Engine {
             self.lead_link(m, changed);
         }
         self.publish_beat_clock(external);
-        let synced: [bool; NUM_DECKS] =
-            std::array::from_fn(|i| self.decks[i].c.sync_enabled.get_bool());
-        self.pick_sync_leader(synced);
         if external.is_some() {
             // Every synced deck follows the outside leader.
             self.sync_leader = None;
@@ -3199,14 +3199,17 @@ impl Engine {
     }
 
     /// Picks the master deck, which Link and MIDI clock follow: the deck
-    /// playing; with both playing it stays the one that started first, and
-    /// when it stops the other takes over. True when it changed.
+    /// synced decks follow while it plays, so SYNC on one of two playing
+    /// decks makes the other master. Else the deck playing; with both
+    /// playing it stays the one that started first, and when it stops the
+    /// other takes over. True when it changed.
     fn pick_master_deck(&mut self) -> bool {
         let playing =
             |d: &Deck| d.c.play.get_bool() && d.track.as_ref().is_some_and(|t| t.bpm > 0.0);
         let master = self
-            .link_master
+            .sync_leader
             .filter(|&k| playing(&self.decks[k]))
+            .or(self.link_master.filter(|&k| playing(&self.decks[k])))
             .or_else(|| (0..NUM_DECKS).find(|&i| playing(&self.decks[i])));
         let changed = master != self.link_master;
         self.link_master = master;
@@ -6743,6 +6746,124 @@ mod tests {
         run(&mut engine, 0.2);
         assert_eq!(engine.sync_leader, Some(0));
         assert_eq!(c("[Channel1]", "sync_leader").get(), 1.0);
+    }
+
+    /// Two decks with tracks and nothing playing, for the master rules
+    /// below: the deck synced decks follow, and the master deck Link and
+    /// MIDI clock follow, which are the same deck.
+    fn master_rules_setup() -> (Arc<ControlRegistry>, Engine, EngineInput) {
+        let (reg, mut engine, mut input) = setup();
+        load(&mut input, 0, short_track(124.0, 30.0));
+        load(&mut input, 1, short_track(128.0, 30.0));
+        run(&mut engine, 0.02);
+        (reg, engine, input)
+    }
+
+    fn master_deck(reg: &ControlRegistry) -> f64 {
+        reg.get("[Link]", "master_deck").unwrap().get()
+    }
+
+    #[test]
+    fn master_rule_the_one_deck_playing_is_master() {
+        let (reg, mut engine, _input) = master_rules_setup();
+        let c = |d: &str, k: &str| reg.get(d, k).unwrap();
+        c("[Channel2]", "play").set_bool(true);
+        run(&mut engine, 0.2);
+        assert_eq!(master_deck(&reg), 2.0);
+        // SYNC on the other deck, stopped: it waits at the playing deck's
+        // tempo, which stays master.
+        c("[Channel1]", "sync_enabled").set_bool(true);
+        run(&mut engine, 0.2);
+        assert_eq!(engine.sync_leader, Some(1));
+        assert_eq!(master_deck(&reg), 2.0);
+        assert!((c("[Channel1]", "bpm").get() - 128.0).abs() < 0.01);
+        // And locks to it once it plays.
+        c("[Channel1]", "play").set_bool(true);
+        run(&mut engine, 0.2);
+        assert_eq!(engine.sync_leader, Some(1));
+        assert_eq!(master_deck(&reg), 2.0);
+        assert!(engine.decks[0].following);
+    }
+
+    #[test]
+    fn master_rule_sync_on_one_of_two_playing_decks_makes_the_other_master() {
+        // Either deck may have started first.
+        for (first, pressed) in [(0, 0), (0, 1), (1, 0), (1, 1)] {
+            let (reg, mut engine, _input) = master_rules_setup();
+            let ch = |d: usize, k: &str| reg.get(&format!("[Channel{}]", d + 1), k).unwrap();
+            ch(first, "play").set_bool(true);
+            run(&mut engine, 0.2);
+            ch(1 - first, "play").set_bool(true);
+            run(&mut engine, 0.2);
+            ch(pressed, "sync_enabled").set_bool(true);
+            run(&mut engine, 0.2);
+            let other = 1 - pressed;
+            let case = format!("first {first}, pressed {pressed}");
+            assert_eq!(engine.sync_leader, Some(other), "{case}");
+            assert_eq!(master_deck(&reg), other as f64 + 1.0, "{case}");
+            assert!(engine.decks[pressed].following, "{case}");
+            assert!(!engine.decks[other].following, "{case}");
+            let bpm = |d: usize| ch(d, "bpm").get();
+            assert!((bpm(pressed) - bpm(other)).abs() < 0.01, "{case}");
+        }
+    }
+
+    #[test]
+    fn master_rule_sync_with_nothing_playing_makes_the_other_master() {
+        for pressed in [0, 1] {
+            let (reg, mut engine, _input) = master_rules_setup();
+            let ch = |d: usize, k: &str| reg.get(&format!("[Channel{}]", d + 1), k).unwrap();
+            ch(pressed, "sync_enabled").set_bool(true);
+            run(&mut engine, 0.2);
+            let other = 1 - pressed;
+            assert_eq!(engine.sync_leader, Some(other), "pressed {pressed}");
+            // The synced deck takes the other's tempo, waiting.
+            assert!((ch(pressed, "bpm").get() - ch(other, "bpm").get()).abs() < 0.01);
+            // Starting the master keeps it master, and the synced deck
+            // follows it when it starts too.
+            ch(other, "play").set_bool(true);
+            run(&mut engine, 0.2);
+            ch(pressed, "play").set_bool(true);
+            run(&mut engine, 0.2);
+            assert_eq!(engine.sync_leader, Some(other), "pressed {pressed}");
+            assert_eq!(master_deck(&reg), other as f64 + 1.0, "pressed {pressed}");
+            assert!(engine.decks[pressed].following, "pressed {pressed}");
+        }
+    }
+
+    #[test]
+    fn master_rule_master_hands_over_when_it_stops() {
+        let (reg, mut engine, mut input) = master_rules_setup();
+        let c = |d: &str, k: &str| reg.get(d, k).unwrap();
+        c("[Channel1]", "play").set_bool(true);
+        run(&mut engine, 0.2);
+        c("[Channel2]", "sync_enabled").set_bool(true);
+        c("[Channel2]", "play").set_bool(true);
+        run(&mut engine, 0.2);
+        assert_eq!(engine.sync_leader, Some(0));
+        assert_eq!(master_deck(&reg), 1.0);
+        let bpm = c("[Channel2]", "bpm").get();
+        // The master stops: the deck still playing takes over, at the tempo
+        // it was playing.
+        c("[Channel1]", "play").set_bool(false);
+        run(&mut engine, 0.2);
+        assert_eq!(engine.sync_leader, Some(1));
+        assert_eq!(master_deck(&reg), 2.0);
+        assert!((c("[Channel2]", "bpm").get() - bpm).abs() < 0.01);
+        // A new track on the stopped deck doesn't move it, and the
+        // new track waits at the master's tempo once synced.
+        load(&mut input, 0, short_track(132.0, 30.0));
+        run(&mut engine, 0.2);
+        assert_eq!(engine.sync_leader, Some(1));
+        assert_eq!(master_deck(&reg), 2.0);
+        assert!((c("[Channel2]", "bpm").get() - bpm).abs() < 0.01);
+        c("[Channel1]", "sync_enabled").set_bool(true);
+        c("[Channel1]", "play").set_bool(true);
+        run(&mut engine, 0.2);
+        assert_eq!(engine.sync_leader, Some(1));
+        assert_eq!(master_deck(&reg), 2.0);
+        assert!((c("[Channel1]", "bpm").get() - bpm).abs() < 0.01);
+        assert!(engine.decks[0].following);
     }
 
     #[test]
