@@ -912,6 +912,8 @@ export struct BeatCount {
 // beats (1) or beats and phrases (2).
 export global BeatCounter {
     in-out property <int> mode: 2;
+    // The 2-Deck strip's phase meter and tempo arrows (Settings › Decks).
+    in-out property <bool> phase-meter: false;
     in-out property <[BeatCount]> decks;
 }
 
@@ -1039,7 +1041,8 @@ component BeatStrip inherits Rectangle {
     in property <color> tint;
     in property <bool> mirrored;
     in property <bool> loaded;
-    property <bool> counter: loaded && count.shown;
+    property <bool> counter: loaded && count.shown && PhraseView.visible;
+    property <bool> meter: loaded && BeatCounter.phase-meter;
     property <bool> phrases: counter && BeatCounter.mode == 2;
     property <color> tone: count.phase-tone == 0 ? Theme.phase-tight : count.phase-tone == 1 ? Theme.phase-close : Theme.phase-off;
     height: 14px;
@@ -1048,18 +1051,18 @@ component BeatStrip inherits Rectangle {
         padding-right: mirrored ? 0px : 2px;
         spacing: 8px;
         // Left deck: phase outside (left), counter by the mixer (right).
-        if !mirrored && loaded: PhaseLine { count: count; tone: tone; }
-        if !mirrored && loaded: Text { min-width: 44px; horizontal-stretch: 0; text: count.phase == 2 ? count.phase-text : ""; color: tone; font-size: 10px; font-weight: 700; vertical-alignment: center; }
-        if !mirrored && loaded: TempoArrows { arrow: count.phase == 2 ? count.tempo-arrow : 0; }
+        if !mirrored && meter: PhaseLine { count: count; tone: tone; }
+        if !mirrored && meter: Text { min-width: 44px; horizontal-stretch: 0; text: count.phase == 2 ? count.phase-text : ""; color: tone; font-size: 10px; font-weight: 700; vertical-alignment: center; }
+        if !mirrored && meter: TempoArrows { arrow: count.phase == 2 ? count.tempo-arrow : 0; }
         if mirrored && counter: StripBeat { count: count; tint: tint; }
         if mirrored && phrases: Text { text: count.countdown; color: count.next-color; font-size: 11px; font-weight: 600; vertical-alignment: center; }
         Rectangle { horizontal-stretch: 1; }
         if !mirrored && phrases: Text { text: count.countdown; color: count.next-color; font-size: 11px; font-weight: 600; vertical-alignment: center; }
         if !mirrored && counter: StripBeat { count: count; tint: tint; }
         // Right deck: the same, mirrored.
-        if mirrored && loaded: TempoArrows { arrow: count.phase == 2 ? count.tempo-arrow : 0; }
-        if mirrored && loaded: Text { min-width: 44px; horizontal-stretch: 0; text: count.phase == 2 ? count.phase-text : ""; color: tone; font-size: 10px; font-weight: 700; horizontal-alignment: right; vertical-alignment: center; }
-        if mirrored && loaded: PhaseLine { count: count; tone: tone; }
+        if mirrored && meter: TempoArrows { arrow: count.phase == 2 ? count.tempo-arrow : 0; }
+        if mirrored && meter: Text { min-width: 44px; horizontal-stretch: 0; text: count.phase == 2 ? count.phase-text : ""; color: tone; font-size: 10px; font-weight: 700; horizontal-alignment: right; vertical-alignment: center; }
+        if mirrored && meter: PhaseLine { count: count; tone: tone; }
     }
 }
 
@@ -1855,7 +1858,9 @@ export component Header inherits Rectangle {
             }
             }
             // Right under the phrase colours.
-            if beat-strip: BeatStrip {
+            // Only while it has something to show: the phase meter, or the
+            // counter, which shows and hides with the phrases.
+            if beat-strip && (BeatCounter.phase-meter || PhraseView.visible): BeatStrip {
                 count: BeatCounter.decks[deck];
                 tint: tint;
                 mirrored: mirrored;

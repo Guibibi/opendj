@@ -1634,6 +1634,14 @@ impl Prefs {
                                  and names it.",
                             )
                         },
+                        switch(
+                            "phase_meter",
+                            "Phase meter",
+                            "In 2-Deck, a line under each overview shows how early or late the \
+                             deck's beats land against the master deck's, with arrows for which \
+                             way to move the tempo fader.",
+                            settings::flag("phase_meter", false),
+                        ),
                         PrefItem {
                             choices: strings(&crate::track_end::LABELS),
                             chosen: crate::track_end::chosen() as i32,
@@ -2980,6 +2988,11 @@ impl Prefs {
             "pfl_on_load" => self.set("[Controls]", "pfl_on_load", f(on)),
             "bpm_match_on_load" => self.set("[Controls]", "bpm_match_on_load", f(on)),
             "sync_on_play" => self.set("[Controls]", "sync_on_play", f(on)),
+            "phase_meter" => {
+                if let Some(app) = self.app.upgrade() {
+                    app.global::<BeatCounter>().set_phase_meter(on);
+                }
+            }
             "auto_gain" => self.set("[ReplayGain]", "ReplayGainEnabled", f(on)),
             "stems_on_load" => separation::set_on_load(on),
             crate::wave_look::GAIN_KEY => crate::wave_look::set_follows_gain(on),

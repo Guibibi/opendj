@@ -158,10 +158,14 @@ it is, in its color (for example ↓ 10 › DROP), then the beat as a big
 number with the phrase playing now (DROP, INTRO…) over four dots in its
 color. The dots turn lilac in the last bar before the next phrase. With
 the counter set to Beats, the name reads BEAT and the countdown is hidden.
+The counter shows and hides with the overview's phrases (**Show/Hide** on
+the phrase colors); with both it and the phase meter hidden, the strip
+goes away and the overview gets the room.
 
 ### Phase meter
 
-The same strip, on its outer side, shows how well the deck's beats line up
+The phase meter is off by default: switch it on under **Settings › Decks ›
+Phase meter**. The same strip, on its outer side, then shows how well the deck's beats line up
 with the master deck's (the deck with the **MASTER** badge, or else the
 other playing deck), like the phase meter on a club player:
 

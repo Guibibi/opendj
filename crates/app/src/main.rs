@@ -959,6 +959,7 @@ fn run(graphics: Rc<graphics::Choice>) -> Result<(), Box<dyn std::error::Error>>
     {
         let counter = app.global::<BeatCounter>();
         counter.set_mode(beat_counter_mode());
+        counter.set_phase_meter(settings::flag("phase_meter", false));
         track_end::load();
         quit_prompt::load();
         wave_look::load();
