@@ -18,6 +18,8 @@ opendj-studio-engine = { path = "../studio-engine" }
 opendj-engine = { path = "../engine", default-features = false }
 # Runs plug-ins in helper processes (the client side only).
 opendj-plugin-host = { path = "../plugin-host", default-features = false }
+# openDJ's music library, for the Tracklist's Collection pane.
+opendj-library = { path = "../library" }
 cpal = "0.18"
 rtrb = "0.4"
 rusty_link = "0.4"

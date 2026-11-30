@@ -1,0 +1,537 @@
+// The Tracklist: a mixed set's songs in the order they come in, beside
+// the Browser, and the Collection below it to drag new songs from. A song
+// dropped between two rows plays there, one dropped on a row (or on a
+// clip in the Arrangement) takes its place, and rows drag to reorder.
+
+import { Theme } from "theme.slint";
+
+export struct TlRow {
+    number: int,
+    title: string,
+    artist: string,
+    cover: image,
+    has-cover: bool,
+    // When it comes in, and how long it plays.
+    start: string,
+    length: string,
+    bpm: string,
+    key: string,
+    selected: bool,
+}
+
+export struct ColRow {
+    title: string,
+    artist: string,
+    cover: image,
+    has-cover: bool,
+    bpm: string,
+    key: string,
+    length: string,
+}
+
+// A song being dragged: from the Collection (`song`) or a Tracklist row
+// (`from-row`). The place under the pointer sets the rest, as `owner`.
+export global SongDrag {
+    in-out property <bool> active;
+    in-out property <length> x;
+    in-out property <length> y;
+    in-out property <string> label;
+    in-out property <int> song: -1;
+    in-out property <int> from-row: -1;
+    in-out property <int> owner: -1;
+    // 1 plays before place `place`, 2 takes the place of song `place`,
+    // 3 takes the place of clip `clip` on track `track`.
+    in-out property <int> mode;
+    in-out property <int> place: -1;
+    in-out property <int> track: -1;
+    in-out property <int> clip: -1;
+    callback dropped();
+
+    public function start(label: string, song: int, from-row: int) {
+        self.label = label;
+        self.song = song;
+        self.from-row = from-row;
+        self.mode = 0;
+        self.owner = -1;
+        self.active = true;
+    }
+
+    public function finish() {
+        if self.active && self.mode > 0 {
+            self.dropped();
+        }
+        self.active = false;
+        self.owner = -1;
+        self.mode = 0;
+        self.place = -1;
+        self.track = -1;
+        self.clip = -1;
+    }
+
+    public function target(id: int, over: bool, mode: int, place: int, track: int, clip: int) {
+        if over {
+            self.owner = id;
+            self.mode = mode;
+            self.place = place;
+            self.track = track;
+            self.clip = clip;
+        } else if self.owner == id {
+            self.owner = -1;
+            self.mode = 0;
+            self.place = -1;
+            self.track = -1;
+            self.clip = -1;
+        }
+    }
+}
+
+// A press that turns into a song drag once the pointer has moved.
+component SongSource inherits TouchArea {
+    property <length> px;
+    property <length> py;
+    callback begin();
+    pointer-event(e) => {
+        if e.kind == PointerEventKind.down {
+            self.px = self.mouse-x;
+            self.py = self.mouse-y;
+        }
+        if e.kind == PointerEventKind.up && SongDrag.active {
+            SongDrag.finish();
+        }
+    }
+    moved => {
+        if self.pressed {
+            if !SongDrag.active && abs(self.mouse-x - self.px) + abs(self.mouse-y - self.py) > 5px {
+                self.begin();
+            }
+            if SongDrag.active {
+                SongDrag.x = self.absolute-position.x + self.mouse-x;
+                SongDrag.y = self.absolute-position.y + self.mouse-y;
+            }
+        }
+    }
+}
+
+component Cover inherits Rectangle {
+    in property <image> source;
+    in property <bool> has;
+    in property <string> title;
+    border-radius: 2px;
+    clip: true;
+    // No cover: a tile in a colour from the title.
+    background: has ? #000 : Theme.slot;
+    if has: Image {
+        width: parent.width;
+        height: parent.height;
+        source: root.source;
+        image-fit: cover;
+    }
+    if !has: Text {
+        text: "♪";
+        color: Theme.faint;
+        font-size: root.height * 0.4;
+        horizontal-alignment: center;
+        vertical-alignment: center;
+    }
+}
+
+component Chip inherits Rectangle {
+    in property <string> label;
+    in property <string> value;
+    in property <bool> on;
+    in property <bool> enabled: true;
+    in property <bool> menu;
+    callback clicked;
+    height: 24px;
+    border-radius: 12px;
+    border-width: 1px;
+    border-color: on ? Theme.accent : Theme.line;
+    background: on ? Theme.accent.with-alpha(0.12) : (ta.has-hover && enabled ? Theme.slot-hover : Theme.slot);
+    opacity: enabled ? 1 : 0.45;
+    HorizontalLayout {
+        padding-left: 10px;
+        padding-right: 8px;
+        spacing: 5px;
+        Text { text: root.label; color: Theme.dim; font-size: 11px; vertical-alignment: center; }
+        if root.value != "": Text {
+            text: root.value;
+            color: root.on ? Theme.text : Theme.dim;
+            font-size: 11px;
+            font-weight: 600;
+            vertical-alignment: center;
+        }
+        if root.on && !root.menu: Text { text: "×"; color: Theme.dim; font-size: 12px; vertical-alignment: center; }
+        if root.menu: Text { text: "▾"; color: Theme.dim; font-size: 9px; vertical-alignment: center; }
+    }
+    ta := TouchArea {
+        enabled: root.enabled;
+        clicked => { root.clicked(); }
+    }
+}
+
+export component TracklistPanel inherits Rectangle {
+    in property <[TlRow]> rows;
+    in property <string> summary;
+    in property <[ColRow]> songs;
+    in property <string> col-count;
+    in property <string> col-note;
+    in property <string> bpm-chip;
+    in property <bool> bpm-on;
+    in property <string> key-chip;
+    in property <bool> key-on;
+    in property <string> genre-chip;
+    in property <[string]> genres;
+    // A Tracklist row clicked: the view goes to it.
+    callback row-clicked(int);
+    callback search(string);
+    callback toggle-bpm();
+    callback toggle-key();
+    callback pick-genre(int);
+    // How tall the Collection is, dragged by the line above it.
+    in-out property <float> col-share: 0.46;
+    property <length> col-height: root.height * root.col-share;
+    property <length> row-h: 50px;
+    background: Theme.panel;
+    clip: true;
+
+    // The Tracklist.
+    Rectangle {
+        y: 0;
+        height: root.height - root.col-height;
+        VerticalLayout {
+            Rectangle {
+                height: 22px;
+                HorizontalLayout {
+                    padding-left: 10px;
+                    padding-right: 10px;
+                    Text { text: root.summary; color: Theme.dim; font-size: 11px; vertical-alignment: center; horizontal-stretch: 1; }
+                    Text { text: "In · Length"; color: Theme.faint; font-size: 11px; vertical-alignment: center; }
+                }
+            }
+            Rectangle { height: 1px; background: Theme.line; }
+            list := Flickable {
+                vertical-stretch: 1;
+                // A press starts a drag, not a scroll.
+                mouse-drag-pan-enabled: false;
+                content-height: max(self.height, (rows.length + 1) * root.row-h);
+                for r[i] in rows: row := Rectangle {
+                    y: i * root.row-h;
+                    height: root.row-h;
+                    width: parent.width;
+                    // The top and bottom quarters drop before or after the
+                    // song, the middle swaps it (not for a row moving).
+                    property <bool> over: SongDrag.active
+                        && SongDrag.x >= self.absolute-position.x && SongDrag.x < self.absolute-position.x + self.width
+                        && SongDrag.y >= self.absolute-position.y && SongDrag.y < self.absolute-position.y + self.height
+                        && SongDrag.y >= list.absolute-position.y && SongDrag.y < list.absolute-position.y + list.height;
+                    property <length> at: SongDrag.y - self.absolute-position.y;
+                    property <int> zone: !over ? -1
+                        : SongDrag.from-row >= 0 ? (at < self.height / 2 ? 0 : 2)
+                        : at < self.height / 4 ? 0 : at > self.height * 3 / 4 ? 2 : 1;
+                    changed zone => {
+                        SongDrag.target(5000 + i, zone >= 0,
+                            zone == 1 ? 2 : 1,
+                            zone == 2 ? i + 1 : i, -1, -1);
+                    }
+                    background: r.selected ? Theme.accent-dark
+                        : (zone == 1 && SongDrag.owner == 5000 + i) ? Theme.accent.with-alpha(0.22)
+                        : SongDrag.from-row == i && SongDrag.active ? Theme.slot
+                        : ta.has-hover ? Theme.slot-hover
+                        : Math.mod(i, 2) == 0 ? #161819 : #101112;
+                    HorizontalLayout {
+                        padding-left: 6px;
+                        padding-right: 10px;
+                        spacing: 8px;
+                        Text {
+                            text: r.number;
+                            width: 20px;
+                            color: r.selected ? #ffffff : Theme.dim;
+                            font-size: 11px;
+                            horizontal-alignment: right;
+                            vertical-alignment: center;
+                        }
+                        VerticalLayout {
+                            alignment: center;
+                            Cover { width: 38px; height: 38px; source: r.cover; has: r.has-cover; title: r.title; }
+                        }
+                        VerticalLayout {
+                            alignment: center;
+                            spacing: 2px;
+                            horizontal-stretch: 1;
+                            HorizontalLayout {
+                                spacing: 5px;
+                                Text {
+                                    text: r.title;
+                                    color: r.selected ? #ffffff : Theme.text;
+                                    font-size: 12px;
+                                    font-weight: 600;
+                                    overflow: elide;
+                                    horizontal-stretch: 0;
+                                    min-width: 0;
+                                }
+                                if r.artist != "": Text {
+                                    text: "· " + r.artist;
+                                    color: r.selected ? #ffffffcc : Theme.dim;
+                                    font-size: 12px;
+                                    overflow: elide;
+                                    horizontal-stretch: 1;
+                                    min-width: 0;
+                                }
+                            }
+                            Text {
+                                text: r.bpm + (r.key != "" ? " · " + r.key : "");
+                                color: r.selected ? #ffffffcc : Theme.dim;
+                                font-size: 10.5px;
+                            }
+                        }
+                        VerticalLayout {
+                            alignment: center;
+                            spacing: 2px;
+                            Text {
+                                text: "in " + r.start;
+                                color: r.selected ? #ffffff : Theme.text;
+                                font-size: 11px;
+                                horizontal-alignment: right;
+                            }
+                            Text {
+                                text: r.length;
+                                color: r.selected ? #ffffffcc : Theme.dim;
+                                font-size: 11px;
+                                horizontal-alignment: right;
+                            }
+                        }
+                    }
+                    // Where a song dropped goes in.
+                    if SongDrag.owner == 5000 + i && zone != 1: Rectangle {
+                        y: zone == 0 ? -1px : parent.height - 2px;
+                        height: 3px;
+                        background: Theme.accent;
+                    }
+                    ta := SongSource {
+                        clicked => { root.row-clicked(i); }
+                        begin => { SongDrag.start(r.title, -1, i); }
+                    }
+                }
+                // Below the last song: a song dropped here plays last.
+                Rectangle {
+                    y: rows.length * root.row-h;
+                    height: max(root.row-h, list.height - rows.length * root.row-h);
+                    width: parent.width;
+                    property <bool> over: SongDrag.active
+                        && SongDrag.x >= self.absolute-position.x && SongDrag.x < self.absolute-position.x + self.width
+                        && SongDrag.y >= self.absolute-position.y && SongDrag.y < self.absolute-position.y + self.height
+                        && SongDrag.y < list.absolute-position.y + list.height;
+                    changed over => { SongDrag.target(4999, over, 1, rows.length, -1, -1); }
+                    if SongDrag.owner == 4999: Rectangle {
+                        y: 0;
+                        height: 3px;
+                        background: Theme.accent;
+                    }
+                    if rows.length == 0: Text {
+                        x: 16px;
+                        y: 16px;
+                        width: parent.width - 32px;
+                        text: "Drag songs here from the Collection below to start a set.";
+                        color: Theme.faint;
+                        font-size: 11px;
+                        wrap: word-wrap;
+                    }
+                }
+            }
+        }
+    }
+
+    // The line between them, dragged to share the height.
+    Rectangle {
+        y: root.height - root.col-height - 3px;
+        height: 6px;
+        Rectangle { y: 2px; height: 1px; background: Theme.line; }
+        Rectangle {
+            y: 1px;
+            x: (parent.width - 36px) / 2;
+            width: 36px;
+            height: 3px;
+            border-radius: 1.5px;
+            background: split.has-hover || split.pressed ? Theme.dim : Theme.faint;
+        }
+        split := TouchArea {
+            mouse-cursor: row-resize;
+            moved => {
+                root.col-share = clamp(root.col-height - (self.mouse-y - self.pressed-y), 140px, root.height - 120px) / root.height;
+            }
+        }
+    }
+
+    // The Collection.
+    Rectangle {
+        y: root.height - root.col-height + 3px;
+        height: root.col-height - 3px;
+        VerticalLayout {
+            padding-top: 6px;
+            spacing: 6px;
+            HorizontalLayout {
+                padding-left: 10px;
+                padding-right: 10px;
+                spacing: 8px;
+                Text { text: "Collection"; color: Theme.text; font-size: 16px; font-weight: 700; vertical-alignment: center; }
+                Text { text: root.col-count; color: Theme.dim; font-size: 11px; vertical-alignment: center; horizontal-stretch: 1; }
+            }
+            Rectangle {
+                height: 26px;
+                HorizontalLayout {
+                    padding-left: 10px;
+                    padding-right: 10px;
+                    Rectangle {
+                        border-radius: 3px;
+                        background: Theme.bg;
+                        border-width: 1px;
+                        border-color: find.has-focus ? Theme.accent-dark : Theme.line;
+                        HorizontalLayout {
+                            padding-left: 8px;
+                            padding-right: 8px;
+                            spacing: 6px;
+                            Text { text: "⌕"; color: Theme.dim; vertical-alignment: center; }
+                            find := TextInput {
+                                color: Theme.text;
+                                font-size: 12px;
+                                vertical-alignment: center;
+                                single-line: true;
+                                edited => { root.search(self.text); }
+                            }
+                        }
+                        if find.text == "": Text {
+                            x: 26px;
+                            text: "Search tracks";
+                            color: Theme.faint;
+                            font-size: 12px;
+                        }
+                    }
+                }
+            }
+            HorizontalLayout {
+                padding-left: 10px;
+                padding-right: 10px;
+                spacing: 6px;
+                alignment: start;
+                Chip {
+                    label: "BPM";
+                    value: root.bpm-chip;
+                    on: root.bpm-on;
+                    enabled: root.bpm-chip != "";
+                    clicked => { root.toggle-bpm(); }
+                }
+                Chip {
+                    label: "Key";
+                    value: root.key-chip;
+                    on: root.key-on;
+                    enabled: root.key-chip != "";
+                    clicked => { root.toggle-key(); }
+                }
+                genre := Chip {
+                    label: root.genre-chip == "" ? "Genre" : root.genre-chip;
+                    on: root.genre-chip != "";
+                    menu: true;
+                    enabled: root.genres.length > 0;
+                    clicked => { genre-menu.show(); }
+                }
+            }
+            Rectangle { height: 1px; background: Theme.line; }
+            songs-list := Flickable {
+                vertical-stretch: 1;
+                mouse-drag-pan-enabled: false;
+                content-height: max(self.height, songs.length * 60px);
+                for s[i] in songs: Rectangle {
+                    y: i * 60px;
+                    height: 60px;
+                    width: parent.width;
+                    background: SongDrag.active && SongDrag.song == i ? Theme.accent-dark
+                        : sa.has-hover ? Theme.slot-hover
+                        : Math.mod(i, 2) == 0 ? #161819 : #101112;
+                    HorizontalLayout {
+                        padding-left: 8px;
+                        padding-right: 10px;
+                        spacing: 10px;
+                        VerticalLayout {
+                            alignment: center;
+                            Cover { width: 48px; height: 48px; source: s.cover; has: s.has-cover; title: s.title; }
+                        }
+                        VerticalLayout {
+                            alignment: center;
+                            spacing: 2px;
+                            horizontal-stretch: 1;
+                            Text { text: s.title; color: Theme.text; font-size: 13px; overflow: elide; }
+                            Text { text: s.artist; color: Theme.dim; font-size: 12px; overflow: elide; }
+                        }
+                        VerticalLayout {
+                            alignment: center;
+                            spacing: 2px;
+                            HorizontalLayout {
+                                alignment: end;
+                                spacing: 3px;
+                                Text { text: s.bpm; color: Theme.text; font-size: 13px; font-weight: 700; }
+                                if s.bpm != "": Text { text: "BPM"; color: Theme.dim; font-size: 9px; vertical-alignment: center; }
+                            }
+                            HorizontalLayout {
+                                alignment: end;
+                                spacing: 5px;
+                                Text { text: s.key; color: Theme.text; font-size: 12px; font-weight: 700; }
+                                Text { text: s.length; color: Theme.dim; font-size: 12px; }
+                            }
+                        }
+                    }
+                    sa := SongSource {
+                        begin => { SongDrag.start(s.title, i, -1); }
+                    }
+                }
+                if songs.length == 0: Text {
+                    x: 16px;
+                    y: 16px;
+                    width: parent.width - 32px;
+                    text: root.col-note;
+                    color: Theme.faint;
+                    font-size: 11px;
+                    wrap: word-wrap;
+                }
+            }
+        }
+        genre-menu := PopupWindow {
+            x: genre.x + 10px;
+            y: 100px;
+            width: 200px;
+            height: min(320px, (root.genres.length + 1) * 22px + 4px);
+            Rectangle {
+                background: Theme.panel-2;
+                border-width: 1px;
+                border-color: Theme.line;
+                Flickable {
+                    x: 2px;
+                    y: 2px;
+                    width: parent.width - 4px;
+                    height: parent.height - 4px;
+                    content-height: (root.genres.length + 1) * 22px;
+                    for g[i] in ["Any genre"]: Rectangle {
+                        y: 0;
+                        height: 22px;
+                        background: ga0.has-hover ? Theme.select : transparent;
+                        Text { x: 6px; text: g; color: root.genre-chip == "" ? Theme.accent : Theme.text; font-size: 11px; }
+                        ga0 := TouchArea { clicked => { root.pick-genre(-1); } }
+                    }
+                    for g[i] in root.genres: Rectangle {
+                        y: (i + 1) * 22px;
+                        height: 22px;
+                        background: ga.has-hover ? Theme.select : transparent;
+                        Text {
+                            x: 6px;
+                            width: parent.width - 12px;
+                            text: g;
+                            color: g == root.genre-chip ? Theme.accent : Theme.text;
+                            font-size: 11px;
+                            overflow: elide;
+                        }
+                        ga := TouchArea { clicked => { root.pick-genre(i); } }
+                    }
+                }
+            }
+        }
+    }
+}

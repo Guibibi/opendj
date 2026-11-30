@@ -17,16 +17,20 @@ pub use opendj_studio_engine::{
     sound, steps,
 };
 
+mod arrange_ui;
 mod audio;
 mod check;
+mod collection;
 mod dialog;
 mod midi;
+mod peaks;
 mod piano;
 mod push;
 mod rack_ui;
 mod samples;
 mod scanned;
 mod settings;
+mod tracklist_ui;
 
 use std::cell::{Cell, RefCell};
 use std::rc::Rc;
@@ -724,6 +728,145 @@ fn ui(
         window.on_next_quantize(move || {
             c.next_quantize();
         });
+        let c = controls.clone();
+        window.on_pick_quantize(move |i| {
+            let want = ["None", "1/4", "1 Bar"].get(i as usize).copied();
+            for _ in 0..3 {
+                if Some(c.quantize().label()) == want {
+                    break;
+                }
+                c.next_quantize();
+            }
+        });
+        let c = controls.clone();
+        window.on_toggle_metronome(move || c.toggle_metronome());
+        let c = controls.clone();
+        window.on_tap(move || {
+            c.tap_tempo(std::time::Instant::now());
+        });
+        window.set_key_roots(strings(
+            opendj_studio_engine::scale::NOTE_NAMES
+                .iter()
+                .map(|s| s.to_string()),
+        ));
+        window.set_key_scales(strings(
+            opendj_studio_engine::scale::SCALES
+                .iter()
+                .map(|s| s.name.to_string()),
+        ));
+        let c = controls.clone();
+        window.on_pick_key_root(move |i| c.edit_key(|k| k.root = (i.clamp(0, 11)) as u8));
+        let c = controls.clone();
+        window.on_pick_key_scale(move |i| {
+            c.edit_key(|k| {
+                k.scale = (i.max(0) as usize).min(opendj_studio_engine::scale::SCALES.len() - 1)
+            })
+        });
+    }
+    // The Arrangement: shown at the start when the set has one.
+    let view = Rc::new(RefCell::new(arrange_ui::View::default()));
+    // The Tracklist and the Collection, read from openDJ's library early.
+    let panel = Rc::new(RefCell::new(tracklist_ui::Panel::default()));
+    let _ = collection::songs();
+    {
+        let (c, v, wk) = (controls.clone(), view.clone(), window.as_weak());
+        window.on_tl_row_clicked(move |row| {
+            if let (Some(w), Ok(row)) = (wk.upgrade(), usize::try_from(row)) {
+                tracklist_ui::select_row(&w, &c, &mut v.borrow_mut(), row);
+            }
+        });
+        let v = view.clone();
+        window.on_tl_edited(move |t, i| {
+            let mut v = v.borrow_mut();
+            v.selected = Some((t.max(0) as usize, i.max(0) as usize));
+            v.dirty();
+        });
+        let pn = panel.clone();
+        window.on_col_search(move |t| {
+            let mut p = pn.borrow_mut();
+            p.words = t.to_string();
+        });
+        let pn = panel.clone();
+        window.on_col_toggle_bpm(move || {
+            let mut p = pn.borrow_mut();
+            p.bpm_on = !p.bpm_on;
+        });
+        let pn = panel.clone();
+        window.on_col_toggle_key(move || {
+            let mut p = pn.borrow_mut();
+            p.key_on = !p.key_on;
+        });
+        let pn = panel.clone();
+        window.on_col_pick_genre(move |i| {
+            let genre = usize::try_from(i)
+                .ok()
+                .and_then(|i| collection::songs().and_then(|s| s.genres().into_iter().nth(i)));
+            pn.borrow_mut().genre = genre;
+        });
+        let (c, pn, m, wk) = (
+            controls.clone(),
+            panel.clone(),
+            monitor.clone(),
+            window.as_weak(),
+        );
+        window.global::<SongDrag>().on_dropped(move || {
+            if let Some(w) = wk.upgrade() {
+                tracklist_ui::dropped(&w, &c, &pn.borrow(), m.tempo(), m.playing());
+            }
+        });
+    }
+    window.set_arrangement_shown((0..n).any(|t| !controls.arrangement(t).is_empty()));
+    {
+        let (c, v) = (controls.clone(), view.clone());
+        window.on_arr_locate(move |b| {
+            c.locate(b as f64);
+            v.borrow_mut().dirty();
+        });
+        let v = view.clone();
+        window.on_arr_select_clip(move |t, i| {
+            v.borrow_mut().selected = Some((t as usize, i as usize))
+        });
+        let v = view.clone();
+        window.on_arr_deselect(move || v.borrow_mut().selected = None);
+        let (c, v) = (controls.clone(), view.clone());
+        window.on_arr_clip_edit(move |t, i, what, value| {
+            let (t, i) = (t as usize, i as usize);
+            if let Some(start) = arrange_ui::edit_clip(&c, t, i, what, value as f64) {
+                v.borrow_mut().selected = arrange_ui::find(&c, t, start).map(|i| (t, i));
+            }
+        });
+        let v = view.clone();
+        window.on_arr_fold(move |t| {
+            let mut v = v.borrow_mut();
+            let t = t as usize;
+            if !v.folded.remove(&t) {
+                v.folded.insert(t);
+            }
+        });
+        let (c, m) = (controls.clone(), monitor.clone());
+        window.on_arr_add_locator(move || arrange_ui::add_locator(&c, m.beat()));
+        let c = controls.clone();
+        window.on_arr_remove_locator(move |i| arrange_ui::remove_locator(&c, i.max(0) as usize));
+        let c = controls.clone();
+        window.on_arr_jump_locator(move |next| {
+            c.jump_to_locator(next);
+        });
+        let v = view.clone();
+        window.on_arr_pick_snap(move |i| v.borrow_mut().snap = i.max(0) as usize);
+        let c = controls.clone();
+        window.on_back_to_arrangement(move || c.back_to_arrangement());
+        let (c, v) = (controls.clone(), view.clone());
+        window.on_arr_delete(move |close_gap| {
+            let sel = v.borrow_mut().selected.take();
+            if let Some((t, i)) = sel {
+                arrange_ui::delete(&c, t, i, close_gap);
+            }
+        });
+        let (c, v, m) = (controls.clone(), view.clone(), monitor.clone());
+        window.on_arr_split(move || {
+            let sel = v.borrow().selected;
+            arrange_ui::split(&c, sel, m.beat());
+        });
     }
     {
         let c = controls.clone();
@@ -1279,6 +1422,44 @@ fn ui(
                 }
             }
             piano.tick(changed);
+            if changed {
+                w.set_metronome(controls.metronome());
+                let key = controls.key();
+                w.set_key_root(
+                    opendj_studio_engine::scale::NOTE_NAMES[key.root as usize % 12].into(),
+                );
+                w.set_key_scale(key.scale().name.into());
+            }
+            let tempo = monitor.tempo();
+            w.set_clock(
+                arrange_ui::clock(
+                    controls
+                        .timeline()
+                        .seconds_at(monitor.beat().max(0.0), tempo),
+                )
+                .into(),
+            );
+            if w.get_browser_shown() && w.get_left_tab() == 1 {
+                tracklist_ui::refresh(
+                    &w,
+                    &controls,
+                    &view.borrow(),
+                    &mut panel.borrow_mut(),
+                    tempo,
+                );
+            }
+            if w.get_arrangement_shown() {
+                w.set_arr_off(!monitor.all_arranged(n));
+                arrange_ui::refresh(
+                    &w,
+                    &controls,
+                    &mut view.borrow_mut(),
+                    tempo,
+                    monitor.playing(),
+                    monitor.beat(),
+                    &|t| monitor.arranged(t),
+                );
+            }
             w.set_main_level(meter(w.get_main_level(), monitor.take_main_peak()));
             let beat = monitor.beat();
             let bar = (beat / engine::QUANTUM).floor();

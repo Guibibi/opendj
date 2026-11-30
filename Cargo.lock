@@ -8399,6 +8399,7 @@ dependencies = [
  "cpal",
  "midir",
  "opendj-engine",
+ "opendj-library",
  "opendj-plugin-host",
  "opendj-studio-engine",
  "png 0.18.1",

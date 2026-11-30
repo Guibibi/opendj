@@ -67,6 +67,168 @@ pub fn tidy(clips: &mut Vec<Placed>) {
     clips.retain(|p| p.length > 1e-9);
 }
 
+/// The shortest a clip gets when trimmed, in beats.
+pub const MIN_LENGTH: f64 = 1.0 / 16.0;
+
+/// `beat` on the nearest line of a grid `grid` beats apart (0: as it is).
+pub fn snap(beat: f64, grid: f64) -> f64 {
+    if grid <= 0.0 {
+        beat
+    } else {
+        (beat / grid).round() * grid
+    }
+}
+
+impl Placed {
+    /// Moves its left edge to `start`, keeping its right edge and what
+    /// plays under it (a clip that doesn't loop can't start before its
+    /// content does).
+    pub fn trim_start(&mut self, start: f64) {
+        let lowest = if self.looped {
+            f64::NEG_INFINITY
+        } else {
+            self.start - self.offset
+        };
+        let start = start.max(lowest).min(self.end() - MIN_LENGTH);
+        let d = start - self.start;
+        self.start = start;
+        self.length -= d;
+        self.offset += d;
+        self.fit_fades();
+    }
+
+    /// Moves its right edge to `end`.
+    pub fn trim_end(&mut self, end: f64) {
+        self.length = (end - self.start).max(MIN_LENGTH);
+        self.fit_fades();
+    }
+
+    /// Slides what plays inside it by `beats` (later when positive),
+    /// leaving the clip where it is.
+    pub fn slip(&mut self, beats: f64) {
+        self.offset -= beats;
+        if !self.looped {
+            self.offset = self.offset.max(0.0);
+        }
+    }
+
+    /// Sets its fades, keeping them inside it.
+    pub fn set_fades(&mut self, fade_in: f64, fade_out: f64) {
+        self.fade_in = fade_in.max(0.0);
+        self.fade_out = fade_out.max(0.0);
+        self.fit_fades();
+    }
+
+    fn fit_fades(&mut self) {
+        self.fade_in = self.fade_in.min(self.length);
+        self.fade_out = self.fade_out.min(self.length - self.fade_in);
+    }
+
+    /// Cuts it at song beat `at` into two clips that play as it did:
+    /// it keeps the part before, and the part after is returned. None when
+    /// `at` isn't inside it.
+    pub fn split(&mut self, at: f64) -> Option<Placed> {
+        if at <= self.start + 1e-6 || at >= self.end() - 1e-6 {
+            return None;
+        }
+        let mut after = self.clone();
+        after.start = at;
+        after.length = self.end() - at;
+        after.offset = self.offset + (at - self.start);
+        after.fade_in = 0.0;
+        after.fade_out = self.fade_out.min(after.length);
+        self.length = at - self.start;
+        self.fade_out = 0.0;
+        self.fade_in = self.fade_in.min(self.length);
+        Some(after)
+    }
+}
+
+/// Moves the lanes' points from song beat `from` to `to` by `by` beats,
+/// as they go with a clip moved there; points already where they land go.
+pub fn move_lanes(lanes: &mut [Lane], from: f64, to: f64, by: f64) {
+    if by == 0.0 {
+        return;
+    }
+    let inside = |b: f64| b >= from - 1e-9 && b <= to + 1e-9;
+    for lane in lanes {
+        let (mut moving, staying): (Vec<Point>, Vec<Point>) =
+            lane.points.iter().partition(|p| inside(p.beat));
+        for p in &mut moving {
+            p.beat += by;
+        }
+        lane.points = staying
+            .into_iter()
+            .filter(|p| !(p.beat >= from + by - 1e-9 && p.beat <= to + by + 1e-9))
+            .chain(moving)
+            .collect();
+        lane.points.sort_by(|a, b| a.beat.total_cmp(&b.beat));
+    }
+}
+
+/// Takes out a stretch of the song from `start` to `end` on every track
+/// and closes the gap: clips, lane points, locators and tempo points after
+/// it move earlier by its length. Clips inside it go; a clip that crosses
+/// an edge is cut there.
+pub fn delete_time(
+    tracks: &mut [(&mut Vec<Placed>, &mut Vec<Lane>)],
+    timeline: &mut Timeline,
+    start: f64,
+    end: f64,
+) {
+    let len = end - start;
+    if len <= 0.0 {
+        return;
+    }
+    let shift = |b: f64| if b >= end { b - len } else { b };
+    for (clips, lanes) in tracks.iter_mut() {
+        let mut out = Vec::with_capacity(clips.len());
+        for mut p in clips.drain(..) {
+            if p.end() <= start {
+                out.push(p);
+            } else if p.start >= end {
+                p.start -= len;
+                out.push(p);
+            } else {
+                // It crosses the stretch: keep what is outside it.
+                let mut tail = None;
+                if p.end() > end {
+                    let mut t = p.clone();
+                    t.trim_start(end);
+                    if !t.looped && t.start > end + 1e-9 {
+                        // Its content started inside the stretch.
+                        t.start = end;
+                    }
+                    t.start -= len;
+                    tail = Some(t);
+                }
+                if p.start < start {
+                    p.trim_end(start);
+                    out.push(p);
+                }
+                out.extend(tail);
+            }
+        }
+        **clips = out;
+        for lane in lanes.iter_mut() {
+            lane.points.retain(|pt| pt.beat < start || pt.beat >= end);
+            for pt in &mut lane.points {
+                pt.beat = shift(pt.beat);
+            }
+        }
+    }
+    timeline
+        .locators
+        .retain(|l| l.beat < start || l.beat >= end);
+    for l in &mut timeline.locators {
+        l.beat = shift(l.beat);
+    }
+    timeline.tempo.retain(|p| p.beat < start || p.beat >= end);
+    for p in &mut timeline.tempo {
+        p.beat = shift(p.beat);
+    }
+}
+
 /// A point on an automation lane: the value from `beat`, and how it bends
 /// on the way to the next point (0 straight, towards 1 slow then fast,
 /// towards -1 fast then slow).
@@ -205,6 +367,24 @@ impl Timeline {
         value_at(&self.tempo, beat).map(|v| (v as f64).clamp(20.0, 999.0))
     }
 
+    /// Seconds from the song's start to `beat`, following the tempo lane
+    /// (`tempo` where it has no points).
+    pub fn seconds_at(&self, beat: f64, tempo: f64) -> f64 {
+        if self.tempo.is_empty() {
+            return beat * 60.0 / tempo.max(1.0);
+        }
+        // A step at a time: the lane bends between points.
+        let mut s = 0.0;
+        let mut b = 0.0;
+        while b < beat {
+            let step = (beat - b).min(1.0);
+            let bpm = self.tempo_at(b + step / 2.0).unwrap_or(tempo);
+            s += step * 60.0 / bpm;
+            b += step;
+        }
+        s
+    }
+
     /// Sorts the lanes and locators by beat.
     pub fn tidy(&mut self) {
         self.tempo.sort_by(|a, b| a.beat.total_cmp(&b.beat));
@@ -337,6 +517,137 @@ mod tests {
         assert_eq!(clip.beats, 4.0);
         assert_eq!(clip.notes.len(), 1);
         assert_eq!(clip.notes[0].start, 1.0);
+    }
+
+    fn placed(start: f64, length: f64) -> Placed {
+        Placed::new(start, length, Clip::new("c", 64.0, vec![]))
+    }
+
+    #[test]
+    fn snapping_goes_to_the_nearest_line() {
+        assert_eq!(snap(5.9, 4.0), 4.0);
+        assert_eq!(snap(6.1, 4.0), 8.0);
+        assert_eq!(snap(6.1, 0.0), 6.1);
+    }
+
+    #[test]
+    fn trimming_keeps_the_audio_where_it_was() {
+        let mut p = placed(16.0, 16.0);
+        p.offset = 4.0;
+        p.trim_start(20.0);
+        assert_eq!((p.start, p.length, p.offset), (20.0, 12.0, 8.0));
+        // Not before its content starts.
+        p.trim_start(0.0);
+        assert_eq!((p.start, p.length, p.offset), (12.0, 20.0, 0.0));
+        p.trim_end(13.0);
+        assert_eq!(p.length, 1.0);
+        p.trim_end(5.0);
+        assert_eq!(p.length, MIN_LENGTH);
+    }
+
+    #[test]
+    fn slipping_moves_the_content_not_the_clip() {
+        let mut p = placed(16.0, 16.0);
+        p.offset = 4.0;
+        p.slip(1.0);
+        assert_eq!((p.start, p.offset), (16.0, 3.0));
+        p.slip(10.0);
+        assert_eq!(p.offset, 0.0);
+    }
+
+    #[test]
+    fn a_split_plays_as_before() {
+        let mut p = placed(16.0, 16.0);
+        p.offset = 2.0;
+        p.set_fades(1.0, 2.0);
+        let after = p.split(20.0).unwrap();
+        assert_eq!(
+            (p.start, p.length, p.fade_in, p.fade_out),
+            (16.0, 4.0, 1.0, 0.0)
+        );
+        assert_eq!((after.start, after.length, after.offset), (20.0, 12.0, 6.0));
+        assert_eq!((after.fade_in, after.fade_out), (0.0, 2.0));
+        assert!(p.split(16.0).is_none());
+        assert!(p.split(30.0).is_none());
+    }
+
+    #[test]
+    fn fades_stay_inside_the_clip() {
+        let mut p = placed(0.0, 4.0);
+        p.set_fades(3.0, 3.0);
+        assert_eq!((p.fade_in, p.fade_out), (3.0, 1.0));
+    }
+
+    #[test]
+    fn deleting_time_closes_the_gap_on_every_track() {
+        let mut a = vec![placed(0.0, 8.0), placed(8.0, 8.0), placed(16.0, 8.0)];
+        let mut b = vec![placed(4.0, 16.0)];
+        let mut la = vec![Lane {
+            target: Target::Volume,
+            points: vec![
+                Point::new(2.0, 0.0),
+                Point::new(10.0, 1.0),
+                Point::new(20.0, 0.5),
+            ],
+        }];
+        let mut lb = Vec::new();
+        let mut t = Timeline {
+            locators: vec![
+                Locator {
+                    name: "1".into(),
+                    beat: 0.0,
+                },
+                Locator {
+                    name: "2".into(),
+                    beat: 8.0,
+                },
+                Locator {
+                    name: "3".into(),
+                    beat: 16.0,
+                },
+            ],
+            ..Timeline::default()
+        };
+        delete_time(
+            &mut [(&mut a, &mut la), (&mut b, &mut lb)],
+            &mut t,
+            8.0,
+            16.0,
+        );
+        assert_eq!(a.len(), 2);
+        assert_eq!((a[1].start, a[1].length), (8.0, 8.0));
+        // Cut at both edges and joined up.
+        assert_eq!(b.len(), 2);
+        assert_eq!((b[0].start, b[0].length), (4.0, 4.0));
+        assert_eq!((b[1].start, b[1].length, b[1].offset), (8.0, 4.0, 12.0));
+        let beats: Vec<f64> = la[0].points.iter().map(|p| p.beat).collect();
+        assert_eq!(beats, [2.0, 12.0]);
+        let marks: Vec<f64> = t.locators.iter().map(|l| l.beat).collect();
+        assert_eq!(marks, [0.0, 8.0]);
+    }
+
+    #[test]
+    fn lanes_move_with_a_clip() {
+        let mut lanes = vec![Lane {
+            target: Target::Volume,
+            points: vec![
+                Point::new(0.0, 0.0),
+                Point::new(4.0, 1.0),
+                Point::new(8.0, 0.0),
+                Point::new(12.0, 0.5),
+            ],
+        }];
+        move_lanes(&mut lanes, 4.0, 8.0, 6.0);
+        let beats: Vec<f64> = lanes[0].points.iter().map(|p| p.beat).collect();
+        assert_eq!(beats, [0.0, 10.0, 14.0]);
+    }
+
+    #[test]
+    fn seconds_follow_the_tempo_lane() {
+        let mut t = Timeline::default();
+        assert_eq!(t.seconds_at(8.0, 120.0), 4.0);
+        t.tempo = vec![Point::new(0.0, 60.0)];
+        assert!((t.seconds_at(8.0, 120.0) - 8.0).abs() < 1e-9);
     }
 
     #[test]

@@ -260,6 +260,44 @@ https://claude.ai/artifact/APBnGUCygEqYYnbLzvmDbY
   atomics and a read checks its buffer still holds its chunk, so the
   audio thread never waits; a chunk not loaded yet (just after a jump)
   plays as silence. About 4 MB a file instead of the whole decode.
+- **The view (built).** The top bar holds the browser switch, Link,
+  tempo, Tap, 4/4, Click, launch quantize and the key on the left, the
+  transport and song time in the middle, the set, CPU and the Session /
+  Arrangement switch on the right. The Arrangement shows an overview of
+  the whole song (the view's box in it; click or drag to go there), the
+  ruler (bars, the time under them; click to locate), locators (◀ ▶ step,
+  + Add at the song position, right-click removes), then a row per track
+  with the track headers on the right as in Live: activator, solo, arm,
+  volume, and a fold arrow for its lanes. A lane shows only when its
+  value changes. The app lays out only what is in view and draws the
+  waveforms (from a background overview, 100 peaks a second), notes and
+  lane curves at screen resolution, so a two-hour set stays light.
+  Dragging a clip moves it (its lane points go with it), its edges trim,
+  Alt or Cmd-drag slips its content, the dots at its top corners set the
+  fades; all snap to the grid picked (Off, 1/16, 1/4, 1 Bar, 8 Bars).
+  Delete removes a clip, Shift+Delete also takes its time out of the
+  whole song; Cmd+E splits the selected clip (or every clip) at the song
+  position. Each edit is one undo step, locators included. The view
+  follows the song while it plays; a track playing a Session clip greys
+  its clips and Back to Arrangement shows.
+- **Tracklist (built).** A Tracklist tab beside the Browser: a row per
+  song (cover, title and artist, when it comes in and its length, BPM,
+  key), a click selects its clip and jumps there. A song is every audio
+  clip on a track other than the Reference, in the order they come in.
+  Under it a Collection pane, styled like openDJ's Sidelist, reads
+  openDJ's library on a thread of its own, with filter chips: BPM (within
+  3 of the selected song, else the last), Key (keys that mix with it,
+  by openDJ's mixing rule) and Genre. Songs are dragged in: between rows
+  adds one, onto a row or a clip swaps it, and rows drag to reorder. A
+  song dropped in is warped to its beat grid from its first beat, and
+  read (streamed from disk when long) before it goes in. Every change
+  lays the set out again: each song keeps its length and how long it
+  overlaps the one before (32 beats for one added, with a crossfade on
+  its volume lane), the decks take turns in order, and its lane points
+  and locator go with it. A swap plays on the same beat, as long as the
+  old song or the new one if shorter, and pulls the rest in. Every
+  change is one undo step. The style each song mixes in with and Check
+  my mix's warnings join the rows with Check my mix.
 - **Recordings.** `opendj-engine`'s `set_timeline` reads the control log
   into deck clips, lanes, transitions, loops and hard moves; the studio
   turns those into tracks. Clips use the original files (the default

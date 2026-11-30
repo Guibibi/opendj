@@ -5,6 +5,10 @@ export { PushScreen, PushTrack, PushKnob, PushMenu }
 // track's devices along the bottom.
 
 import { Theme, Pill, Picker } from "theme.slint";
+import { ArrangementView, ArrTrack, ArrClip, ArrLane, ArrTick, ArrMark } from "arrangement.slint";
+export { ArrTrack, ArrClip, ArrLane, ArrTick, ArrMark }
+import { TracklistPanel, TlRow, ColRow, SongDrag } from "tracklist.slint";
+export { TlRow, ColRow, SongDrag }
 export { Theme }
 import { Piano, PianoRoll, PianoWindow, PianoRow, PianoNote, PianoGhost, PianoMark, PianoLegend, PianoLane, PianoMenuItem } from "piano_roll.slint";
 export { Piano, PianoWindow, PianoRow, PianoNote, PianoGhost, PianoMark, PianoLegend, PianoLane, PianoMenuItem }
@@ -2210,6 +2214,81 @@ export component AppWindow inherits Window {
     in property <[BrowserItem]> browser-all;
     in property <[BrowserItem]> browser-samples;
 
+    // The top bar: the browser shown, the metronome, the key and the
+    // launch quantize as pickers, the song time.
+    in-out property <bool> browser-shown: true;
+    // The left panel's tab: 0 the Browser, 1 the Tracklist.
+    in-out property <int> left-tab: 0;
+
+    // The Tracklist and its Collection pane (see tracklist.slint).
+    in property <[TlRow]> tl-rows;
+    in property <string> tl-summary;
+    // A song being read before it goes in, or why it couldn't.
+    in property <string> tl-busy;
+    in property <[ColRow]> col-songs;
+    in property <string> col-count;
+    in property <string> col-note;
+    in property <string> col-bpm-chip;
+    in property <bool> col-bpm-on;
+    in property <string> col-key-chip;
+    in property <bool> col-key-on;
+    in property <string> col-genre-chip;
+    in property <[string]> col-genres;
+    callback tl-row-clicked(int);
+    // A tracklist edit landed: its clip (track, index), to select.
+    callback tl-edited(int, int);
+    callback col-search(string);
+    callback col-toggle-bpm();
+    callback col-toggle-key();
+    callback col-pick-genre(int);
+    in property <bool> metronome;
+    callback toggle-metronome();
+    callback tap();
+    in property <string> key-root: "A";
+    in property <string> key-scale: "Minor";
+    in property <[string]> key-roots;
+    in property <[string]> key-scales;
+    callback pick-key-root(int);
+    callback pick-key-scale(int);
+    in property <[string]> quantize-options: ["None", "1/4", "1 Bar"];
+    callback pick-quantize(int);
+    in property <string> clock: "0:00";
+
+    // The Arrangement (see arrangement.slint): shown instead of the
+    // Session, what is in view, and its edits.
+    in-out property <bool> arrangement-shown;
+    in property <[ArrTrack]> arr-tracks;
+    in property <[ArrClip]> arr-clips;
+    in property <[ArrLane]> arr-lanes;
+    in property <[ArrTick]> arr-ticks;
+    in property <[ArrMark]> arr-marks;
+    in property <image> arr-overview;
+    in property <float> arr-song-beats: 64;
+    in property <string> arr-song-length;
+    in property <length> arr-content-height;
+    in-out property <float> arr-view-start: 0;
+    in-out property <float> arr-ppb: 6;
+    in property <float> arr-playhead;
+    in property <float> arr-snap: 4;
+    in property <string> arr-snap-label: "1 Bar";
+    // Some track plays a Session clip instead of the Arrangement.
+    in property <bool> arr-off;
+    out property <length> arr-timeline-width: arr.timeline-width;
+    callback arr-locate(float);
+    callback arr-select-clip(int, int);
+    callback arr-clip-edit(int, int, int, float);
+    callback arr-deselect();
+    callback arr-fold(int);
+    callback arr-add-locator();
+    callback arr-remove-locator(int);
+    callback arr-jump-locator(bool);
+    callback arr-pick-snap(int);
+    callback back-to-arrangement();
+    // Delete the selected clip (closing the gap, with Shift); split at
+    // the song position.
+    callback arr-delete(bool);
+    callback arr-split();
+
     forward-focus: keys;
     keys := FocusScope {
         key-pressed(event) => {
@@ -2226,10 +2305,18 @@ export component AppWindow inherits Window {
                     root.undo(event.modifiers.shift);
                     return accept;
                 }
+                if root.arrangement-shown && (event.text == "e" || event.text == "E") {
+                    root.arr-split();
+                    return accept;
+                }
             }
             // The piano roll's shortcuts while it shows.
             if root.notes-shown && Piano.key(event.text, event.modifiers.shift,
                     event.modifiers.control || event.modifiers.meta, event.modifiers.alt) {
+                return accept;
+            }
+            if root.arrangement-shown && (event.text == Key.Delete || event.text == Key.Backspace) {
+                root.arr-delete(event.modifiers.shift);
                 return accept;
             }
             // Tab: the clip's notes or the track's devices.
@@ -2247,47 +2334,85 @@ export component AppWindow inherits Window {
 
     VerticalLayout {
         // ------------------------------------------------------- top bar
+        // The browser switch and the song's settings on the left, the
+        // transport in the middle, the set and the views on the right.
         Rectangle {
             height: 40px;
             background: Theme.panel;
-            HorizontalLayout {
-                padding-left: 12px;
-                padding-right: 12px;
-                spacing: 10px;
-                Text {
-                    text: "openDJ Studio";
-                    color: Theme.accent;
-                    font-size: 14px;
-                    font-weight: 700;
-                    vertical-alignment: center;
-                }
-                VerticalLayout { alignment: center; FileMenu { mod-key: root.mod-key; action(i) => { root.file(i); } } }
-                Text {
-                    text: root.set-name;
-                    color: Theme.dim;
-                    font-size: 12px;
-                    vertical-alignment: center;
-                    overflow: elide;
-                    max-width: 180px;
-                }
-                Rectangle { width: 12px; }
-                VerticalLayout { alignment: center; Pill { label: "−"; clicked => { root.tempo-step(-1); } } }
-                Readout { title: "BPM"; value: root.tempo; value-width: 44px; }
-                VerticalLayout { alignment: center; Pill { label: "+"; clicked => { root.tempo-step(1); } } }
-                VerticalLayout { alignment: center; Pill { label: "4 / 4"; } }
-                VerticalLayout {
-                    alignment: center;
-                    Pill { label: "Launch " + root.quantize; clicked => { root.next-quantize(); } }
-                }
+            settings-bar := HorizontalLayout {
+                x: 0;
+                width: self.preferred-width;
+                height: parent.height;
+                padding-left: 10px;
+                spacing: 6px;
                 VerticalLayout {
                     alignment: center;
                     Pill {
-                        label: root.link ? "LINK · " + root.peers : "LINK";
+                        label: "◧";
+                        on: root.browser-shown;
+                        clicked => { root.browser-shown = !root.browser-shown; }
+                    }
+                }
+                Rectangle { width: 4px; }
+                VerticalLayout {
+                    alignment: center;
+                    Pill {
+                        label: root.link ? "Link · " + root.peers : "Link";
                         on: root.link;
                         clicked => { root.toggle-link(); }
                     }
                 }
-                Rectangle { horizontal-stretch: 1; }
+                VerticalLayout { alignment: center; Pill { label: "−"; clicked => { root.tempo-step(-1); } } }
+                Readout { value: root.tempo; value-width: 44px; }
+                VerticalLayout { alignment: center; Pill { label: "+"; clicked => { root.tempo-step(1); } } }
+                VerticalLayout { alignment: center; Pill { label: "Tap"; clicked => { root.tap(); } } }
+                VerticalLayout { alignment: center; Pill { label: "4 / 4"; } }
+                VerticalLayout {
+                    alignment: center;
+                    Pill { label: "Click"; on: root.metronome; clicked => { root.toggle-metronome(); } }
+                }
+                VerticalLayout {
+                    alignment: center;
+                    Picker {
+                        width: 66px;
+                        height: 24px;
+                        text: root.quantize;
+                        options: root.quantize-options;
+                        text-size: 12px;
+                        picked(i) => { root.pick-quantize(i); }
+                    }
+                }
+                Text { text: "Key"; color: Theme.accent; font-size: 12px; vertical-alignment: center; }
+                VerticalLayout {
+                    alignment: center;
+                    Picker {
+                        width: 44px;
+                        height: 24px;
+                        text: root.key-root;
+                        options: root.key-roots;
+                        text-size: 12px;
+                        picked(i) => { root.pick-key-root(i); }
+                    }
+                }
+                VerticalLayout {
+                    alignment: center;
+                    Picker {
+                        width: 84px;
+                        height: 24px;
+                        text: root.key-scale;
+                        options: root.key-scales;
+                        text-size: 12px;
+                        picked(i) => { root.pick-key-scale(i); }
+                    }
+                }
+            }
+            // In the middle, unless the settings on the left reach it.
+            transport := HorizontalLayout {
+                x: max((parent.width - self.preferred-width) / 2, settings-bar.preferred-width + 16px);
+                width: self.preferred-width;
+                height: parent.height;
+                spacing: 6px;
+                Readout { value: root.position; value-width: 54px; }
                 VerticalLayout {
                     alignment: center;
                     Pill { label: "▶"; on: root.playing; clicked => { if !root.playing { root.toggle-play(); } } }
@@ -2304,14 +2429,36 @@ export component AppWindow inherits Window {
                         clicked => { root.record(); }
                     }
                 }
-                Readout { title: ""; value: root.position; value-width: 52px; }
-                Rectangle { horizontal-stretch: 1; }
-                Readout { title: "CPU"; value: root.load; value-width: 36px; }
-                VerticalLayout {
+                Readout { value: root.clock; value-width: 64px; }
+            }
+            HorizontalLayout {
+                x: parent.width - self.preferred-width;
+                width: self.preferred-width;
+                height: parent.height;
+                padding-right: 10px;
+                spacing: 6px;
+                Text {
+                    text: root.set-name;
+                    color: Theme.dim;
+                    font-size: 12px;
+                    vertical-alignment: center;
+                    overflow: elide;
+                    max-width: 160px;
+                }
+                VerticalLayout { alignment: center; FileMenu { mod-key: root.mod-key; action(i) => { root.file(i); } } }
+                Readout { title: "CPU"; value: root.load; value-width: 34px; }
+                if !root.arrangement-shown: VerticalLayout {
                     alignment: center;
                     Pill { label: "I/O"; on: root.io-shown; clicked => { root.io-shown = !root.io-shown; } }
                 }
-                VerticalLayout { alignment: center; Pill { label: "Session"; on: true; } }
+                VerticalLayout {
+                    alignment: center;
+                    Pill { label: "Session"; on: !root.arrangement-shown; clicked => { root.arrangement-shown = false; } }
+                }
+                VerticalLayout {
+                    alignment: center;
+                    Pill { label: "Arrangement"; on: root.arrangement-shown; clicked => { root.arrangement-shown = true; } }
+                }
                 VerticalLayout {
                     alignment: center;
                     Pill {
@@ -2323,29 +2470,108 @@ export component AppWindow inherits Window {
                         }
                     }
                 }
-                VerticalLayout { alignment: center; Pill { label: "Arrangement"; enabled: false; } }
             }
         }
         Rectangle { height: 1px; background: Theme.line; }
 
         HorizontalLayout {
             vertical-stretch: 1;
-            Browser {
-                width: 310px;
-                instruments: root.browser-instruments;
-                effects: root.browser-effects;
-                midi-effects: root.browser-midi-effects;
-                all: root.browser-all;
-                samples: root.browser-samples;
-                plugins: root.browser-plugins;
+            if root.browser-shown: VerticalLayout {
+                width: 330px;
+                // Browser | Tracklist.
+                Rectangle {
+                    height: 34px;
+                    background: Theme.panel;
+                    HorizontalLayout {
+                        padding: 5px;
+                        padding-left: 8px;
+                        spacing: 4px;
+                        alignment: start;
+                        Pill { label: "Browser"; on: root.left-tab == 0; clicked => { root.left-tab = 0; } }
+                        Pill { label: "Tracklist"; on: root.left-tab == 1; clicked => { root.left-tab = 1; } }
+                        if root.tl-busy != "": Text {
+                            text: root.tl-busy;
+                            color: Theme.dim;
+                            font-size: 11px;
+                            vertical-alignment: center;
+                            overflow: elide;
+                            horizontal-stretch: 1;
+                        }
+                    }
+                }
+                if root.left-tab == 0: Browser {
+                    vertical-stretch: 1;
+                    instruments: root.browser-instruments;
+                    effects: root.browser-effects;
+                    midi-effects: root.browser-midi-effects;
+                    all: root.browser-all;
+                    samples: root.browser-samples;
+                    plugins: root.browser-plugins;
+                }
+                if root.left-tab == 1: TracklistPanel {
+                    vertical-stretch: 1;
+                    rows: root.tl-rows;
+                    summary: root.tl-summary;
+                    songs: root.col-songs;
+                    col-count: root.col-count;
+                    col-note: root.col-note;
+                    bpm-chip: root.col-bpm-chip;
+                    bpm-on: root.col-bpm-on;
+                    key-chip: root.col-key-chip;
+                    key-on: root.col-key-on;
+                    genre-chip: root.col-genre-chip;
+                    genres: root.col-genres;
+                    row-clicked(i) => { root.tl-row-clicked(i); }
+                    search(t) => { root.col-search(t); }
+                    toggle-bpm => { root.col-toggle-bpm(); }
+                    toggle-key => { root.col-toggle-key(); }
+                    pick-genre(i) => { root.col-pick-genre(i); }
+                }
             }
-            Rectangle { width: 1px; background: Theme.line; }
+            if root.browser-shown: Rectangle { width: 1px; background: Theme.line; }
 
             VerticalLayout {
                 horizontal-stretch: 1;
+                // The Session or the Arrangement, in the same place.
+                Rectangle {
+                vertical-stretch: 1;
+                arr := ArrangementView {
+                    visible: root.arrangement-shown;
+                    tracks: root.arr-tracks;
+                    clips: root.arr-clips;
+                    lanes: root.arr-lanes;
+                    ticks: root.arr-ticks;
+                    marks: root.arr-marks;
+                    overview: root.arr-overview;
+                    song-beats: root.arr-song-beats;
+                    song-length: root.arr-song-length;
+                    content-height: root.arr-content-height;
+                    view-start <=> root.arr-view-start;
+                    ppb <=> root.arr-ppb;
+                    playhead: root.arr-playhead;
+                    playing: root.playing;
+                    snap: root.arr-snap;
+                    snap-label: root.arr-snap-label;
+                    off-arrangement: root.arr-off;
+                    locate(b) => { root.arr-locate(b); }
+                    select-clip(t, i) => { root.arr-select-clip(t, i); }
+                    clip-edit(t, i, m, v) => { root.arr-clip-edit(t, i, m, v); }
+                    deselect => { root.arr-deselect(); }
+                    select-track(t) => { root.select(t, root.selected-scene); }
+                    toggle-mute(t) => { root.toggle-mute(t); }
+                    toggle-solo(t) => { root.toggle-solo(t); }
+                    toggle-arm(t) => { root.toggle-arm(t); }
+                    fold(t) => { root.arr-fold(t); }
+                    volume(t, v) => { root.mix(t, 0, v); }
+                    add-locator => { root.arr-add-locator(); }
+                    remove-locator(i) => { root.arr-remove-locator(i); }
+                    jump-locator(n) => { root.arr-jump-locator(n); }
+                    pick-snap(i) => { root.arr-pick-snap(i); }
+                    back-to-arrangement => { root.back-to-arrangement(); }
+                }
                 // ------------------------------------------- session view
                 session := Rectangle {
-                    vertical-stretch: 1;
+                    visible: !root.arrangement-shown;
                     background: Theme.bg;
                     property <length> col-w: 128px;
                     property <length> ret: 104px;
@@ -2615,6 +2841,7 @@ export component AppWindow inherits Window {
                         Rectangle { y: session.mixer-y; height: 1px; background: Theme.select; }
                     }
                 }
+                }
                 Rectangle { height: 1px; background: Theme.line; }
 
                 // ---------------------------------------- piano roll
@@ -2867,6 +3094,31 @@ export component AppWindow inherits Window {
             color: #101112;
             font-size: 12px;
             font-weight: 700;
+        }
+    }
+
+    // The song being dragged, and what letting go does.
+    if SongDrag.active: Rectangle {
+        x: SongDrag.x + 12px;
+        y: SongDrag.y + 6px;
+        width: song-ghost.preferred-width + 20px;
+        height: 36px;
+        border-radius: 3px;
+        background: Theme.accent;
+        drop-shadow-blur: 8px;
+        drop-shadow-color: #00000080;
+        song-ghost := VerticalLayout {
+            padding-left: 10px;
+            padding-right: 10px;
+            alignment: center;
+            Text { text: SongDrag.label; color: #101112; font-size: 12px; font-weight: 700; }
+            Text {
+                text: SongDrag.mode == 1 ? (SongDrag.from-row >= 0 ? "drop: moves here" : "drop: plays here")
+                    : SongDrag.mode >= 2 ? "drop: takes its place"
+                    : SongDrag.from-row >= 0 ? "drag between songs to move" : "drop between songs to add, on one to swap";
+                color: #101112cc;
+                font-size: 10.5px;
+            }
         }
     }
 
