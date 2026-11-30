@@ -33,6 +33,9 @@ if [ -f res/macos/lite-controllers.txt ]; then
   cp res/macos/lite-common-controller-scripts.js \
     "$app/Resources/controllers/common-controller-scripts.js"
 fi
+# Credits under About openDJ Lite: the source, and Slint's attribution,
+# which its royalty-free licence asks for.
+cp res/macos/lite-Credits.html "$app/Resources/Credits.html"
 if [ -d res/demo ]; then cp -R res/demo "$app/Resources/demo"; fi
 
 icons=dist/openDJ-Lite.iconset
