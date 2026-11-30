@@ -4,7 +4,7 @@
 
 - [x] 1.1 `lite` Cargo feature compiles out the stripped features; their menus, Settings pages and rail icons are hidden; 2-Deck layout only
 - [ ] 1.2 Usage stats behind a first-run consent prompt in the Lite build
-- [ ] 1.3 Bundled controller mappings in Lite limited to openDJ-authored files (no Mixxx mappings)
+- [x] 1.3 Bundled controller mappings in Lite limited to openDJ-authored files (no Mixxx mappings), with an openDJ stand-in for Mixxx's common-controller-scripts.js
 - [ ] 1.4 New DDJ-FLX4 mapping written from Pioneer's MIDI list
 
 ## 2. Sandbox

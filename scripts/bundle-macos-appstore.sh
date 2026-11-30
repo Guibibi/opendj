@@ -25,6 +25,9 @@ if [ -f res/macos/lite-controllers.txt ]; then
   grep -v '^#' res/macos/lite-controllers.txt | grep -v '^$' | while IFS= read -r f; do
     cp "res/controllers/$f" "$app/Resources/controllers/"
   done
+  # Under the name every mapping loads first.
+  cp res/macos/lite-common-controller-scripts.js \
+    "$app/Resources/controllers/common-controller-scripts.js"
 fi
 if [ -d res/demo ]; then cp -R res/demo "$app/Resources/demo"; fi
 

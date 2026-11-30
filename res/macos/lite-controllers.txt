@@ -1,0 +1,77 @@
+# Controller mappings bundled with openDJ Lite, the Mac App Store build
+# (scripts/bundle-macos-appstore.sh): openDJ's own MIDI mappings and their
+# scripts only, no Mixxx mappings. res/macos/lite-common-controller-scripts.js
+# stands in for Mixxx's common-controller-scripts.js. HID mappings are left
+# out (Lite has no HID), and so is every mapping that uses Mixxx's DDJ-FLX4
+# script until openDJ's own one replaces it (task 1.4 of
+# add-mac-app-store-lite). crates/controllers/tests/lite.rs checks this list.
+AlphaTheta-OMNIS-DUO-script.js
+AlphaTheta-OMNIS-DUO.midi.xml
+AlphaTheta-euphonia.midi.xml
+Hercules DJControl Mix Ultra.midi.xml
+Hercules-DJControl-Mix-Ultra-scripts.js
+Pioneer-DDJ-ERGO.midi.xml
+Pioneer-DDJ-FLX6-script.js
+Pioneer-DDJ-REV5-script.js
+Pioneer-DDJ-REV5.midi.xml
+Pioneer-DDJ-WeGO-script.js
+Pioneer-DDJ-WeGO.midi.xml
+Pioneer-DDJ-WeGO2.midi.xml
+Pioneer-DDJ-WeGO3.midi.xml
+Pioneer-DDJ-WeGO4.midi.xml
+Pioneer-DDJ-XP1-script.js
+Pioneer-DDJ-XP1.midi.xml
+Pioneer-DDJ-XP2-script.js
+Pioneer-DDJ-XP2.midi.xml
+Pioneer-DJM-250MK2.midi.xml
+Pioneer-DJM-450.midi.xml
+Pioneer-DJM-750MK2.midi.xml
+Pioneer-DJM-900NXS2.midi.xml
+Pioneer-DJM-A9.midi.xml
+Pioneer-DJM-S11.midi.xml
+Pioneer-DJM-S7.midi.xml
+Pioneer-DJM-S9.midi.xml
+Pioneer-DJM-T1.midi.xml
+Pioneer-DJM-TOUR1.midi.xml
+Pioneer-DJM-V10.midi.xml
+Pioneer-DJM-V5.midi.xml
+Pioneer-DJM-script.js
+Pioneer-PLX-CRSS12.midi.xml
+Pioneer-XDJ-AERO-script.js
+Pioneer-XDJ-AERO.midi.xml
+Pioneer-XDJ-AN-script.js
+Pioneer-XDJ-AN.midi.xml
+Pioneer-XDJ-R1-script.js
+Pioneer-XDJ-R1.midi.xml
+Pioneer-XDJ-RR-script.js
+Pioneer-XDJ-RR.midi.xml
+Pioneer-XDJ-RX-script.js
+Pioneer-XDJ-RX.midi.xml
+Pioneer-XDJ-RX2-script.js
+Pioneer-XDJ-RX2.midi.xml
+Pioneer-XDJ-XZ-script.js
+Pioneer-XDJ-XZ.midi.xml
+Pioneer-all-in-one-script.js
+Reloop Beatmix.midi.xml
+Reloop Beatpad 2.midi.xml
+Reloop Buddy.midi.xml
+Reloop Elite.midi.xml
+Reloop Mixon 4.midi.xml
+Reloop Mixon 8 Pro.midi.xml
+Reloop Mixtour Pro.midi.xml
+Reloop Mixtour.midi.xml
+Reloop RP-8000 MK2.midi.xml
+Reloop RP-8000.midi.xml
+Reloop Ready.midi.xml
+Reloop-Beatmix-scripts.js
+Reloop-Beatpad-2-scripts.js
+Reloop-Buddy-scripts.js
+Reloop-Elite-scripts.js
+Reloop-Mixon-4-scripts.js
+Reloop-Mixon-8-Pro-scripts.js
+Reloop-Mixtour-Pro-scripts.js
+Reloop-Mixtour-scripts.js
+Reloop-RP-8000-MK2-scripts.js
+Reloop-RP-8000-scripts.js
+Reloop-Ready-scripts.js
+Reloop-djay-scripts.js
