@@ -8,6 +8,7 @@ use std::sync::atomic::{
 };
 use std::sync::{Arc, Mutex};
 
+use crate::arrangement::{Lane, Placed, Timeline};
 use crate::clip::{Clip, DeviceInfo, Io, Note, Sound, Track, MAX_TRACKS, SCENES};
 use crate::devices::Settings;
 use crate::engine::{Command, Monitor, Program, Quantize, Routing};
@@ -161,6 +162,8 @@ pub struct Controls {
     /// The set before each clip or mixer edit, latest last, and the ones
     /// undone.
     undo: Mutex<History>,
+    /// The song's tempo lane, locators and loop brace.
+    timeline: Mutex<Timeline>,
 }
 
 /// Recording notes into a slot.
@@ -196,6 +199,7 @@ struct History {
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum Edit {
     Clip(usize, usize),
+    Arrangement(usize),
     Mixer,
     Record,
     Other,
@@ -269,6 +273,7 @@ impl Controls {
             recording: Mutex::new(None),
             fixed_bars: AtomicU32::new(0),
             undo: Mutex::new(History::default()),
+            timeline: Mutex::new(Timeline::default()),
         }
     }
 
@@ -718,6 +723,109 @@ impl Controls {
         let on = !self.metronome();
         self.metronome.store(on, Ordering::Relaxed);
         self.send(Command::Metronome(on));
+        self.bump();
+    }
+
+    // ----------------------------------------------------- arrangement
+
+    /// `track`'s clips on the Arrangement, sorted by start.
+    pub fn arrangement(&self, track: usize) -> Vec<Placed> {
+        self.set
+            .lock()
+            .ok()
+            .and_then(|s| s.get(track).map(|t| t.arrangement.clone()))
+            .unwrap_or_default()
+    }
+
+    /// `track`'s automation lanes.
+    pub fn automation(&self, track: usize) -> Vec<Lane> {
+        self.set
+            .lock()
+            .ok()
+            .and_then(|s| s.get(track).map(|t| t.automation.clone()))
+            .unwrap_or_default()
+    }
+
+    /// Changes `track`'s Arrangement clips and lanes (an undo step), then
+    /// tidies them (sorted, overlaps cut) and sends the set to the audio
+    /// thread. False for a track that isn't there.
+    pub fn edit_arrangement(
+        &self,
+        track: usize,
+        f: impl FnOnce(&mut Vec<Placed>, &mut Vec<Lane>),
+    ) -> bool {
+        let Ok(mut set) = self.set.lock() else {
+            return false;
+        };
+        if track >= set.len() {
+            return false;
+        }
+        self.checkpoint(&set, Edit::Arrangement(track));
+        let t = &mut set[track];
+        f(&mut t.arrangement, &mut t.automation);
+        crate::arrangement::tidy(&mut t.arrangement);
+        for lane in &mut t.automation {
+            lane.points.sort_by(|a, b| a.beat.total_cmp(&b.beat));
+        }
+        t.automation.retain(|l| !l.points.is_empty());
+        self.send(Command::Program(Program::compile(&set)));
+        drop(set);
+        self.bump();
+        true
+    }
+
+    /// Where the Arrangement's last clip ends, in beats (0 when empty).
+    pub fn song_end(&self) -> f64 {
+        self.set.lock().map_or(0.0, |s| {
+            s.iter()
+                .filter_map(|t| t.arrangement.last().map(|p| p.end()))
+                .fold(0.0, f64::max)
+        })
+    }
+
+    pub fn timeline(&self) -> Timeline {
+        self.timeline.lock().map(|t| t.clone()).unwrap_or_default()
+    }
+
+    /// Changes the tempo lane, locators or loop brace and sends them to
+    /// the audio thread.
+    pub fn edit_timeline(&self, f: impl FnOnce(&mut Timeline)) {
+        let Ok(mut t) = self.timeline.lock() else {
+            return;
+        };
+        f(&mut t);
+        t.tidy();
+        self.send(Command::Timeline(Box::new(t.clone())));
+        drop(t);
+        self.bump();
+    }
+
+    /// Moves the song position to `beat`: at once while playing, else
+    /// where play starts.
+    pub fn locate(&self, beat: f64) {
+        self.send(Command::Locate(beat.max(0.0)));
+        self.bump();
+    }
+
+    /// The previous (or, with `next`, the next) locator from the song
+    /// position, and moves there. A locator less than a beat behind
+    /// counts as here, so pressing twice steps back past it.
+    pub fn jump_to_locator(&self, next: bool) -> Option<f64> {
+        let now = self.monitor.beat();
+        let t = self.timeline.lock().ok()?;
+        let beat = if next {
+            t.locators.iter().find(|l| l.beat > now + 1e-6)?.beat
+        } else {
+            t.locators.iter().rev().find(|l| l.beat < now - 1.0)?.beat
+        };
+        drop(t);
+        self.locate(beat);
+        Some(beat)
+    }
+
+    /// Every track plays the Arrangement again.
+    pub fn back_to_arrangement(&self) {
+        self.send(Command::BackToArrangement);
         self.bump();
     }
 

@@ -77,6 +77,9 @@ pub struct AudioClip {
     /// Decoded before the set plays; None when the file is missing.
     #[serde(skip)]
     pub data: Option<Arc<Audio>>,
+    /// Played from disk instead, for a long recording on the Arrangement.
+    #[serde(skip)]
+    pub stream: Option<Arc<crate::stream::Stream>>,
     /// Warp markers: (beat in the clip, second in the file), sorted. With
     /// fewer than two, the file plays at its own speed.
     pub warp: Vec<(f64, f64)>,
@@ -389,6 +392,12 @@ pub struct Track {
     pub io: Io,
     /// A Drum Rack's pads, played in place of the built-in kit.
     pub kit: Option<Arc<Kit>>,
+    /// Its clips on the Arrangement, sorted by start, not overlapping.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub arrangement: Vec<crate::arrangement::Placed>,
+    /// Its automation lanes on the Arrangement.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub automation: Vec<crate::arrangement::Lane>,
 }
 
 impl Track {
@@ -407,6 +416,8 @@ impl Track {
             devices: Vec::new(),
             io: Io::new(sound == Sound::Audio),
             kit: None,
+            arrangement: Vec::new(),
+            automation: Vec::new(),
         }
     }
 }

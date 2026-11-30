@@ -8418,6 +8418,7 @@ dependencies = [
  "base64 0.22.1",
  "flate2",
  "fundsp",
+ "hound",
  "opendj-engine",
  "opendj-plugin-host",
  "realfft",
@@ -8426,6 +8427,7 @@ dependencies = [
  "rusty_link",
  "serde",
  "serde_json",
+ "tempfile",
 ]
 
 [[package]]

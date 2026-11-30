@@ -232,6 +232,36 @@ impl Decoder {
         Ok((to.required_ts.get() - to.actual_ts.get()).max(0) as u64)
     }
 
+    /// Moves to frame `frame` of the file, for [`Decoder::next_stereo`] to
+    /// go on from there. Returns how many frames the decoder gives before
+    /// that frame (it starts at the packet holding it), to be skipped.
+    /// Exact to the frame where [`Decoder::seek`]'s seconds may round.
+    pub fn seek_frame(&mut self, frame: u64) -> Result<u64, String> {
+        use symphonia::core::formats::{SeekMode, SeekTo};
+        use symphonia::core::units::Time;
+        let rate = self.writer.audio().sample_rate.max(1) as f64;
+        // Half a frame in, so rounding can't land a frame early.
+        let secs = if frame == 0 {
+            0.0
+        } else {
+            (frame as f64 + 0.5) / rate
+        };
+        let time = Time::try_from_secs_f64(secs)
+            .ok_or_else(|| format!("{}: can't seek to frame {frame}", self.path.display()))?;
+        let to = self
+            .format
+            .seek(
+                SeekMode::Accurate,
+                SeekTo::Time {
+                    time,
+                    track_id: Some(self.track_id),
+                },
+            )
+            .map_err(|e| format!("{}: {e}", self.path.display()))?;
+        self.decoder.reset();
+        Ok((frame as i64 - to.actual_ts.get()).max(0) as u64)
+    }
+
     /// The audio being decoded; frames appear in it as [`Decoder::run`] goes.
     pub fn audio(&self) -> &Arc<Audio> {
         self.writer.audio()
@@ -245,6 +275,48 @@ impl Decoder {
     pub fn seconds(&self) -> Option<f64> {
         let a = self.writer.audio();
         (self.length_known && a.sample_rate > 0).then(|| a.len() as f64 / a.sample_rate as f64)
+    }
+
+    /// Decodes the next packet into `stereo` (interleaved left, right),
+    /// replacing what it held. Returns the packet's sample rate, or None at
+    /// the end of the file. With [`Decoder::seek`], for reading a long file
+    /// a stretch at a time.
+    pub fn next_stereo(&mut self, stereo: &mut Vec<f32>) -> Result<Option<u32>, String> {
+        let path = self.path.clone();
+        let err = |e: Error| format!("{}: {e}", path.display());
+        let mut buf: Vec<f32> = Vec::new();
+        loop {
+            let packet = match self.format.next_packet() {
+                Ok(Some(p)) => p,
+                Ok(None) => return Ok(None),
+                Err(Error::IoError(e)) if e.kind() == std::io::ErrorKind::UnexpectedEof => {
+                    return Ok(None)
+                }
+                Err(e) => return Err(err(e)),
+            };
+            if packet.track_id != self.track_id {
+                continue;
+            }
+            let decoded = match self.decoder.decode(&packet) {
+                Ok(d) => d,
+                Err(Error::DecodeError(_)) => continue,
+                Err(e) => return Err(err(e)),
+            };
+            let spec = decoded.spec();
+            let channels = spec.channels().count().max(1);
+            decoded.copy_to_vec_interleaved(&mut buf);
+            stereo.clear();
+            for f in buf.chunks_exact(channels) {
+                stereo.extend_from_slice(&[f[0], if channels > 1 { f[1] } else { f[0] }]);
+            }
+            return Ok(Some(spec.rate()));
+        }
+    }
+
+    /// The file's sample rate and length in frames, when its headers say.
+    pub fn frames(&self) -> Option<(u32, u64)> {
+        let a = self.writer.audio();
+        (self.length_known && a.sample_rate > 0).then(|| (a.sample_rate, a.len() as u64))
     }
 
     /// Decodes to the end without keeping the audio: `each` gets the sample

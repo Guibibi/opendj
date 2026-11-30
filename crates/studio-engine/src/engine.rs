@@ -30,6 +30,7 @@ use std::time::{Duration, Instant};
 
 use opendj_plugin_host::{Connection, Midi, Transport};
 
+use crate::arrangement::{Arranged, Lane, Target, Timeline};
 #[cfg(test)]
 use crate::clip::TRACKS;
 use crate::clip::{AudioTo, Clip, Io, Lock, Monitoring, Sound, Track, MAX_TRACKS, SCENES};
@@ -87,7 +88,16 @@ pub fn next_launch(beat: f64, q: Quantize) -> f64 {
 /// The clips the audio thread plays, compiled from the model.
 pub struct Program {
     pub tracks: Vec<Vec<Option<Clip>>>,
+    /// Each track's Arrangement clips, sorted, as they play.
+    pub arranged: Vec<Vec<(Arranged, Clip)>>,
+    /// Each track's automation lanes.
+    pub lanes: Vec<Vec<Lane>>,
 }
+
+/// Arrangement clips play as scenes from here on, so the audio thread
+/// treats them like launched clips: clip `k` of a track's Arrangement is
+/// scene `ARRANGED + k`.
+pub const ARRANGED: usize = 0x8000;
 
 impl Program {
     pub fn compile(tracks: &[Track]) -> Box<Program> {
@@ -101,11 +111,47 @@ impl Program {
                         .collect()
                 })
                 .collect(),
+            arranged: tracks
+                .iter()
+                .map(|t| {
+                    let mut placed = t.arrangement.clone();
+                    crate::arrangement::tidy(&mut placed);
+                    placed
+                        .iter()
+                        .take(ARRANGED)
+                        .map(crate::arrangement::compile)
+                        .collect()
+                })
+                .collect(),
+            lanes: tracks
+                .iter()
+                .map(|t| {
+                    let mut lanes = t.automation.clone();
+                    for l in &mut lanes {
+                        l.points.sort_by(|a, b| a.beat.total_cmp(&b.beat));
+                    }
+                    lanes.retain(|l| !l.points.is_empty());
+                    lanes
+                })
+                .collect(),
         })
     }
 
     fn clip(&self, track: usize, scene: usize) -> Option<&Clip> {
+        if scene >= ARRANGED {
+            return self
+                .arranged
+                .get(track)?
+                .get(scene - ARRANGED)
+                .map(|(_, c)| c);
+        }
         self.tracks.get(track)?.get(scene)?.as_ref()
+    }
+
+    /// Where Arrangement clip `scene` sits, for an Arrangement scene.
+    fn placed(&self, track: usize, scene: usize) -> Option<&Arranged> {
+        let k = scene.checked_sub(ARRANGED)?;
+        self.arranged.get(track)?.get(k).map(|(a, _)| a)
     }
 }
 
@@ -227,6 +273,14 @@ pub enum Command {
         track: usize,
         data: [u8; 3],
     },
+    /// Every track goes back to playing the Arrangement.
+    BackToArrangement,
+    /// The song's tempo lane, locators and loop brace.
+    Timeline(Box<Timeline>),
+    /// Moves the song position to `beat`: at once while playing, else
+    /// where the next play starts. The own clock only; Link and a leader
+    /// keep their beat.
+    Locate(f64),
 }
 
 /// A track's I/O as the audio thread uses it.
@@ -317,6 +371,7 @@ impl PluginSlot {
 pub enum Trash {
     Program(Box<Program>),
     Device(Box<PluginSlot>),
+    Timeline(Box<Timeline>),
 }
 
 /// A chain edit, waiting for its track to fade out.
@@ -371,6 +426,8 @@ pub struct Monitor {
     beat: AtomicU64,
     tempo: AtomicU64,
     playing: AtomicBool,
+    /// The tracks playing the Arrangement, by bit.
+    arranged: AtomicU32,
     slots: [AtomicU8; MAX_TRACKS * SCENES],
     progress: [AtomicU32; MAX_TRACKS],
     stopping: [AtomicBool; MAX_TRACKS],
@@ -390,6 +447,7 @@ impl Monitor {
             beat: AtomicU64::new(0),
             tempo: AtomicU64::new(0),
             playing: AtomicBool::new(false),
+            arranged: AtomicU32::new(u32::MAX),
             slots: std::array::from_fn(|_| AtomicU8::new(0)),
             progress: std::array::from_fn(|_| AtomicU32::new((-1f32).to_bits())),
             stopping: std::array::from_fn(|_| AtomicBool::new(false)),
@@ -410,6 +468,17 @@ impl Monitor {
 
     pub fn playing(&self) -> bool {
         self.playing.load(Ordering::Relaxed)
+    }
+
+    /// Whether `track` plays the Arrangement (rather than the Session).
+    pub fn arranged(&self, track: usize) -> bool {
+        self.arranged.load(Ordering::Relaxed) & bit(track) != 0
+    }
+
+    /// Whether every track plays the Arrangement: Back to Arrangement
+    /// has nothing to do.
+    pub fn all_arranged(&self, tracks: usize) -> bool {
+        (0..tracks).all(|t| self.arranged(t))
     }
 
     pub fn slot(&self, track: usize, scene: usize) -> SlotState {
@@ -521,6 +590,9 @@ impl Clock {
 /// A launch or stop waiting for its launch point.
 #[derive(Clone, Copy, Debug, PartialEq)]
 struct Pending {
+    /// The beat the clip counts from, when not the launch point (an
+    /// Arrangement clip entered part way through).
+    from: Option<f64>,
     /// The scene to play, or None to stop.
     scene: Option<usize>,
     at: f64,
@@ -544,6 +616,10 @@ struct Column {
     held_len: usize,
     instrument: Instrument,
     gain: f32,
+    /// The gain the last block ended on: a block glides from it to `gain`.
+    gain_was: f32,
+    /// Plays the Arrangement (until a Session clip launches on it).
+    arranged: bool,
     /// Whether it sounds (activator and solo), and the level it is at on
     /// its way there: it fades rather than clicks.
     audible: bool,
@@ -726,7 +802,7 @@ struct Event {
     beat: f64,
     kind: Kind,
     /// The scene whose clip played the note, for the log.
-    scene: u8,
+    scene: u16,
 }
 
 /// A note event as played, for tests and `--check`.
@@ -737,7 +813,8 @@ pub struct Logged {
     pub track: usize,
     pub pitch: u8,
     pub on: bool,
-    /// The scene of the clip that played it (255 for a note-off at a switch).
+    /// The scene of the clip that played it (255 for a note-off at a
+    /// switch, 254 for an Arrangement clip).
     pub scene: u8,
 }
 
@@ -788,6 +865,8 @@ pub struct Engine {
     click: Click,
     /// The share of a block's time plug-ins have to answer in.
     budget: f64,
+    /// The song's tempo lane, locators and loop brace.
+    timeline: Box<Timeline>,
 }
 
 /// The metronome's click: a short sine that dies away, higher on the bar.
@@ -867,6 +946,8 @@ impl Engine {
                 held: [Held { pitch: 0, off: 0.0 }; MAX_HELD],
                 held_len: 0,
                 gain: t.volume.map_or(1.0, crate::control::fader_gain),
+                gain_was: t.volume.map_or(1.0, crate::control::fader_gain),
+                arranged: true,
                 audible: audible(tracks) & bit(i) != 0,
                 level: if audible(tracks) & bit(i) != 0 {
                     1.0
@@ -943,6 +1024,7 @@ impl Engine {
             metronome: false,
             click: Click::default(),
             budget: 0.75,
+            timeline: Box::default(),
             input: Vec::new(),
             in_channels: 0,
             ext: Vec::new(),
@@ -1035,18 +1117,21 @@ impl Engine {
                     return None;
                 }
                 let start = self.ensure_playing(now);
+                self.leave_arrangement(track);
                 self.launch(track, Some(scene), start.unwrap_or(now));
                 start.map(ClockChange::Start)
             }
             Command::Scene(scene) => {
                 let start = self.ensure_playing(now);
                 for t in 0..self.columns.len() {
+                    self.leave_arrangement(t);
                     self.launch(t, Some(scene), start.unwrap_or(now));
                 }
                 start.map(ClockChange::Start)
             }
             Command::Stop(track) => {
                 if self.playing {
+                    self.leave_arrangement(track);
                     self.launch(track, None, now);
                 }
                 None
@@ -1054,11 +1139,25 @@ impl Engine {
             Command::StopAll => {
                 if self.playing {
                     for t in 0..self.columns.len() {
+                        self.leave_arrangement(t);
                         self.launch(t, None, now);
                     }
                 }
                 None
             }
+            Command::BackToArrangement => {
+                for c in self.columns.iter_mut() {
+                    // The next block switches it over.
+                    c.arranged = true;
+                }
+                None
+            }
+            Command::Timeline(t) => {
+                let old = std::mem::replace(&mut self.timeline, t);
+                let _ = self.trash.push(Trash::Timeline(old));
+                None
+            }
+            Command::Locate(beat) => Some(ClockChange::Locate(beat.max(0.0))),
             Command::Play(on) => {
                 if on == self.playing {
                     return None;
@@ -1273,6 +1372,103 @@ impl Engine {
         }
     }
 
+    /// Takes `track` off the Arrangement: a Session launch or stop.
+    fn leave_arrangement(&mut self, track: usize) {
+        let Some(c) = self.columns.get_mut(track) else {
+            return;
+        };
+        if c.arranged {
+            c.arranged = false;
+            // The Arrangement clip stops on the launch point, or a new
+            // clip takes over there.
+            if c.playing.is_some_and(|(s, _)| s >= ARRANGED) {
+                c.pending = None;
+            }
+        }
+    }
+
+    /// The song's tempo at `beat` from its tempo lane, if it has one.
+    pub fn tempo_at(&self, beat: f64) -> Option<f64> {
+        self.timeline.tempo_at(beat)
+    }
+
+    /// The loop brace's start and end while it's on.
+    pub fn brace(&self) -> Option<(f64, f64)> {
+        self.timeline.brace.active()
+    }
+
+    /// Sets `t`'s Arrangement clip for the block `lo..hi`: the one under
+    /// `lo` at once if another is playing, and a switch where the next
+    /// one starts or this one ends.
+    fn arrange(&mut self, t: usize, lo: f64, hi: f64) {
+        let Some(clips) = self.program.arranged.get(t) else {
+            return;
+        };
+        let under = |beat: f64| {
+            let i = clips.partition_point(|(a, _)| a.start <= beat);
+            let k = i.checked_sub(1)?;
+            (beat < clips[k].0.end).then_some(k)
+        };
+        let play = |k: Option<usize>| k.map(|k| (ARRANGED + k, clips[k].0.launched));
+        let now = under(lo);
+        let c = &mut self.columns[t];
+        if c.playing != play(now) {
+            c.pending = Some(Pending {
+                from: play(now).map(|(_, l)| l),
+                scene: play(now).map(|(s, _)| s),
+                at: lo,
+            });
+            return;
+        }
+        // Where this clip ends or the next starts.
+        let next = match now {
+            Some(k) => clips[k].0.end,
+            None => {
+                let i = clips.partition_point(|(a, _)| a.start <= lo);
+                clips.get(i).map_or(f64::INFINITY, |(a, _)| a.start)
+            }
+        };
+        c.pending = (next < hi).then(|| {
+            let k = under(next);
+            Pending {
+                from: play(k).map(|(_, l)| l),
+                scene: play(k).map(|(s, _)| s),
+                at: next,
+            }
+        });
+    }
+
+    /// Moves `t`'s mixer and devices to its lanes' values at `beat`.
+    fn automate(&mut self, t: usize, beat: f64) {
+        let Some(lanes) = self.program.lanes.get(t) else {
+            return;
+        };
+        let c = &mut self.columns[t];
+        for lane in lanes {
+            let Some(v) = lane.value_at(beat) else {
+                continue;
+            };
+            match lane.target {
+                Target::Volume => c.gain = crate::control::fader_gain(v),
+                Target::Pan => c.pan = pan_gains(v.clamp(0.0, 1.0)),
+                Target::Param(index) if index < PARAMS => {
+                    c.base[index] = v;
+                    if c.locked & (1 << index) == 0 {
+                        c.instrument.set_param(index, v);
+                    }
+                }
+                Target::Param(_) => {}
+                Target::Device { device, index } => {
+                    for s in c.slots.iter_mut().filter(|s| s.device == device) {
+                        if let SlotKind::Builtin(d) = &mut s.kind {
+                            d.set(index, v);
+                        }
+                    }
+                }
+            }
+        }
+    }
+
     /// Starts the transport if it's stopped; returns the beat it starts on.
     fn ensure_playing(&mut self, now: f64) -> Option<f64> {
         if self.playing {
@@ -1296,6 +1492,7 @@ impl Engine {
                     return;
                 }
                 c.pending = Some(Pending {
+                    from: None,
                     scene: None,
                     at: next_launch(now, self.quantize),
                 });
@@ -1306,6 +1503,7 @@ impl Engine {
             return;
         }
         c.pending = Some(Pending {
+            from: None,
             scene,
             at: next_launch(now, self.quantize),
         });
@@ -1320,6 +1518,18 @@ impl Engine {
             Some(end) if (span.start - end).abs() < 0.25 => end,
             _ => span.start,
         };
+        if self
+            .last_end
+            .is_some_and(|end| (span.start - end).abs() >= 0.25)
+        {
+            // The song jumped (a locate or the loop brace): Arrangement
+            // clips start again from the new place.
+            for c in self.columns.iter_mut().filter(|c| c.arranged) {
+                if c.playing.is_some_and(|(s, _)| s >= ARRANGED) {
+                    c.playing = None;
+                }
+            }
+        }
         let end = span.end.max(start);
         self.last_end = Some(end);
         let beats_per_frame = if end > start {
@@ -1360,6 +1570,10 @@ impl Engine {
                 let (lo, hi) = self.window(t, start + ahead, end + ahead);
                 if ahead > 0.0 {
                     from = lo;
+                }
+                if self.columns[t].arranged {
+                    self.arrange(t, lo, hi);
+                    self.automate(t, start);
                 }
                 switch = self.track_events(t, lo, hi, ahead);
                 self.events.sort_unstable_by(|a, b| {
@@ -1444,7 +1658,7 @@ impl Engine {
                             track: t,
                             pitch: p,
                             on: matches!(e.kind, Kind::On(..)),
-                            scene: e.scene,
+                            scene: e.scene.min(254) as u8,
                         });
                     }
                 }
@@ -1463,12 +1677,31 @@ impl Engine {
                 match switch {
                     Some((at, before)) => {
                         let f = frame(at);
-                        self.audio_segment(t, before, start, (0, f), span.tempo, (false, true));
-                        self.audio_segment(t, now, at, (f, frames), span.tempo, (true, false));
+                        self.audio_segment(
+                            t,
+                            before,
+                            (start, beats_per_frame),
+                            (0, f),
+                            span.tempo,
+                            (false, true),
+                        );
+                        self.audio_segment(
+                            t,
+                            now,
+                            (at, beats_per_frame),
+                            (f, frames),
+                            span.tempo,
+                            (true, false),
+                        );
                     }
-                    None => {
-                        self.audio_segment(t, now, start, (0, frames), span.tempo, (false, false))
-                    }
+                    None => self.audio_segment(
+                        t,
+                        now,
+                        (start, beats_per_frame),
+                        (0, frames),
+                        span.tempo,
+                        (false, false),
+                    ),
                 }
                 let c = &self.columns[t];
                 if c.audio_scene.is_some() {
@@ -1484,7 +1717,9 @@ impl Engine {
             self.listen(t, frames);
             self.run_plugins(t, frames, transport, deadline);
             self.fade_for_edit(t, frames);
-            let gain = self.columns[t].gain;
+            let (gain_was, gain) = (self.columns[t].gain_was, self.columns[t].gain);
+            self.columns[t].gain_was = gain;
+            let glide = (gain - gain_was) / frames.max(1) as f32;
             let [pl, pr] = self.columns[t].pan;
             let (mut level, target) = {
                 let c = &self.columns[t];
@@ -1512,7 +1747,7 @@ impl Engine {
                         (level - ramp).max(target)
                     };
                 }
-                let g = gain * level;
+                let g = (gain_was + glide * i as f32) * level;
                 let (l, r) = (s[0] * g * pl, s[1] * g * pr);
                 peak = peak.max(l.abs()).max(r.abs());
                 match (routing.audio_to, ext) {
@@ -1957,7 +2192,7 @@ impl Engine {
                 push(&mut self.events, at, Kind::AllOff, 255);
                 push(&mut self.events, at, Kind::Unlock, 255);
                 switch = Some((at, c.playing));
-                c.playing = p.scene.map(|s| (s, at));
+                c.playing = p.scene.map(|s| (s, p.from.unwrap_or(at)));
                 c.pending = None;
                 from = at;
             }
@@ -1973,12 +2208,16 @@ impl Engine {
         &mut self,
         t: usize,
         playing: Option<(usize, f64)>,
-        from: f64,
+        from: (f64, f64),
         frames: (usize, usize),
         tempo: f64,
         fades: (bool, bool),
     ) {
+        let (from, beats_per_frame) = from;
         let (f0, f1) = frames;
+        let placed = playing
+            .and_then(|(s, _)| self.program.placed(t, s))
+            .copied();
         let c = &mut self.columns[t];
         let Some(stretch) = c.stretch.as_mut() else {
             return;
@@ -1992,8 +2231,11 @@ impl Engine {
         let (Some(a), true) = (clip.audio.as_ref(), clip.beats > 0.0) else {
             return;
         };
-        let Some(audio) = a.data.as_deref() else {
-            return;
+        let (audio, stream) = (a.data.as_deref(), a.stream.as_deref());
+        let rate = match (audio, stream) {
+            (Some(d), _) => d.sample_rate as f64,
+            (None, Some(s)) => s.sample_rate as f64,
+            (None, None) => return,
         };
         if f1 <= f0 {
             return;
@@ -2002,7 +2244,6 @@ impl Engine {
             stretch.stop();
             c.audio_scene = Some(scene);
         }
-        let rate = audio.sample_rate as f64;
         let pos = (from - launched).max(0.0).rem_euclid(clip.beats);
         let (sec, per) = a.seconds(a.start + pos, tempo);
         let (lo, _) = a.seconds(a.start, tempo);
@@ -2010,19 +2251,25 @@ impl Engine {
         let speed = (per * tempo / 60.0).clamp(0.25, 4.0);
         let buf = &mut c.audio_buf[f0..f1];
         buf.fill([0.0; 2]);
-        stretch.render(
-            audio,
-            sec * rate,
-            speed,
-            rate / self.rate,
-            1.0,
-            Some((lo * rate, hi * rate)),
-            buf,
-        );
+        let looping = Some((lo * rate, hi * rate));
+        match (audio, stream) {
+            (Some(d), _) => {
+                stretch.render(d, sec * rate, speed, rate / self.rate, 1.0, looping, buf)
+            }
+            (None, Some(s)) => {
+                // The loader keeps the stretch from here on decoded.
+                s.play_from(sec * rate);
+                stretch.render(s, sec * rate, speed, rate / self.rate, 1.0, looping, buf);
+            }
+            (None, None) => {}
+        }
         let n = buf.len();
         let ramp = FADE.min(n);
         for (i, f) in buf.iter_mut().enumerate() {
             let mut g = a.gain;
+            if let Some(p) = &placed {
+                g *= p.fade(from + i as f64 * beats_per_frame);
+            }
             if fades.0 && i < ramp {
                 g *= i as f32 / ramp as f32;
             }
@@ -2074,7 +2321,7 @@ impl Engine {
                     break;
                 }
                 if at >= lo {
-                    push(&mut self.events, at, Kind::Lock(i as u16), scene as u8);
+                    push(&mut self.events, at, Kind::Lock(i as u16), scene as u16);
                 }
             }
             for n in &clip.notes {
@@ -2094,10 +2341,10 @@ impl Engine {
                     &mut self.events,
                     on,
                     Kind::On(n.pitch, n.velocity),
-                    scene as u8,
+                    scene as u16,
                 );
                 if off < hi {
-                    push(&mut self.events, off, Kind::Off(n.pitch), scene as u8);
+                    push(&mut self.events, off, Kind::Off(n.pitch), scene as u16);
                 } else if c.held_len < MAX_HELD {
                     c.held[c.held_len] = Held {
                         pitch: n.pitch,
@@ -2114,6 +2361,13 @@ impl Engine {
         m.beat.store(beat.to_bits(), Ordering::Relaxed);
         m.tempo.store(tempo.to_bits(), Ordering::Relaxed);
         m.playing.store(self.playing, Ordering::Relaxed);
+        let arranged = self
+            .columns
+            .iter()
+            .enumerate()
+            .filter(|(_, c)| c.arranged)
+            .fold(0, |m, (t, _)| m | bit(t));
+        m.arranged.store(arranged, Ordering::Relaxed);
         for (t, c) in self.columns.iter().enumerate() {
             for s in 0..SCENES {
                 let state = if c.playing.map(|(p, _)| p) == Some(s) {
@@ -2165,9 +2419,11 @@ pub enum ClockChange {
     Start(f64),
     Stop,
     Tempo(f64),
+    /// The song position moves to this beat.
+    Locate(f64),
 }
 
-fn push(events: &mut Vec<Event>, beat: f64, kind: Kind, scene: u8) {
+fn push(events: &mut Vec<Event>, beat: f64, kind: Kind, scene: u16) {
     // Never grow on the audio thread: a block with more events than this
     // loses the rest.
     if events.len() < events.capacity() {
@@ -2224,6 +2480,8 @@ pub struct Studio {
     rate: f64,
     /// The sound card input, interleaved, from its own stream.
     input: Option<rtrb::Consumer<f32>>,
+    /// Where play starts (the own clock): bar 1 unless located elsewhere.
+    home: f64,
 }
 
 /// The UI's ends of the queues.
@@ -2256,6 +2514,7 @@ impl Studio {
                 monitor: monitor.clone(),
                 rate,
                 input: None,
+                home: 0.0,
             },
             Remote {
                 commands: cmd_tx,
@@ -2362,19 +2621,32 @@ impl Studio {
         // Commands land at the start of the block.
         let now = match &linked {
             Some(s) => s.start,
-            // Stopped, the own clock waits on bar 1.
-            None if !self.engine.playing() => 0.0,
+            // Stopped, the own clock waits where play starts.
+            None if !self.engine.playing() => self.home,
             None => self.clock.beat_now(),
         };
         while let Ok(cmd) = self.commands.pop() {
             match self.engine.command(cmd, now) {
-                Some(ClockChange::Start(_)) => {
+                Some(ClockChange::Start(beat)) => {
                     if linked.is_none() {
-                        // Bar 1 starts now.
-                        self.clock.locate(0.0);
+                        // Play starts now from there.
+                        self.clock.locate(beat);
                     }
                 }
-                Some(ClockChange::Stop) => {}
+                Some(ClockChange::Stop) => {
+                    if linked.is_none() {
+                        // The next play starts where this one did.
+                        self.clock.locate(self.home);
+                    }
+                }
+                Some(ClockChange::Locate(beat)) => {
+                    if linked.is_none() {
+                        if !self.engine.playing() {
+                            self.home = beat;
+                        }
+                        self.clock.locate(beat);
+                    }
+                }
                 Some(ClockChange::Tempo(_)) if led => {}
                 Some(ClockChange::Tempo(bpm)) => {
                     let bpm = bpm.clamp(40.0, 250.0);
@@ -2384,6 +2656,35 @@ impl Studio {
                     }
                 }
                 None => {}
+            }
+        }
+        if linked.is_none() && self.engine.playing() {
+            let beat = self.clock.beat_now();
+            if let Some(bpm) = self.engine.tempo_at(beat) {
+                if (bpm - self.clock.tempo()).abs() > 1e-6 {
+                    self.clock.set_tempo(bpm);
+                }
+            }
+            // Playing over the loop brace's end goes back to its start,
+            // to the frame.
+            if let Some((from, to)) = self.engine.brace() {
+                let per_frame = self.clock.tempo() / 60.0 / self.rate;
+                let ends = beat + frames as f64 * per_frame;
+                if beat < to && ends > to + 1e-9 {
+                    let n = (((to - beat) / per_frame).round() as usize).min(frames);
+                    if n > 0 {
+                        let span = self.clock.advance(n);
+                        self.take_input(n);
+                        self.engine.render(span, &mut out[..n]);
+                    }
+                    self.clock.locate(from);
+                    if n < frames {
+                        let span = self.clock.advance(frames - n);
+                        self.take_input(frames - n);
+                        self.engine.render(span, &mut out[n..]);
+                    }
+                    return;
+                }
             }
         }
         let span = match linked {
@@ -2713,6 +3014,7 @@ mod tests {
         let mut clip = Clip::new("take", 8.0, Vec::new());
         clip.audio = Some(AudioClip {
             path: "take.wav".into(),
+            stream: None,
             data: Some(Arc::new(opendj_engine::track::Audio::from_frames(
                 48_000, frames,
             ))),
@@ -3443,5 +3745,271 @@ mod tests {
         assert!(quietest < 1e-3, "faded out: {quietest}");
         assert!(last.unwrap().abs() > 0.05, "back: {last:?}");
         assert!(jump < 0.01, "biggest step {jump}");
+    }
+
+    /// A track whose Arrangement holds one clip at `start` for `length`
+    /// beats, with notes (pitch 60 and 62) at clip beats 0 and 2.
+    fn arranged_set(start: f64, length: f64) -> Vec<Track> {
+        use crate::arrangement::Placed;
+        let mut set = one_note_set();
+        let clip = Clip::new(
+            "arr",
+            4.0,
+            vec![Note::new(0.0, 0.5, 60, 1.0), Note::new(2.0, 0.5, 62, 1.0)],
+        );
+        set[1].arrangement = vec![Placed::new(start, length, clip)];
+        set
+    }
+
+    fn ons(s: &Studio, pitch: u8) -> Vec<u64> {
+        s.engine
+            .log()
+            .iter()
+            .filter(|e| e.on && e.pitch == pitch && e.track == 1)
+            .map(|e| e.frame)
+            .collect()
+    }
+
+    #[test]
+    fn arrangement_clips_play_at_their_place_in_the_song() {
+        let (mut s, mut r) = Studio::new(&arranged_set(4.0, 4.0), RATE, 120.0);
+        s.engine.keep_log(64);
+        r.commands.push(Command::Play(true)).ok();
+        let fpb = frames_per_beat(120.0);
+        run(&mut s, (12.0 * fpb) as usize / BLOCK);
+        // Once, not looped: beat 4 and beat 6, nothing after beat 8.
+        let a = ons(&s, 60);
+        let b = ons(&s, 62);
+        assert_eq!(a.len(), 1, "{a:?}");
+        assert_eq!(b.len(), 1, "{b:?}");
+        assert!(a[0].abs_diff((4.0 * fpb) as u64) <= 1, "{a:?}");
+        assert!(b[0].abs_diff((6.0 * fpb) as u64) <= 1, "{b:?}");
+        assert_eq!(
+            s.engine
+                .log()
+                .iter()
+                .find(|e| e.on && e.track == 1)
+                .unwrap()
+                .scene,
+            254
+        );
+        assert!(r.monitor.arranged(1));
+    }
+
+    #[test]
+    fn a_looped_clip_repeats_and_play_starts_where_located() {
+        let mut set = arranged_set(0.0, 16.0);
+        set[1].arrangement[0].looped = true;
+        let (mut s, mut r) = Studio::new(&set, RATE, 120.0);
+        s.engine.keep_log(64);
+        // Start part way through the second time round.
+        r.commands.push(Command::Locate(5.0)).ok();
+        run(&mut s, 1);
+        r.commands.push(Command::Play(true)).ok();
+        let fpb = frames_per_beat(120.0);
+        run(&mut s, (4.0 * fpb) as usize / BLOCK);
+        // From beat 5: 62 at beat 6, then 60 at beat 8.
+        let b = ons(&s, 62);
+        let a = ons(&s, 60);
+        assert!(!b.is_empty() && !a.is_empty(), "{a:?} {b:?}");
+        let start = b[0] as f64 - fpb;
+        assert!(
+            (a[0] as f64 - start - 3.0 * fpb).abs() <= 2.0,
+            "{a:?} {b:?}"
+        );
+        // Stopping goes back to where play started.
+        r.commands.push(Command::Play(false)).ok();
+        run(&mut s, 2);
+        assert!(
+            (s.monitor.beat() - 5.0).abs() < 1e-6,
+            "{}",
+            s.monitor.beat()
+        );
+    }
+
+    #[test]
+    fn a_session_launch_leaves_the_arrangement_until_back_to_it() {
+        let mut set = arranged_set(0.0, 64.0);
+        set[1].arrangement[0].looped = true;
+        set[1].slots[0] = Some(Clip::new("s", 4.0, vec![Note::new(1.0, 0.5, 64, 1.0)]));
+        let (mut s, mut r) = Studio::new(&set, RATE, 120.0);
+        s.engine.keep_log(256);
+        r.commands.push(Command::Play(true)).ok();
+        let fpb = frames_per_beat(120.0);
+        run(&mut s, (2.0 * fpb) as usize / BLOCK);
+        r.commands.push(Command::Launch { track: 1, scene: 0 }).ok();
+        run(&mut s, 1);
+        assert!(!r.monitor.arranged(1));
+        run(&mut s, (8.0 * fpb) as usize / BLOCK);
+        // From bar 2 (beat 4) on, only the Session clip plays.
+        let late = (4.0 * fpb) as u64 + 2;
+        assert!(ons(&s, 60).iter().all(|&f| f < late));
+        assert!(!ons(&s, 64).is_empty());
+        r.commands.push(Command::BackToArrangement).ok();
+        let back = s.engine.frames_done;
+        run(&mut s, (4.0 * fpb) as usize / BLOCK);
+        assert!(r.monitor.arranged(1));
+        assert!(ons(&s, 60).iter().any(|&f| f > back));
+        assert!(!ons(&s, 64).iter().any(|&f| f > back + BLOCK as u64));
+    }
+
+    #[test]
+    fn the_loop_brace_goes_round_to_the_frame() {
+        let (mut s, mut r) = Studio::new(&arranged_set(0.0, 8.0), RATE, 120.0);
+        s.engine.keep_log(64);
+        r.commands
+            .push(Command::Timeline(Box::new(crate::arrangement::Timeline {
+                brace: crate::arrangement::Brace {
+                    start: 0.0,
+                    end: 3.0,
+                    on: true,
+                },
+                ..Default::default()
+            })))
+            .ok();
+        r.commands.push(Command::Play(true)).ok();
+        let fpb = frames_per_beat(120.0);
+        run(&mut s, (7.0 * fpb) as usize / BLOCK);
+        // 60 on beat 0, 3 and 6 (each time round); 62 on beat 2, 5.
+        let a = ons(&s, 60);
+        assert_eq!(a.len(), 3, "{a:?}");
+        for (i, f) in a.iter().enumerate() {
+            let want = (i as f64 * 3.0 * fpb).round() as u64;
+            assert!(f.abs_diff(want) <= 1, "{a:?}");
+        }
+        assert_eq!(ons(&s, 62).len(), 2);
+    }
+
+    #[test]
+    fn lanes_move_the_fader_and_the_tempo() {
+        use crate::arrangement::{Lane, Point, Target, Timeline};
+        let mut set = arranged_set(0.0, 32.0);
+        set[1].arrangement[0].looped = true;
+        // Silent for bar 1, full from beat 4 on.
+        set[1].automation = vec![Lane {
+            target: Target::Volume,
+            points: vec![Point::new(3.99, 0.0), Point::new(4.0, 0.85)],
+        }];
+        let (mut s, mut r) = Studio::new(&set, RATE, 120.0);
+        r.commands
+            .push(Command::Timeline(Box::new(Timeline {
+                tempo: vec![Point::new(0.0, 120.0), Point::new(8.0, 90.0)],
+                ..Default::default()
+            })))
+            .ok();
+        r.commands.push(Command::Play(true)).ok();
+        let fpb = frames_per_beat(120.0);
+        // The first block glides down from the track's own fader.
+        run(&mut s, 1);
+        r.monitor.take_peak(1);
+        run(&mut s, (3.5 * fpb) as usize / BLOCK - 1);
+        assert!(r.monitor.take_peak(1) < 1e-4);
+        run(&mut s, (1.5 * fpb) as usize / BLOCK);
+        assert!(r.monitor.take_peak(1) > 0.01);
+        // Half way along the tempo lane by beat 4.
+        let t = r.monitor.tempo();
+        assert!(t < 110.0 && t > 100.0, "{t}");
+        run(&mut s, (6.0 * fpb) as usize / BLOCK);
+        assert!((r.monitor.tempo() - 90.0).abs() < 1e-6);
+    }
+
+    #[test]
+    fn an_audio_clip_on_the_arrangement_plays_from_its_offset_with_fades() {
+        use crate::arrangement::Placed;
+        use crate::clip::AudioClip;
+        let rate = 48_000.0;
+        // Two seconds of a steady 0.5 (four beats at 120 BPM).
+        let frames = vec![[0.5f32; 2]; 2 * 48_000];
+        let mut clip = Clip::new("take", 4.0, Vec::new());
+        clip.audio = Some(AudioClip {
+            path: "take.wav".into(),
+            stream: None,
+            data: Some(Arc::new(opendj_engine::track::Audio::from_frames(
+                48_000, frames,
+            ))),
+            warp: vec![(0.0, 0.0), (1.0, 0.5)],
+            start: 0.0,
+            gain: 1.0,
+        });
+        let mut p = Placed::new(2.0, 2.0, clip);
+        p.fade_in = 1.0;
+        p.offset = 1.0;
+        let mut t = Track::new("Take", Sound::Audio, vec![None; SCENES]);
+        t.arrangement = vec![p];
+        let (mut studio, mut r) = Studio::new(&[t], rate, 120.0);
+        r.commands.push(Command::Play(true)).ok();
+        let mut out = vec![[0.0f32; 2]; BLOCK];
+        let mut heard = Vec::new();
+        for _ in 0..(rate as usize * 5 / 2 / BLOCK) {
+            studio.process(&mut out);
+            heard.extend(out.iter().map(|f| f[0]));
+        }
+        let fpb = frames_per_beat(120.0) as usize;
+        let at = |beat: f64| heard[(beat * fpb as f64) as usize].abs();
+        assert!(at(1.5) < 1e-4, "before: {}", at(1.5));
+        // Half way through the fade in, then full.
+        let half = at(2.5);
+        let full = at(3.5);
+        assert!(full > 0.1, "full {full}");
+        assert!((half / full - 0.5).abs() < 0.1, "{half} vs {full}");
+        assert!(at(4.5) < 1e-4, "after: {}", at(4.5));
+    }
+
+    #[test]
+    fn a_long_recording_on_the_arrangement_plays_from_disk() {
+        use crate::arrangement::Placed;
+        use crate::clip::AudioClip;
+        // 70 seconds of 440 Hz: long enough to stream.
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("set.wav");
+        let spec = hound::WavSpec {
+            channels: 1,
+            sample_rate: 48_000,
+            bits_per_sample: 16,
+            sample_format: hound::SampleFormat::Int,
+        };
+        let mut w = hound::WavWriter::create(&path, spec).unwrap();
+        for i in 0..70 * 48_000 {
+            let v = (i as f32 * 440.0 * std::f32::consts::TAU / 48_000.0).sin() * 0.5;
+            w.write_sample((v * 32767.0) as i16).unwrap();
+        }
+        w.finalize().unwrap();
+        let mut clip = Clip::new("set", 140.0, Vec::new());
+        clip.audio = Some(AudioClip {
+            path: path.clone(),
+            data: None,
+            stream: None,
+            warp: vec![(0.0, 0.0), (1.0, 0.5)],
+            start: 0.0,
+            gain: 1.0,
+        });
+        let mut t = Track::new("Set", Sound::Audio, vec![None; SCENES]);
+        t.arrangement = vec![Placed::new(0.0, 140.0, clip)];
+        let mut set = vec![t];
+        assert!(crate::als::decode_audio(&mut set).is_empty());
+        let a = set[0].arrangement[0].clip.audio.as_ref().unwrap();
+        assert!(a.data.is_none() && a.stream.is_some());
+        let (mut studio, mut r) = Studio::new(&set, RATE, 120.0);
+        // Into the middle: beat 80 is 40 s in.
+        r.commands.push(Command::Locate(80.0)).ok();
+        r.commands.push(Command::Play(true)).ok();
+        let mut out = vec![[0.0f32; 2]; BLOCK];
+        let mut heard = Vec::new();
+        // Played in time, as a sound card would ask for it.
+        let per_block = Duration::from_secs_f64(BLOCK as f64 / RATE);
+        for _ in 0..(RATE as usize / BLOCK) {
+            studio.process(&mut out);
+            heard.extend(out.iter().map(|f| f[0]));
+            std::thread::sleep(per_block);
+        }
+        // After a short wait for the loader, a steady 440 Hz.
+        let late = &heard[heard.len() / 2..];
+        let ups = late
+            .windows(2)
+            .filter(|w| w[0] < 0.0 && w[1] >= 0.0)
+            .count() as f64
+            / (late.len() as f64 / RATE);
+        assert!((425.0..=455.0).contains(&ups), "{ups} Hz");
+        assert!(late.iter().fold(0.0f32, |m, v| m.max(v.abs())) > 0.2);
     }
 }

@@ -90,7 +90,7 @@
 
 Recorded DJ sets open here in place of openDJ's Mixed Set Editor, and export to Live from here (add-set-view's and add-ableton-set-export's open steps moved in, 2026-11-29). Plan: design.md, Arrangement.
 
-- [ ] 6.1 Arrangement engine: clips placed in song time on each track (MIDI, and audio with warp markers, gain and fades), automation lanes for mixer and device settings, a tempo lane, locators and a loop brace, all in the set file; tracks follow the Session or the Arrangement; long audio streamed from disk
+- [x] 6.1 Arrangement engine: clips placed in song time on each track (MIDI, and audio with warp markers, gain and fades), automation lanes for mixer and device settings, a tempo lane, locators and a loop brace, all in the set file; tracks follow the Session or the Arrangement; long audio streamed from disk
 - [ ] 6.2 Arrangement view: ruler in bars and time, locators, an overview of the whole set, tracks with clips and folding lanes; move, trim, slip, split, fade, ripple delete, snap to beat and phrase; Session and Arrangement switch with Back to Arrangement; every edit undoes
 - [ ] 6.3 DJ Mixer device: openDJ's gain, 3-band EQ or isolator, filter and channel fader with openDJ's DSP, so a rebuilt set sounds like the recording
 - [ ] 6.4 Open a recording (from openDJ's Recordings and History sets): a track per deck with a DJ Mixer, clips from the original files cut at jumps, loops as looped clips, the log's lanes as automation (crossfader folded into each track's volume through its curve), FX on and off, the recording on a muted Reference track, a locator per track, scratches as clips of the recording (Keep) or left out (Bypass); a recording without a log opens as the mix on one track with locators from its cue sheet

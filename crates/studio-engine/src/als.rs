@@ -1509,6 +1509,7 @@ fn audio_clip(c: Node, tempo: f64, folder: &Path) -> Option<Clip> {
     clip.audio = Some(AudioClip {
         path,
         data: None,
+        stream: None,
         warp,
         start,
         gain: number(c, "SampleVolume").unwrap_or(1.0) as f32,
@@ -1519,10 +1520,28 @@ fn audio_clip(c: Node, tempo: f64, folder: &Path) -> Option<Clip> {
 /// Decodes every audio clip's file, a few at a time; returns the files
 /// that couldn't be read.
 pub fn decode_audio(tracks: &mut [Track]) -> Vec<String> {
-    let mut jobs: Vec<&mut AudioClip> = tracks
+    // Arrangement clips say where they come in, so a long one can play
+    // from disk starting there.
+    let mut jobs: Vec<(&mut AudioClip, Option<f64>)> = tracks
         .iter_mut()
-        .flat_map(|t| t.slots.iter_mut().flatten())
-        .filter_map(|c| c.audio.as_mut())
+        .flat_map(|t| {
+            let session = t
+                .slots
+                .iter_mut()
+                .flatten()
+                .filter_map(|c| c.audio.as_mut().map(|a| (a, None)));
+            let arranged = t.arrangement.iter_mut().filter_map(|p| {
+                let beat = if p.looped {
+                    p.offset
+                } else {
+                    p.offset - p.clip.audio.as_ref().map_or(0.0, |a| a.start)
+                };
+                let a = p.clip.audio.as_mut()?;
+                let entry = a.seconds(a.start + beat, 120.0).0;
+                Some((a, Some(entry)))
+            });
+            session.chain(arranged)
+        })
         .collect();
     let threads = std::thread::available_parallelism().map_or(2, |n| n.get().min(6));
     let chunk = jobs.len().div_ceil(threads).max(1);
@@ -1533,7 +1552,13 @@ pub fn decode_audio(tracks: &mut [Track]) -> Vec<String> {
             .map(|group| {
                 scope.spawn(move || {
                     let mut failed = Vec::new();
-                    for clip in group.iter_mut() {
+                    for (clip, entry) in group.iter_mut() {
+                        if let Some(entry) = *entry {
+                            if let Some(s) = stream(&clip.path, entry) {
+                                clip.stream = Some(s);
+                                continue;
+                            }
+                        }
                         match opendj_engine::decode::decode(&clip.path) {
                             Ok(a) => clip.data = Some(std::sync::Arc::new(a)),
                             Err(_) => failed.push(clip.path.display().to_string()),
@@ -1550,6 +1575,17 @@ pub fn decode_audio(tracks: &mut [Track]) -> Vec<String> {
     missing.sort();
     missing.dedup();
     missing
+}
+
+/// `path` played from disk from `entry` seconds, when it is long enough
+/// to be worth it (and its length is known).
+fn stream(path: &Path, entry: f64) -> Option<std::sync::Arc<crate::stream::Stream>> {
+    let decoder = opendj_engine::decode::Decoder::open(path).ok()?;
+    let (rate, frames) = decoder.frames()?;
+    if (frames as f64) < crate::stream::STREAM_OVER_SECONDS * rate as f64 {
+        return None;
+    }
+    crate::stream::Stream::from_decoder(path, decoder, entry).ok()
 }
 
 /// A summary of a set for `--als-info`.

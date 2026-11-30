@@ -7,6 +7,7 @@
 //! the UI's end: commands in, the [`engine::Monitor`] to read.
 
 pub mod als;
+pub mod arrangement;
 pub mod autofilter;
 pub mod clip;
 pub mod control;
@@ -49,4 +50,5 @@ pub mod set_file;
 pub mod simpler;
 pub mod sound;
 pub mod steps;
+pub mod stream;
 pub mod synth_profile;

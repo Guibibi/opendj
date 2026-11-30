@@ -238,6 +238,28 @@ https://claude.ai/artifact/APBnGUCygEqYYnbLzvmDbY
   paths knobs use, smoothed across the block. Long audio streams from a
   read-ahead thread, a few seconds per clip, so only clips near the
   playhead are decoded.
+- **How it plays (built).** The audio thread plays a track's Arrangement
+  clip `k` as if it were scene `ARRANGED + k` launched on the beat its
+  clip beat 0 falls on, so notes, stage locks, audio warping and clip
+  switches reuse the Session's code. Each block, a track on the
+  Arrangement looks up the clip under the playhead and queues a switch
+  where it ends or the next one starts. A clip placed once plays its
+  content from its first beat; a looped one plays its loop round. A clip
+  placed over another cuts the earlier one short. A jump (locate or the
+  loop brace) restarts the clips under the new place; the brace splits a
+  block so the loop lands on its frame. The tempo lane sets the own
+  clock's tempo each block (with Link or a leader their tempo wins). A
+  track's fader now glides across each block, so automation and fader
+  moves don't step. Stopping goes back to where play started.
+- **Streaming (built).** An Arrangement audio clip whose file is over a
+  minute plays from disk (`stream.rs`): the file is cut into chunks of
+  65,536 frames and eight buffers per file hold the chunk under the
+  playhead, one behind, four ahead and two where the clip comes in. A
+  loader thread decodes the nearest missing chunk across all files,
+  reading on without seeking while playback runs forward. Buffers are
+  atomics and a read checks its buffer still holds its chunk, so the
+  audio thread never waits; a chunk not loaded yet (just after a jump)
+  plays as silence. About 4 MB a file instead of the whole decode.
 - **Recordings.** `opendj-engine`'s `set_timeline` reads the control log
   into deck clips, lanes, transitions, loops and hard moves; the studio
   turns those into tracks. Clips use the original files (the default

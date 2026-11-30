@@ -129,6 +129,7 @@ fn main() {
             returns: vec![("A Return".into(), 0), ("B Return".into(), 0)],
             note: String::new(),
             doc: Doc::new("Untitled".into(), None),
+            timeline: Default::default(),
         },
     };
     if let Err(e) = run_ui(opened) {
@@ -154,6 +155,8 @@ struct Opened {
     /// For the status line: what didn't come in.
     note: String,
     doc: Doc,
+    /// The Arrangement's tempo lane, locators and loop brace.
+    timeline: opendj_studio_engine::arrangement::Timeline,
 }
 
 /// Which set the window has, and what it was saved with.
@@ -210,6 +213,7 @@ fn open_studio_set(path: &Path) -> Result<Opened, String> {
         tempo: set.tempo,
         returns: set.returns,
         note,
+        timeline: set.timeline,
         doc: Doc {
             name,
             path: Some(path.to_path_buf()),
@@ -257,6 +261,7 @@ fn open_set(path: &Path) -> Result<Opened, String> {
         returns: set.returns,
         note,
         doc: Doc::new(name, None),
+        timeline: Default::default(),
     })
 }
 
@@ -267,6 +272,7 @@ fn run_ui(opened: Opened) -> Result<(), slint::PlatformError> {
         returns,
         note,
         doc,
+        timeline,
     } = opened;
     let chosen = settings::audio();
     let rate = audio::rate(&chosen);
@@ -309,7 +315,9 @@ fn run_ui(opened: Opened) -> Result<(), slint::PlatformError> {
                 .any(|d| matches!(d.builtin, Some(devices::Settings::External(_))))
     });
     let audio = audio::Audio::start(studio, &chosen, wants_input);
-    ui(set, &returns, audio, chosen, remote, link, note, doc)
+    ui(
+        set, &returns, audio, chosen, remote, link, note, doc, timeline,
+    )
 }
 
 /// The I/O pickers' channel lists for the sound card's channels.
@@ -488,6 +496,7 @@ fn ui(
     link: Arc<rusty_link::AblLink>,
     note: String,
     doc: Doc,
+    timeline: opendj_studio_engine::arrangement::Timeline,
 ) -> Result<(), slint::PlatformError> {
     let rate = audio.rate;
     let channels = Rc::new(Cell::new(Channels {
@@ -505,6 +514,9 @@ fn ui(
         remote.commands,
         monitor.clone(),
     ));
+    if !timeline.is_empty() {
+        controls.edit_timeline(|t| *t = timeline);
+    }
     // Keyboards to tracks, tracks' notes to external synths.
     let router = Rc::new(midi::start(controls.clone(), remote.midi_out));
     let mut ports = router.ports();
@@ -1315,6 +1327,7 @@ fn set_text(c: &Controls, returns: &[(String, u32)]) -> String {
         main_volume: c.main_volume(),
         returns: returns.to_vec(),
         tracks: c.snapshot(),
+        timeline: c.timeline(),
     };
     serde_json::to_string(&set).unwrap_or_default()
 }
@@ -1340,6 +1353,7 @@ fn save_set(
         main_volume: c.main_volume(),
         returns: returns.to_vec(),
         tracks,
+        timeline: c.timeline(),
     };
     set_file::write(path, &set)?;
     Ok(set_text(c, returns))

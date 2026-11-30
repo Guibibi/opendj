@@ -4,6 +4,7 @@
 //! a plug-in's saved sound is base64 in it. Samples and recordings stay
 //! where they are and the file names them; they load again on open.
 
+use crate::arrangement::Timeline;
 use crate::clip::{Sound, Track};
 use crate::scale::Key;
 use serde::{Deserialize, Serialize};
@@ -28,6 +29,9 @@ pub struct SetFile {
     #[serde(default)]
     pub returns: Vec<(String, u32)>,
     pub tracks: Vec<Track>,
+    /// The Arrangement's tempo lane, locators and loop brace.
+    #[serde(default, skip_serializing_if = "Timeline::is_empty")]
+    pub timeline: Timeline,
 }
 
 impl SetFile {
@@ -39,6 +43,7 @@ impl SetFile {
             main_volume: crate::control::UNITY,
             returns: Vec::new(),
             tracks,
+            timeline: Timeline::default(),
         }
     }
 }
