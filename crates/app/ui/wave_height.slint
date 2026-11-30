@@ -41,22 +41,20 @@ export global WaveHeight {
 // A title at the left of a row, all the same width so the controls line up.
 component RowTitle inherits Text {
     width: 64px;
-    font-size: 11px;
+    font-family: Theme.title-font;
+    font-size: 10.5px;
     font-weight: 700;
-    letter-spacing: 0.5px;
-    color: Theme.text-dim;
+    letter-spacing: 0.9px;
+    color: Theme.n-6e6e73;
     vertical-alignment: center;
 }
 
 // A slider over `steps` steps, its value at the right. It follows the
 // pointer (`changed` with `slide`) and settles on the nearest step when
 // let go; arrow keys move a step and a double-click goes back to the
-// default. Steps above `fits` are dimmer.
+// default.
 component WaveSlider inherits HorizontalLayout {
     in property <int> steps: 10;
-    // How many tick marks are drawn: every step by default, fewer for a
-    // fine slider (zoom moves in 5% steps but shows ten ticks like height).
-    in property <int> ticks: steps;
     in property <int> default-level: 1;
     in property <int> fits: 1000;
     // Where it is now, possibly between steps.
@@ -75,29 +73,16 @@ component WaveSlider inherits HorizontalLayout {
         horizontal-stretch: 1;
         property <length> span: self.width - 16px;
         property <float> at: (at-level - 1) / (steps - 1);
-        Rectangle { x: 8px; y: 12px; width: track.span; height: 4px; border-radius: 2px; background: Theme.panel-raised.brighter(0.3); }
-        Rectangle { x: 8px; y: 12px; width: track.span * track.at; height: 4px; border-radius: 2px; background: Theme.accent; }
-        for i in ticks: Rectangle {
-            // The step this tick stands for.
-            property <float> level: 1 + i * (steps - 1) / (ticks - 1);
-            property <bool> home: abs(level - default-level) < (steps - 1) / (ticks - 1) / 2;
-            x: 8px + track.span * i / (ticks - 1) - 1px;
-            y: 20px;
-            width: 2px;
-            height: home ? 6px : 4px;
-            background: level > fits ? Theme.text-dim.with-alpha(0.25) : home ? Theme.text-dim : Theme.text-dim.with-alpha(0.55);
-        }
+        // A thin track, filled in lilac up to a small lilac thumb.
+        Rectangle { x: 8px; y: 13px; width: track.span; height: 2px; border-radius: 1px; background: Theme.panel-raised.brighter(0.3); }
+        Rectangle { x: 8px; y: 13px; width: track.span * track.at; height: 2px; border-radius: 1px; background: Theme.accent; }
         Rectangle {
-            x: 8px + track.span * track.at - 8px;
-            y: 6px;
-            width: 16px;
-            height: 16px;
-            border-radius: 8px;
-            background: Theme.text;
-            border-width: 2px;
-            border-color: Theme.accent;
-            drop-shadow-blur: 4px;
-            drop-shadow-color: Theme.s-000000c0;
+            x: 8px + track.span * track.at - 6px;
+            y: 8px;
+            width: 12px;
+            height: 12px;
+            border-radius: 6px;
+            background: Theme.accent;
         }
         keys := FocusScope {
             key-pressed(e) => {
@@ -140,33 +125,29 @@ component WaveSlider inherits HorizontalLayout {
             }
         }
     }
-    Rectangle {
-        width: 44px;
-        height: 24px;
-        y: 2px;
-        border-radius: 6px;
-        background: Theme.panel-raised.brighter(0.2);
-        Text {
-            text: root.readout;
-            color: Theme.text;
-            font-family: "Inter Tabular";
-            font-size: 12px;
-            font-weight: 700;
-        }
+    Text {
+        width: 40px;
+        text: root.readout;
+        color: Theme.text;
+        font-family: "Inter Tabular";
+        font-size: 12.5px;
+        horizontal-alignment: right;
+        vertical-alignment: center;
     }
 }
 
-// Choices side by side, the chosen one lit; a click picks one.
+// Choices side by side on a dark track, the chosen one a lighter grey
+// tab; a click picks one.
 component WaveSegments inherits Rectangle {
     in property <[string]> choices;
     in property <int> chosen;
-    // Small color swatches before each choice's name, if any.
+    // Small color swatches for each choice, shown in place of its name.
     in property <[[color]]> swatches;
     callback picked(index: int);
     height: 34px;
     horizontal-stretch: 1;
     border-radius: 8px;
-    background: Theme.pill;
+    background: Theme.segment-track;
     HorizontalLayout {
         padding: 2px;
         spacing: 2px;
@@ -176,24 +157,22 @@ component WaveSegments inherits Rectangle {
             min-width: 0px;
             preferred-width: 0px;
             border-radius: 6px;
-            background: on ? Theme.accent.with-alpha(0.25) : sta.has-hover ? Theme.pill-hover : transparent;
-            border-width: 1px;
-            border-color: on ? Theme.accent : transparent;
+            background: on ? Theme.segment-pick : sta.has-hover ? Theme.n-ffffff10 : transparent;
             HorizontalLayout {
                 alignment: center;
                 spacing: 6px;
                 if i < swatches.length: HorizontalLayout {
                     alignment: center;
-                    spacing: 1px;
+                    spacing: 3px;
                     padding-top: 10px;
                     padding-bottom: 10px;
-                    for sw in swatches[i]: Rectangle { width: 5px; border-radius: 1px; background: sw; }
+                    for sw in swatches[i]: Rectangle { width: 6px; border-radius: 1.5px; background: sw; }
                 }
-                Text {
+                if i >= swatches.length: Text {
                     text: c;
                     color: on ? Theme.text : Theme.text-dim;
                     font-size: 12px;
-                    font-weight: on ? 600 : 500;
+                    font-weight: 500;
                     vertical-alignment: center;
                     overflow: elide;
                 }
@@ -259,7 +238,6 @@ export component WaveHeightList inherits VerticalLayout {
         title: "ZOOM";
         WaveSlider {
             steps: WaveZoom.steps;
-            ticks: 10;
             default-level: WaveZoom.default-level;
             shown: WaveZoom.position;
             readout: WaveZoom.percent(self.sliding ? round(self.slide) : WaveZoom.level);
@@ -322,7 +300,7 @@ export component WaveHeightList inherits VerticalLayout {
     if WaveLook.color == 2: WaveRow {
         title: "LAYOUT";
         WaveSegments {
-            choices: ["Stacked", "3 Lanes"];
+            choices: ["Layered", "Split"];
             chosen: WaveLook.stem-layout;
             picked(i) => {
                 WaveLook.pick-stem-layout(i);

@@ -7267,7 +7267,7 @@ component SidePanel inherits Rectangle {
             HorizontalLayout {
                 height: 30px;
                 spacing: 8px;
-                // Automix on and off: the power button before its name.
+                // Automix on and off: the power button before its totals.
                 if tab == 0: VerticalLayout {
                     alignment: center;
                     PowerButton {
@@ -7278,7 +7278,7 @@ component SidePanel inherits Rectangle {
                         TourMark { id: "ui,automix_button"; }
                     }
                 }
-                if tab != 7: Text { text: tab == 0 ? "Automix" : tab == 1 ? "Shortlist" : "Related"; color: Theme.text; font-size: 15px; font-weight: 600; vertical-alignment: center; }
+                // No title: the tab above already names the list.
                 // The Playlist tab: which playlist, as a picker.
                 if tab == 7: VerticalLayout {
                     alignment: center;

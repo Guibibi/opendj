@@ -37,6 +37,9 @@ pub enum Action {
     TallerWaveforms,
     ShorterWaveforms,
     ResetWaveformHeight,
+    /// Opens the waveforms' size and look panel, as a right-click on the
+    /// top bar's waveform icon does.
+    WaveformLook,
     /// The whole guided tour.
     Tour,
     /// One part of the tour, by its place in tour::PART_NAMES.
@@ -87,7 +90,7 @@ pub const UPDATE_CHECK: &str = "update_check";
 const USER_GUIDE: &str = "https://opendj.app/docs";
 
 impl Action {
-    const ALL: [Action; 36] = [
+    const ALL: [Action; 37] = [
         Action::Settings,
         Action::Quit,
         Action::Undo,
@@ -125,6 +128,7 @@ impl Action {
         // Last, so the other items keep their numbers.
         Action::Remote,
         Action::OpenLiveSet,
+        Action::WaveformLook,
     ];
 
     /// Its number, as the ☰ menu and the macOS menu items carry it.
@@ -172,6 +176,7 @@ impl Action {
                 | Action::TallerWaveforms
                 | Action::ShorterWaveforms
                 | Action::ResetWaveformHeight
+                | Action::WaveformLook
         )
     }
 }
@@ -326,6 +331,12 @@ pub const MENUS: &[Menu] = &[
             Entry::Item {
                 action: Action::ResetWaveformHeight,
                 title: "Reset Waveform Height",
+                key: None,
+            },
+            Entry::Separator,
+            Entry::Item {
+                action: Action::WaveformLook,
+                title: "Waveform Look…",
                 key: None,
             },
         ],
@@ -686,6 +697,10 @@ pub fn run(app: &AppWindow, action: Action) {
             let on = !crate::settings::flag(UPDATE_CHECK, true);
             crate::settings::set(UPDATE_CHECK, serde_json::json!(on));
             set_checked(action, on);
+        }
+        Action::WaveformLook => {
+            let look = app.global::<crate::WaveLook>();
+            look.set_open_requests(look.get_open_requests() + 1);
         }
         Action::Remote => {
             let remote = app.global::<crate::RemoteUi>();

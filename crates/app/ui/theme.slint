@@ -34,6 +34,11 @@ export global Theme {
     // thumb, and under the pointer; the SCENE wheel's slices.
     out property <color> pill: root.light ? #ffffff : #111113;
     out property <color> pill-hover: root.light ? #ffffff : root.tint(#17151e);
+    // A lit segment of a grouped top bar pill.
+    out property <color> segment-on: root.light ? #e6e5ec : #26262b;
+    // The waveform panel's choices: a dark track, the picked one lighter.
+    out property <color> segment-track: root.light ? #e9e8ee : #141416;
+    out property <color> segment-pick: root.light ? #ffffff : #3a3a40;
     out property <color> pill-list: root.light ? #ffffff : #262629;
     out property <color> thumb: root.light ? root.lilac-text : root.tint(#ece8ff);
     out property <color> thumb-hover: root.light ? root.tint(#7d5fe0) : #ffffff;
@@ -62,12 +67,11 @@ export global Theme {
     out property <color> control: root.light ? #ffffff : #161618;
     out property <color> control-pressed: root.light ? #e2e0ea : #2c2c2f;
     out property <color> border: root.light ? #c9c7d3 : #353538;
-    // Automix: its button while on, and the crossfader while Automix holds it.
-    // Automix's colour: cyan, apart from Play's green and the lilac of
-    // selections, on its power button, the crossfader it holds and its mixes.
-    out property <color> automix: root.light ? #1597ad : #3ccbe0;
+    // Automix: its power button while on and its mixes. The app's one
+    // accent, lilac, like every other on switch (it was cyan of its own).
+    out property <color> automix: root.light ? #6a4bd4 : #b69cff;
     // Ink on an Automix-filled button.
-    out property <color> automix-ink: #0b2a30;
+    out property <color> automix-ink: root.light ? #ffffff : #1b1430;
     out property <color> separator: root.light ? #d8d6e0 : #28282b;
     out property <color> text: root.light ? #16151b : #f2f2f7;
     out property <color> text-dim: root.light ? #5d5b69 : #8e8e93;
@@ -118,6 +122,9 @@ export global Theme {
     // The library's key marks: a dimmer lilac for tracks one semitone from
     // mixing with the track playing, grey for two.
     out property <color> lilac-dim: root.light ? root.tint(#6a4bd499) : root.tint(#b69cff99);
+    // A deck's key shifted up or down (the filled tag beside the key).
+    out property <color> key-up: root.light ? #c76a00 : #ff9f0a;
+    out property <color> key-down: root.light ? #1a7fb8 : #5ac8fa;
     out property <color> key-far: root.light ? #7a7885 : #8e8e93;
     // The collection's prep stages, at the lilac's lightness and chroma
     // (OKLCH ~0.77 / 0.12) so they sit beside it: Wanted pink-red, Inbox
@@ -352,6 +359,20 @@ export global Theme {
     out property <color> c-ff6b6b: root.light ? #c62828 : #ff6b6b;
     out property <color> c-ff9f0a: root.light ? #b35900 : #ff9f0a;
     out property <color> c-ffd60a: root.light ? #a67c00 : #ffd60a;
+
+    // An effect kind's colour (KINDS in audio_plugins.rs): Delay & Echo,
+    // Reverb, Filter & EQ, Modulation, Distortion, Dynamics, Rhythm, Other.
+    // Only the kind's icon takes it; names stay in the text colour.
+    public pure function kind-color(kind: int) -> color {
+        kind == 0 ? (root.light ? #0a84c6 : #5ac8fa)
+            : kind == 1 ? (root.light ? #4c5bd4 : #7d8bff)
+            : kind == 2 ? (root.light ? #b06f00 : #f5a524)
+            : kind == 3 ? (root.light ? #d0408a : #ff7ab6)
+            : kind == 4 ? (root.light ? #d0402e : #ff6b5a)
+            : kind == 5 ? (root.light ? #1f9580 : #40c8b0)
+            : kind == 6 ? (root.light ? #1e9e46 : #30d158)
+            : (root.light ? #7c7c80 : #8e8e93)
+    }
 
     public pure function deck-color(deck: int) -> color {
         deck == 0 ? root.deck1 : deck == 1 ? root.deck2 : deck == 2 ? root.deck3 : root.deck4

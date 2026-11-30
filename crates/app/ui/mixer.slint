@@ -619,18 +619,16 @@ component ModeIcon inherits Rectangle {
 component ModeStack inherits Rectangle {
     width: 58px;
     height: 22px;
-    border-radius: 7px;
-    border-width: 1px;
-    border-color: pill-ta.has-hover ? Theme.n-6e58a8 : Theme.n-2c2c31;
-    background: pill-ta.has-hover ? Theme.pill-hover : Theme.pill;
-    animate border-color { duration: 120ms; }
+    // Plain text, no pill, in the knob labels' grey; white under the
+    // pointer.
     Text {
         text: MixerMode.names[MixerMode.mode].to-uppercase();
         font-family: Theme.title-font;
         font-size: 11px;
         font-weight: 700;
         letter-spacing: 0.8px;
-        color: Theme.text;
+        color: pill-ta.has-hover ? Theme.text : Theme.n-6e6e73;
+        animate color { duration: 120ms; }
         horizontal-alignment: center;
         vertical-alignment: center;
     }

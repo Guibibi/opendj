@@ -352,7 +352,9 @@ in lilac, and the pencil lights up. While you edit:
   bar 1, and the two arrows under it move bar 1 a beat earlier or later
   (the beats stay where they are).
 - **Reset** goes back to the detected grid.
-- **Show Editor** opens the grid editor; **Hide Editor** closes it.
+- **Show Editor** opens the grid editor; **Hide Editor** closes it. The
+  grid icon (beat lines with a pencil) next to **FX** in the top bar does the
+  same.
 
 ### Grid editor
 

@@ -1091,11 +1091,12 @@
                 </options>
             </control>
 
-            <!-- Beat Fx channel selector -->
+            <!-- Beat FX CH SELECT: the switch position sets where the Beat FX goes.
+                 The FLX4 sends CH1 on 0x94 and CH2 on 0x95. -->
             <control>
-                <description>BEAT FX CH SELECT CH1 - slide - Select FX on DECK 1</description>
+                <description>BEAT FX CH SELECT CH1 - slide - Send the Beat FX to deck 1 only</description>
                 <group>[EffectRack1_EffectUnit5]</group>
-                <key>PioneerDDJFLX4.beatFxChannel1</key>
+                <key>PioneerDDJFLX4.beatFxChannel</key>
                 <status>0x94</status>
                 <midino>0x10</midino>
                 <options>
@@ -1103,9 +1104,9 @@
                 </options>
             </control>
             <control>
-                <description>BEAT FX CH SELECT CH2 - slide - Select FX on DECK 2</description>
+                <description>BEAT FX CH SELECT CH2 - slide - Send the Beat FX to deck 2 only</description>
                 <group>[EffectRack1_EffectUnit5]</group>
-                <key>PioneerDDJFLX4.beatFxChannel2</key>
+                <key>PioneerDDJFLX4.beatFxChannel</key>
                 <status>0x95</status>
                 <midino>0x11</midino>
                 <options>

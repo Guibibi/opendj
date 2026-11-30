@@ -565,8 +565,9 @@ export component ControlFader inherits Rectangle {
     // be moved.
     in property <bool> disabled: false;
     // Held by something else (Automix and the crossfader): it still moves,
-    // outlined in Automix cyan (the cyan glow says who holds it), but can't be
-    // dragged or scrolled.
+    // but can't be dragged or scrolled. In the thin look its cap's line
+    // dims, and while it travels (a mix) the track fills in lilac from
+    // the end it left to the cap.
     in property <bool> locked: false;
     // The slot's dark line lit solid in `glow` (key lock on the tempo
     // fader); unlike `locked` it still moves by hand.
@@ -581,6 +582,16 @@ export component ControlFader inherits Rectangle {
     property <int> index: Controls.resolve(group, key);
     property <float> param: Controls.parameter(index, Controls.tick);
     property <float> pos: disabled ? 0.5 : inverted ? 1 - param : param;
+    // The end the locked fader last rested at, where a mix starts from.
+    property <float> rest: pos > 0.5 ? 1 : 0;
+    changed pos => {
+        if pos <= 0.01 {
+            rest = 0;
+        } else if pos >= 0.99 {
+            rest = 1;
+        }
+    }
+    property <bool> travelling: locked && pos > 0.01 && pos < 0.99;
     // Where a controller's fader is while it waits to pick this one up.
     property <float> hardware: disabled || locked ? -1 : Controls.hardware(index, Controls.tick);
     property <float> hardware-pos: inverted ? 1 - hardware : hardware;
@@ -641,8 +652,10 @@ export component ControlFader inherits Rectangle {
         border-radius: 1.5px;
         background: glowing && !locked ? glow.with-alpha(0.45) : Theme.n-3a3a3f;
     }
-    if look == 1: Rectangle {
-        property <float> from: center-mark ? 0.5 : 0;
+    // Lit from the centre (or the bottom) to the cap; held, only while it
+    // travels, from the end it left.
+    if look == 1 && (!locked || travelling): Rectangle {
+        property <float> from: locked ? rest : center-mark ? 0.5 : 0;
         property <float> lo: min(from, pos);
         property <float> hi: max(from, pos);
         x: vertical ? (parent.width - 4px) / 2 : handle / 2 + lo * travel;
@@ -650,7 +663,7 @@ export component ControlFader inherits Rectangle {
         width: vertical ? 4px : (hi - lo) * travel;
         height: vertical ? (hi - lo) * travel : 4px;
         border-radius: 2px;
-        background: locked ? Theme.automix : Theme.accent;
+        background: Theme.accent;
     }
     // The controller's fader on the thin track: a short notch across it
     // in the deck color, gone once the fader picks the control up.
@@ -699,18 +712,16 @@ export component ControlFader inherits Rectangle {
         width: vertical ? min(parent.width - 4px, 40px) : handle;
         height: vertical ? handle : min(parent.height - 4px, 40px);
         border-radius: min(self.width, self.height) / 2;
-        // Held by Automix: the cap fills with its cyan.
-        background: locked ? @radial-gradient(circle, Theme.automix 0%, Theme.automix 100%) : @radial-gradient(circle, Theme.knob-matte-hi 0%, Theme.knob-matte-lo 100%);
-        border-width: locked ? 1px : 0px;
-        border-color: Theme.automix;
+        background: @radial-gradient(circle, Theme.knob-matte-hi 0%, Theme.knob-matte-lo 100%);
         drop-shadow-blur: 4px;
         drop-shadow-offset-y: 1px;
         drop-shadow-color: Theme.s-000000b0;
+        // Its line, dimmed while held.
         Rectangle {
             width: vertical ? parent.width - 14px : 2px;
             height: vertical ? 2px : parent.height - 14px;
             border-radius: 1px;
-            background: touch.has-hover || touch.pressed ? Theme.lilac-text : Theme.n-e4e4e8;
+            background: locked ? Theme.n-6e6e73 : touch.has-hover || touch.pressed ? Theme.lilac-text : Theme.n-e4e4e8;
         }
     }
     touch := TouchArea {
@@ -765,7 +776,8 @@ export component ControlFader inherits Rectangle {
 // (`[Mixer],crossfader_enabled`, also in Settings > Mixer): while it is off
 // every deck plays as if set to thru, and the fader sits greyed out in the
 // centre. While Automix is on it drives the crossfader and holds it locked
-// (switched off or not): it slides with each mix, glowing Automix cyan,
+// (switched off or not): it slides with each mix, its cap's line dimmed
+// and the track lit lilac behind it while it moves,
 // and the mouse and controllers can't move it until Automix stops.
 export component Crossfader inherits Rectangle {
     // Names it for the guided tour (see TourMark).
@@ -953,6 +965,96 @@ export global HoverTip {
     in-out property <bool> right-aligned;
     in-out property <length> x;
     in-out property <length> y;
+}
+
+// Names the control it covers in a tooltip after a moment's hover, as the
+// labels it replaces did. It fills its parent, which must not be a layout.
+export component TipWatch inherits Rectangle {
+    in property <bool> hovered;
+    in property <string> title;
+    in property <string> body;
+    property <bool> mine;
+    changed hovered => {
+        if !self.hovered && self.mine {
+            self.mine = false;
+            HoverTip.shown = false;
+        }
+    }
+    Timer {
+        interval: 600ms;
+        running: root.title != "" && root.hovered && !root.mine;
+        triggered => {
+            root.mine = true;
+            HoverTip.title = root.title;
+            HoverTip.body = root.body;
+            HoverTip.right-aligned = false;
+            HoverTip.x = root.absolute-position.x;
+            HoverTip.y = root.absolute-position.y + root.height + 6px;
+            HoverTip.shown = true;
+        }
+    }
+}
+
+// One part of a grouped top bar pill (the view pill, the status pill): an
+// icon or a short word, grey while off and white on a lighter fill while
+// on. Click and right-click are its own; `tip` names it after a moment.
+export component ViewSegment inherits Rectangle {
+    in property <bool> lit;
+    in property <string> tip;
+    in property <length> pad: 10px;
+    callback clicked();
+    callback right-clicked();
+    out property <color> ink: lit ? Theme.text : seg-ta.has-hover ? Theme.text-dim : Theme.pill-off-text;
+    background: seg-ta.pressed ? Theme.control-pressed : lit ? Theme.segment-on : seg-ta.has-hover ? Theme.n-ffffff10 : transparent;
+    horizontal-stretch: 0;
+    // Whether the press under way is a right-click, which isn't a click.
+    property <bool> right-press;
+    seg-ta := TouchArea {
+        mouse-cursor: pointer;
+        pointer-event(e) => {
+            if e.kind == PointerEventKind.down {
+                right-press = e.button == PointerEventButton.right;
+                if right-press {
+                    root.right-clicked();
+                }
+            }
+        }
+        clicked => {
+            if !right-press {
+                root.clicked();
+            }
+        }
+    }
+    HorizontalLayout {
+        padding-left: root.pad;
+        padding-right: root.pad;
+        spacing: 6px;
+        alignment: center;
+        @children
+    }
+    TipWatch { hovered: seg-ta.has-hover && !seg-ta.pressed; title: root.tip; }
+}
+
+// The thin line between two segments of a grouped pill.
+export component SegmentLine inherits Rectangle {
+    width: 1px;
+    background: Theme.n-2c2c31;
+}
+
+// A grouped top bar pill: segments side by side in one outline.
+export component SegmentPill inherits Rectangle {
+    background: Theme.pill;
+    border-radius: 10px;
+    border-width: 1px;
+    border-color: Theme.n-2c2c31;
+    height: 32px;
+    y: 10px;
+    horizontal-stretch: 0;
+    clip: true;
+    HorizontalLayout {
+        padding: 1px;
+        @children
+    }
 }
 
 export component HoverTipView inherits Rectangle {
@@ -1195,62 +1297,6 @@ export component SyncButton inherits Rectangle {
         }
     }
     TourMark { id: root.tour-id; }
-}
-
-// MASTER: lit on the deck the synced decks follow, filled while it is
-// pinned there. A click pins this deck as the master (rekordbox's MASTER
-// button); another click lets the app pick again.
-export component MasterBadge inherits Rectangle {
-    in property <string> group;
-    in property <length> font-size: 10px;
-    // Just "M", in a square (the row of letters under a deck's key).
-    in property <bool> letter: false;
-    property <int> index: Controls.resolve(group, "sync_leader");
-    property <float> state: Controls.value(index, Controls.tick);
-    property <bool> leading: state > 0.5;
-    property <bool> pinned: state > 1.5;
-    property <bool> tip-mine;
-    height: 18px;
-    preferred-width: letter ? root.height : label.preferred-width + (root.font-size >= 10px ? 12px : 10px);
-    // A switch pill: lilac while this deck leads, with a lilac fill too
-    // while it is pinned there.
-    border-radius: min(7px, self.height / 2);
-    border-width: 1px;
-    border-color: leading ? Theme.n-6e58a8 : touch.has-hover ? Theme.n-48484c : Theme.n-2c2c31;
-    background: pinned ? Theme.accent.with-alpha(0.28) : leading ? Theme.accent.with-alpha(0.12) : Theme.pill;
-    label := Text {
-        text: letter ? "M" : "Master";
-        font-weight: letter ? 600 : 500;
-        color: leading ? Theme.lilac-text : touch.has-hover ? Theme.text : Theme.pill-off-text;
-        font-size: root.font-size + 1px;
-        horizontal-alignment: center;
-        vertical-alignment: center;
-    }
-    touch := TouchArea {
-        mouse-cursor: pointer;
-        clicked => { Controls.set-value(index, pinned ? 0 : 2); }
-        changed has-hover => {
-            if !self.has-hover && tip-mine {
-                tip-mine = false;
-                HoverTip.shown = false;
-            }
-        }
-    }
-    Timer {
-        interval: 600ms;
-        running: touch.has-hover && !tip-mine;
-        triggered => {
-            tip-mine = true;
-            HoverTip.title = "Master";
-            HoverTip.body = pinned ? "Synced decks follow this deck. Click to let openDJ pick the master again"
-                : leading ? "Synced decks follow this deck. Click to keep it the master"
-                : "Click to make this deck the master that synced decks follow";
-            HoverTip.right-aligned = true;
-            HoverTip.x = root.absolute-position.x + root.width;
-            HoverTip.y = root.absolute-position.y + root.height + 6px;
-            HoverTip.shown = true;
-        }
-    }
 }
 
 // A switch.

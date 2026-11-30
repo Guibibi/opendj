@@ -6,10 +6,10 @@
 import { LibraryEdit, TrackDrag } from "library.slint";
 import { SamplerPanel } from "sampler.slint";
 import { Theme, KeyNotation, EdgeLine, EdgeVLine, CloseIcon } from "theme.slint";
-import { Caption, ControlButton, ControlFader, ControlKnob, Controls, HoverTip, KnobTip, MasterBadge, PitchReset, Switch, SyncButton, VuMeter } from "controls.slint";
+import { Caption, ControlButton, ControlFader, ControlKnob, Controls, HoverTip, KnobTip, PitchReset, Switch, SyncButton, TipWatch, VuMeter } from "controls.slint";
 import { TourMark } from "tourmark.slint";
 import { MapMark } from "mapmark.slint";
-import { ArcKnob, ListRow, MenuTitle, PillCaret, SectionTitle, StepperPill, SwitchPill, TitledList, ValuePill } from "pills.slint";
+import { ArcKnob, ListRow, MenuTitle, PillCaret, SectionTitle, StepArrow, StepperPill, SwitchPill, TitledList, ValuePill } from "pills.slint";
 import { RemixMode, RemixPanel, RemixSource } from "remix.slint";
 import { DeckAuto } from "deck_auto.slint";
 import { PresetBox } from "preset_picker.slint";
@@ -160,23 +160,47 @@ component JogMenuSwitch inherits Rectangle {
     in property <string> group;
     in property <string> key;
     in property <string> text;
+    // What it does, in the menu's tooltip.
     in property <string> detail;
+    out property <bool> hovered: hover.has-hover;
     property <int> index: Controls.resolve(group, key);
     property <bool> on: Controls.value(index, Controls.tick) > 0;
-    height: 40px;
+    height: 30px;
+    border-radius: 6px;
+    background: hover.has-hover ? Theme.pill-hover : transparent;
+    hover := TouchArea { clicked => { Controls.set-value(root.index, root.on ? 0 : 1); } }
     HorizontalLayout {
         padding-left: 8px;
         padding-right: 4px;
         spacing: 8px;
-        VerticalLayout {
-            alignment: center;
-            horizontal-stretch: 1;
-            Text { text: root.text; color: on ? Theme.lilac-text : Theme.text; font-size: 12px; font-weight: 500; }
-            Text { text: root.detail; color: Theme.text-dim; font-size: 10px; }
-        }
+        Text { text: root.text; color: on ? Theme.lilac-text : Theme.text; font-size: 12px; font-weight: 500; vertical-alignment: center; horizontal-stretch: 1; }
         VerticalLayout {
             alignment: center;
             Switch { on: root.on; toggled(v) => { Controls.set-value(root.index, v ? 1 : 0); } }
+        }
+    }
+}
+
+// A line of the jog menu's Matching: one automatic helper, switched for
+// every deck (Settings › Decks has the same).
+component DeckAutoSwitch inherits Rectangle {
+    in property <string> id;
+    in property <string> text;
+    in property <string> detail;
+    in property <bool> on;
+    out property <bool> hovered: hover.has-hover;
+    height: 30px;
+    border-radius: 6px;
+    background: hover.has-hover ? Theme.pill-hover : transparent;
+    hover := TouchArea { clicked => { DeckAuto.toggle(root.id, !root.on); } }
+    HorizontalLayout {
+        padding-left: 8px;
+        padding-right: 4px;
+        spacing: 8px;
+        Text { text: root.text; color: on ? Theme.lilac-text : Theme.text; font-size: 12px; font-weight: 500; vertical-alignment: center; horizontal-stretch: 1; }
+        VerticalLayout {
+            alignment: center;
+            Switch { on: root.on; toggled(v) => { DeckAuto.toggle(root.id, v); } }
         }
     }
 }
@@ -449,16 +473,67 @@ export component Jog inherits Rectangle {
         border-radius: 2px * scale;
         background: tint;
     }
-    // Right-click: how the jog behaves.
+    // Right-click: how the jog behaves, then Matching (the automatic
+    // helpers, for every deck). One line each; a tooltip says what each
+    // does.
     jog-menu := PopupWindow {
-        x: (parent.width - 190px) / 2;
+        x: (parent.width - 200px) / 2;
         y: parent.height / 2;
-        width: 190px;
+        width: 200px;
         close-policy: close-on-click-outside;
-        TitledList {
+        list := TitledList {
             title: "Jog";
-            JogMenuSwitch { group: group; key: "vinyl_mode"; text: "Vinyl"; detail: "The top holds the track"; }
-            JogMenuSwitch { group: group; key: "slip_enabled"; text: "Slip"; detail: "Tricks keep the track in time"; }
+            j1 := JogMenuSwitch { group: group; key: "vinyl_mode"; text: "Vinyl"; detail: "The top holds the track."; }
+            j2 := JogMenuSwitch { group: group; key: "slip_enabled"; text: "Slip"; detail: "Tricks keep the track in time."; }
+            Rectangle { height: 9px; Rectangle { height: 1px; background: Theme.border; } }
+            Text { text: "Matching"; color: Theme.text; font-size: 13px; font-weight: 700; height: 24px; vertical-alignment: top; x: 8px; }
+            m1 := DeckAutoSwitch { id: "bpm_match_on_load"; text: "Match BPM"; detail: "A track loaded while another deck plays takes its tempo."; on: DeckAuto.bpm; }
+            m2 := DeckAutoSwitch { id: "key_match_on_load"; text: "Match Key"; detail: "A track loaded while another deck plays is shifted to mix in key."; on: DeckAuto.key; }
+            m3 := DeckAutoSwitch { id: "sync_on_play"; text: "Sync on Play"; detail: "PLAY lines the beats up with the other deck once."; on: DeckAuto.sync; }
+            m4 := DeckAutoSwitch { id: "keylock_default"; text: "Key Lock"; detail: "Tracks load with key lock on."; on: DeckAuto.pitch; }
+        }
+        // The window's tooltip layer sits under popups, so the menu draws
+        // its own tooltip under the hovered line, after the usual pause.
+        property <int> hovered: j1.hovered ? 1 : j2.hovered ? 2 : m1.hovered ? 3 : m2.hovered ? 4 : m3.hovered ? 5 : m4.hovered ? 6 : 0;
+        property <bool> tip-shown;
+        changed hovered => { self.tip-shown = false; }
+        Timer {
+            interval: 600ms;
+            running: jog-menu.hovered > 0 && !jog-menu.tip-shown;
+            triggered => { jog-menu.tip-shown = true; }
+        }
+        if tip-shown && hovered > 0: Rectangle {
+            property <length> row-bottom: (hovered == 1 ? j1.absolute-position.y + j1.height
+                : hovered == 2 ? j2.absolute-position.y + j2.height
+                : hovered == 3 ? m1.absolute-position.y + m1.height
+                : hovered == 4 ? m2.absolute-position.y + m2.height
+                : hovered == 5 ? m3.absolute-position.y + m3.height
+                : m4.absolute-position.y + m4.height) - list.absolute-position.y;
+            x: 16px;
+            y: row-bottom + 6px;
+            width: tip.preferred-width;
+            height: tip.preferred-height;
+            background: Theme.n-0b0b0c;
+            border-radius: 4px;
+            border-width: 1px;
+            border-color: Theme.n-6a6a70;
+            drop-shadow-blur: 8px;
+            drop-shadow-color: Theme.s-000000a0;
+            tip := VerticalLayout {
+                padding: 8px;
+                spacing: 2px;
+                Text {
+                    text: hovered == 1 ? j1.text : hovered == 2 ? j2.text : hovered == 3 ? m1.text : hovered == 4 ? m2.text : hovered == 5 ? m3.text : m4.text;
+                    color: Theme.text;
+                    font-size: 12px;
+                    font-weight: 700;
+                }
+                Text {
+                    text: hovered == 1 ? j1.detail : hovered == 2 ? j2.detail : hovered == 3 ? m1.detail : hovered == 4 ? m2.detail : hovered == 5 ? m3.detail : m4.detail;
+                    color: Theme.text-dim;
+                    font-size: 11px;
+                }
+            }
         }
     }
     // Elapsed over remaining, right-aligned to each other so the digits
@@ -684,89 +759,7 @@ component DeckCover inherits TouchArea {
     }
 }
 
-// The key as a stepper pill, with the master badge under it.
-// One of the automatic helpers in the deck options panel: its name and a
-// switch. While hovered, the panel shows what it does under the list.
-component DeckOptionRow inherits Rectangle {
-    in property <string> id;
-    in property <string> title;
-    in property <string> tip;
-    in property <bool> on;
-    out property <bool> hovered: ta.has-hover;
-    height: 32px;
-    border-radius: 6px;
-    background: ta.has-hover ? Theme.pill-hover : transparent;
-    ta := TouchArea {
-        mouse-cursor: pointer;
-        clicked => { DeckAuto.toggle(root.id, !root.on); }
-    }
-    HorizontalLayout {
-        padding-left: 8px;
-        padding-right: 6px;
-        spacing: 8px;
-        Text { text: root.title; color: Theme.text; font-size: 13px; font-weight: 500; vertical-alignment: center; horizontal-stretch: 1; }
-        VerticalLayout {
-            alignment: center;
-            Switch { on: root.on; toggled(v) => { DeckAuto.toggle(root.id, v); } }
-        }
-    }
-}
-
-// A bolt for the deck options pill.
-component BoltIcon inherits Path {
-    in property <color> tint;
-    viewbox-width: 16;
-    viewbox-height: 16;
-    commands: "M 9.5 1.5 L 3.5 9 L 7.5 9 L 6.5 14.5 L 12.5 7 L 8.5 7 Z";
-    stroke: tint;
-    stroke-width: 1.4px;
-    fill: transparent;
-}
-
-// The bolt pill next to Master: lilac while any automatic helper is on; a
-// press opens the deck options panel with a switch for each.
-component DeckOptionsButton inherits Rectangle {
-    in property <length> size: 20px;
-    property <bool> any: DeckAuto.bpm || DeckAuto.key || DeckAuto.sync || DeckAuto.pitch;
-    width: size * 1.6;
-    height: size;
-    border-radius: 4px;
-    border-width: 1px;
-    border-color: any ? Theme.n-6e58a8 : ta.has-hover ? Theme.n-48484c : Theme.n-2c2c31;
-    background: any ? Theme.accent.with-alpha(0.12) : Theme.pill;
-    BoltIcon {
-        width: size * 0.7;
-        height: size * 0.7;
-        tint: any ? Theme.lilac-text : ta.has-hover ? Theme.text : Theme.pill-off-text;
-    }
-    ta := TouchArea {
-        mouse-cursor: pointer;
-        clicked => { panel.show(); }
-    }
-    panel := PopupWindow {
-        x: (root.width - 210px) / 2;
-        y: root.height + 4px;
-        width: 210px;
-        close-policy: close-on-click-outside;
-        TitledList {
-            title: "Deck options";
-            r1 := DeckOptionRow { id: "bpm_match_on_load"; title: "Match BPM"; on: DeckAuto.bpm; tip: "A track loaded while another deck plays takes its tempo, without syncing."; }
-            r2 := DeckOptionRow { id: "key_match_on_load"; title: "Match Key"; on: DeckAuto.key; tip: "A track loaded while another deck plays is shifted to mix with its key."; }
-            r3 := DeckOptionRow { id: "sync_on_play"; title: "Sync on Play"; on: DeckAuto.sync; tip: "PLAY lines the beats up with the other deck once."; }
-            r4 := DeckOptionRow { id: "keylock_default"; title: "Key Lock"; on: DeckAuto.pitch; tip: "Decks start with key lock on, so tempo changes keep the key."; }
-            // What the hovered helper does.
-            property <string> hint: r1.hovered ? r1.tip : r2.hovered ? r2.tip : r3.hovered ? r3.tip : r4.hovered ? r4.tip : "";
-            if hint != "": HorizontalLayout {
-                padding-left: 8px;
-                padding-right: 8px;
-                padding-top: 4px;
-                padding-bottom: 2px;
-                Text { text: hint; color: Theme.text-dim; font-size: 11px; wrap: word-wrap; }
-            }
-        }
-    }
-}
-
+// The key as a stepper pill.
 component KeyBox inherits VerticalLayout {
     in property <string> group;
     in property <DeckInfo> info;
@@ -782,52 +775,67 @@ component KeyBox inherits VerticalLayout {
     spacing: compact || slim ? 1px : 2px;
     // ‹ key ›: the arrows shift the key a semitone down or up; a press on
     // the key opens the key menu.
-    StepperPill {
+    // No box: the arrows sit either side of the key, and only the key
+    // under the pointer gets a faint backdrop. A shifted key keeps its
+    // white and gains a filled tag, orange up and blue down.
+    HorizontalLayout {
         height: slim ? 24px : 26px;
-        prev-key: group + ",pitch_down";
-        next-key: group + ",pitch_up";
-        prev => {
-            Controls.set-value(down-index, 1);
-            Controls.set-value(down-index, 0);
-        }
-        next => {
-            Controls.set-value(up-index, 1);
-            Controls.set-value(up-index, 0);
+        StepArrow {
+            map-key: group + ",pitch_down";
+            clicked => {
+                Controls.set-value(down-index, 1);
+                Controls.set-value(down-index, 0);
+            }
         }
         Rectangle {
-          horizontal-stretch: 1;
-          HorizontalLayout {
-            alignment: center;
-            spacing: 1px;
-            Text {
-                text: info.loaded ? info.key : "--";
-                // A shifted key is shown in the accent color.
-                color: info.key-shift != "" ? Theme.lilac-text : kta.has-hover ? Theme.n-ffffff : Theme.key;
-                font-size: 15px;
-                font-weight: 600;
-                vertical-alignment: center;
+            horizontal-stretch: 1;
+            border-radius: 6px;
+            background: kta.has-hover ? Theme.pill-hover : transparent;
+            HorizontalLayout {
+                alignment: center;
+                spacing: 5px;
+                Text {
+                    text: info.loaded ? info.key : "--";
+                    color: Theme.text;
+                    font-size: 15px;
+                    font-weight: 600;
+                    vertical-alignment: center;
+                }
+                if info.key-shift != "": VerticalLayout {
+                    alignment: center;
+                    Rectangle {
+                        property <bool> up: info.key-shift.to-float() > 0;
+                        height: 15px;
+                        width: shift-text.preferred-width + 8px;
+                        border-radius: 4px;
+                        background: up ? Theme.key-up : Theme.key-down;
+                        shift-text := Text {
+                            text: info.key-shift;
+                            color: Theme.f-000000;
+                            font-size: 11px;
+                            font-weight: 800;
+                            horizontal-alignment: center;
+                            vertical-alignment: center;
+                        }
+                    }
+                }
             }
-            if info.key-shift != "": Text { text: info.key-shift; color: Theme.lilac-text; font-size: 9px; font-weight: 600; vertical-alignment: top; y: 3px; }
-          }
-          kta := TouchArea {
-            mouse-cursor: pointer;
-            clicked => {
-                more = false;
-                menu.show();
+            kta := TouchArea {
+                mouse-cursor: pointer;
+                clicked => {
+                    more = false;
+                    menu.show();
+                }
             }
-          }
         }
-    }
-    // Under the key: Master (the sync master) and the deck options pill
-    // for the automatic helpers, all decks alike (Settings › Decks). Kept
-    // out of sight (but their room kept) on an empty deck.
-    // Master takes the width the bolt leaves, so the two span the key pill.
-    HorizontalLayout {
-        spacing: compact ? 3px : 4px;
-        visible: info.loaded;
-        property <length> side: compact || slim ? 14px : 19px;
-        MasterBadge { group: group; font-size: compact || slim ? 7px : 9px; height: parent.side; horizontal-stretch: 1; border-radius: 4px; }
-        DeckOptionsButton { size: parent.side; }
+        StepArrow {
+            next: true;
+            map-key: group + ",pitch_up";
+            clicked => {
+                Controls.set-value(up-index, 1);
+                Controls.set-value(up-index, 0);
+            }
+        }
     }
     // Key shifts with the key each gives, matching, and how keys show.
     menu := PopupWindow {
@@ -1915,6 +1923,12 @@ export global DeckActions {
     }
 }
 
+// One format of a plugin in the effect picker.
+export struct FxTag {
+    label: string,
+    index: int,
+}
+
 // A line of the effect menu: an effect (`index` into EffectList.names,
 // from 0) or, with `index` -1, the heading of a kind. `kind` picks its
 // icon (KINDS in audio_plugins.rs), `column` which of the two columns it
@@ -1926,7 +1940,13 @@ export struct FxRow {
     kind: int,
     column: int,
     group: string,
+    // Starred: shown in the picker's Favorites.
+    fav: bool,
+    // A plugin's formats (AU, VST3, CLAP) and each one's place in
+    // EffectList.names; `index` is the one a click on the name loads.
+    tags: [FxTag],
 }
+
 
 // A maker or a kind in the Plugins tab's first column, with how many
 // effects it holds; `kind` -1 for a maker.
@@ -1948,6 +1968,19 @@ export global EffectList {
     // each grouped by kind (delay, reverb, filter...).
     in property <[FxRow]> builtin-rows;
     in property <[FxRow]> plugin-rows;
+    // The picker's All tab: every effect, built in or plugin, by kind (a
+    // heading row per kind), filtered by `search`; and its Favorites tab:
+    // the starred ones, without headings.
+    in property <[FxRow]> all-rows;
+    in property <[FxRow]> favorite-rows;
+    // The picker's search text changed.
+    callback search(text: string);
+    // Stars or unstars an effect by its label.
+    callback star(label: string);
+    // Favorites back to the built-in effects.
+    callback reset-favorites();
+    // Loads a plugin as `index` (one of its formats) from now on.
+    callback prefer(label: string, index: int);
     // The Plugins tab: makers then kinds, and each one's effects.
     in property <[FxGroup]> plugin-groups;
     in property <[FxRow]> plugin-group-rows;
@@ -1976,8 +2009,11 @@ export global EffectList {
     in property <[string]> slider-labels;
 }
 
-// An effect kind's icon, 16 by 16: echoes, a reverb tail, a filter
-// slope, waves, a clipped wave, a compressor curve, beats, or a dot.
+// An effect kind's icon, 16 by 16, drawn as what the effect does to the
+// sound: fading delay taps, a hit and its fading reflections, a filter with
+// its resonance bump, two offset waves, a clipped wave, a compressor's knee
+// with its threshold, beats, or a ring. Dots are zero-length strokes with
+// round caps.
 export component KindIcon inherits Path {
     in property <int> kind;
     in property <color> tint: Theme.text;
@@ -1985,192 +2021,281 @@ export component KindIcon inherits Path {
     height: 14px;
     viewbox-width: 16;
     viewbox-height: 16;
-    commands: kind == 0 ? "M4 4.5q2 3.5 0 7M7.5 3q3 5 0 10M11 1.8q4 6.2 0 12.4"
-        : kind == 1 ? "M2 12 L6 4 Q8 9 14 12"
-        : kind == 2 ? "M1.5 6h7q3 0 4.5 6"
+    commands: kind == 0 ? "M2 2V14M6 4V12M10 6V10M13.5 7V9"
+        : kind == 1 ? "M2 3V13M4.55 6a0.45 0.45 0 1 0 0.9 0a0.45 0.45 0 1 0 -0.9 0M5.05 10a0.45 0.45 0 1 0 0.9 0a0.45 0.45 0 1 0 -0.9 0M7.55 8a0.45 0.45 0 1 0 0.9 0a0.45 0.45 0 1 0 -0.9 0M8.05 11.5a0.45 0.45 0 1 0 0.9 0a0.45 0.45 0 1 0 -0.9 0M10.05 9.5a0.45 0.45 0 1 0 0.9 0a0.45 0.45 0 1 0 -0.9 0M12.05 11a0.45 0.45 0 1 0 0.9 0a0.45 0.45 0 1 0 -0.9 0M13.55 12.5a0.45 0.45 0 1 0 0.9 0a0.45 0.45 0 1 0 -0.9 0"
+        : kind == 2 ? "M1.5 8H7.5Q9.5 8 10.5 5Q11.5 9 14.5 13"
         : kind == 3 ? "M1.5 7q2-5 4.5 0t4.5 0 4-1M1.5 11q2-5 4.5 0t4.5 0 4-1"
-        : kind == 4 ? "M1.5 11h3V4h3v7h3V4h4"
-        : kind == 5 ? "M2 13 L8 7 L14 5"
+        : kind == 4 ? "M1 9.5Q2 3.5 4 3.5H6.5Q8 3.5 8 8T9.5 12.5H12Q14 12.5 15 6.5"
+        : kind == 5 ? "M2 14L8 8Q9.5 6.5 14 5.5M7.3 8a0.7 0.7 0 1 0 1.4 0a0.7 0.7 0 1 0 -1.4 0"
         : kind == 6 ? "M2.5 12V5M6 12V8M9.5 12V4M13 12V9"
         : "M4.5 8a3.5 3.5 0 1 0 7 0a3.5 3.5 0 1 0 -7 0";
     stroke: tint;
-    stroke-width: kind == 6 ? 1.8px : 1.4px;
+    stroke-width: kind == 6 ? 1.8px : kind == 1 ? 1.6px : 1.4px;
     stroke-line-cap: round;
     stroke-line-join: round;
     fill: transparent;
 }
 
-// A line of the effect menu: a kind's grey heading, or an effect with its
-// kind's icon, lilac while loaded.
+// A line of the effect picker: a kind's heading, or an effect with its
+// kind's icon in the kind's colour, its formats when it is a plugin (the
+// lit one loads; clicking another loads that one from now on) and its
+// star, shown while starred or under the pointer.
 component FxMenuRow inherits Rectangle {
     in property <FxRow> line;
     in property <bool> current;
-    in property <bool> shown: true;
     callback picked(index: int);
     property <bool> heading: line.index < 0;
-    height: !shown ? 0px : heading ? 24px : 26px;
-    visible: shown;
+    height: heading ? 30px : 28px;
     border-radius: 6px;
     background: heading ? transparent : ta.has-hover ? Theme.n-38373d : current ? Theme.n-313036 : transparent;
-    HorizontalLayout {
-        padding-left: heading ? 6px : 8px;
-        padding-right: 8px;
-        padding-top: heading ? 6px : 0px;
-        spacing: 8px;
-        if !heading: VerticalLayout {
-            alignment: center;
-            KindIcon { kind: line.kind; tint: ta.has-hover ? Theme.menu-hover-text : Theme.menu-current-text; }
-        }
-        Text {
-            text: line.label;
-            color: heading ? Theme.text-dim : ta.has-hover ? Theme.menu-hover-text : Theme.menu-current-text;
-            font-size: heading ? 10.5px : 12px;
-            font-weight: heading ? 600 : current ? 600 : 400;
-            vertical-alignment: center;
-            overflow: elide;
-            horizontal-stretch: 1;
-        }
-    }
     ta := TouchArea {
-        enabled: !heading && shown;
+        enabled: !heading;
         mouse-cursor: heading ? default : pointer;
         clicked => { root.picked(line.index); }
     }
+    HorizontalLayout {
+        padding-left: heading ? 6px : 8px;
+        padding-right: 6px;
+        padding-top: heading ? 8px : 0px;
+        spacing: 9px;
+        if !heading: VerticalLayout {
+            alignment: center;
+            KindIcon { kind: line.kind; tint: Theme.kind-color(line.kind); }
+        }
+        Text {
+            text: line.label;
+            color: Theme.text;
+            font-size: heading ? 13px : 12.5px;
+            font-weight: heading ? 700 : current ? 600 : 400;
+            vertical-alignment: center;
+            overflow: elide;
+            min-width: 20px;
+        }
+        for t in line.tags: VerticalLayout {
+            alignment: center;
+            Rectangle {
+                property <bool> lit: t.index == line.index;
+                width: tag-text.preferred-width + 8px;
+                height: 15px;
+                border-radius: 4px;
+                border-width: 1px;
+                border-color: lit || tag-ta.has-hover ? Theme.n-6e6e73 : Theme.n-38373d;
+                tag-text := Text {
+                    text: t.label;
+                    color: lit || tag-ta.has-hover ? Theme.text : Theme.n-8e8e93;
+                    font-size: 9px;
+                    font-weight: 700;
+                    letter-spacing: 0.4px;
+                    vertical-alignment: center;
+                    horizontal-alignment: center;
+                }
+                tag-ta := TouchArea {
+                    mouse-cursor: pointer;
+                    clicked => {
+                        EffectList.prefer(line.label, t.index);
+                        root.picked(t.index);
+                    }
+                }
+            }
+        }
+        Rectangle { horizontal-stretch: 1; }
+        if !heading: Rectangle {
+            width: 18px;
+            // A drawn star (a text one can come out as a coloured emoji).
+            Path {
+                x: (parent.width - self.width) / 2;
+                y: (parent.height - self.height) / 2;
+                width: 12px;
+                height: 12px;
+                viewbox-width: 16;
+                viewbox-height: 16;
+                visible: line.fav || ta.has-hover || star-ta.has-hover;
+                commands: "M8 1.5L9.9 5.6L14.4 6.1L11 9.1L12 13.6L8 11.3L4 13.6L5 9.1L1.6 6.1L6.1 5.6Z";
+                fill: line.fav ? (star-ta.has-hover ? Theme.n-8e8e93 : Theme.text) : transparent;
+                stroke: line.fav ? transparent : star-ta.has-hover ? Theme.text : Theme.n-6e6e73;
+                stroke-width: 1.2px;
+                stroke-line-join: round;
+            }
+            star-ta := TouchArea {
+                mouse-cursor: pointer;
+                clicked => { EffectList.star(line.label); }
+            }
+        }
+    }
 }
 
-// The effect menu's contents: a title naming the slot, openDJ FX and
-// Plugins tabs (when plugins are ticked) and None, then the built-in
-// effects in two columns by kind, or the plugins: makers and kinds on the
-// left, the one under the pointer's effects on the right. Picking an
-// effect calls `picked` with its place in EffectList.names; None calls it
-// with -1.
+// A small square icon button in the picker's title row.
+component MenuIconButton inherits Rectangle {
+    in property <string> tip;
+    in property <string> commands;
+    callback clicked();
+    width: 24px;
+    height: 24px;
+    border-radius: 6px;
+    background: bta.has-hover ? Theme.n-38373d : transparent;
+    Path {
+        width: 14px;
+        height: 14px;
+        viewbox-width: 16;
+        viewbox-height: 16;
+        commands: root.commands;
+        stroke: bta.has-hover ? Theme.text : Theme.n-8e8e93;
+        stroke-width: 1.4px;
+        stroke-line-cap: round;
+        stroke-line-join: round;
+        fill: transparent;
+    }
+    bta := TouchArea {
+        mouse-cursor: pointer;
+        clicked => { root.clicked(); }
+    }
+    TipWatch { hovered: bta.has-hover; title: root.tip; }
+}
+
+// The effect picker: a title naming the slot with a reset arrow
+// (Favorites only: back to the built-in effects, after asking) and a cog
+// (Settings > Plugins), Favorites | All, and the list. Favorites opens
+// first while there are any: the starred effects. All has a search and
+// every effect, built in or plugin, by kind, in one column that scrolls.
+// Picking an effect calls `picked` with its place in EffectList.names.
 export component EffectMenu inherits VerticalLayout {
     in property <int> loaded;
     in property <color> tint;
     in property <string> title: "Effect";
-    in-out property <int> tab;
+    in-out property <int> tab: EffectList.favorite-rows.length > 0 ? 0 : 1;
     callback picked(index: int);
-    property <bool> tabs: EffectList.plugin-rows.length > 0;
-    // The maker or kind open in the Plugins tab: the loaded plugin's maker,
-    // else the first.
-    property <string> group;
-    property <string> shown-group: group != "" ? group : loaded-group != "" ? loaded-group : EffectList.plugin-groups.length > 0 ? EffectList.plugin-groups[0].key : "";
-    property <int> plugin: loaded - EffectList.builtin-count - 1;
-    property <string> loaded-group: plugin >= 0 && plugin < EffectList.plugin-maker-keys.length ? EffectList.plugin-maker-keys[plugin] : "";
-    padding: 8px;
-    padding-top: 10px;
-    spacing: 6px;
-    Text {
-        text: root.title;
-        color: Theme.text;
-        font-size: 13px;
-        font-weight: 700;
-        height: 18px;
-        vertical-alignment: center;
-        x: 6px;
-    }
+    property <bool> asking;
+    init => { EffectList.search(""); }
+    width: 300px;
+    padding: 10px;
+    spacing: 8px;
     HorizontalLayout {
-        height: 22px;
-        spacing: 6px;
-        padding-left: 6px;
-        if tabs: SwitchPill { height: 22px; font-size: 11px; text: "openDJ FX"; on: tab == 0; clicked => { tab = 0; } }
-        if tabs: SwitchPill { height: 22px; font-size: 11px; text: "Plugins"; on: tab == 1; clicked => { tab = 1; } }
-        Rectangle { horizontal-stretch: 1; }
-        SwitchPill {
-            height: 22px;
-            font-size: 11px;
-            text: "None";
-            on: false;
-            enabled: loaded > 0;
-            clicked => { root.picked(-1); }
+        height: 24px;
+        spacing: 2px;
+        padding-left: 4px;
+        Text {
+            text: root.title;
+            color: Theme.text;
+            font-size: 13px;
+            font-weight: 700;
+            vertical-alignment: center;
+            horizontal-stretch: 1;
+        }
+        if tab == 0 && !asking: MenuIconButton {
+            tip: "Reset favorites";
+            commands: "M2.5 8A5.5 5.5 0 1 0 4.2 4M2 1.5V4.5H5";
+            clicked => { root.asking = true; }
+        }
+        MenuIconButton {
+            tip: "Plugins";
+            commands: "M 8 5.5 A 2.5 2.5 0 1 1 7.99 5.5 Z M 8 1.5 L 8 3.5 M 8 12.5 L 8 14.5 M 1.5 8 L 3.5 8 M 12.5 8 L 14.5 8 M 3.4 3.4 L 4.8 4.8 M 11.2 11.2 L 12.6 12.6 M 3.4 12.6 L 4.8 11.2 M 11.2 4.8 L 12.6 3.4 M 8 3.5 A 4.5 4.5 0 1 1 7.99 3.5 Z";
+            clicked => { InstrumentsUi.open-settings(InstrumentsUi.plugins-page, 0); }
         }
     }
+    if asking: HorizontalLayout {
+        height: 24px;
+        spacing: 6px;
+        padding-left: 4px;
+        Text {
+            text: "Reset favorites to built-ins?";
+            color: Theme.text-dim;
+            font-size: 12px;
+            vertical-alignment: center;
+            horizontal-stretch: 1;
+        }
+        SwitchPill { height: 22px; font-size: 11px; text: "Cancel"; on: false; clicked => { root.asking = false; } }
+        SwitchPill { height: 22px; font-size: 11px; text: "Reset"; on: true; clicked => { EffectList.reset-favorites(); root.asking = false; } }
+    }
+    // Favorites | All: a dark track with the picked half lighter.
+    Rectangle {
+        height: 28px;
+        border-radius: 8px;
+        background: Theme.segment-track;
+        HorizontalLayout {
+            padding: 2px;
+            for name[i] in ["Favorites", "All"]: Rectangle {
+                border-radius: 6px;
+                background: root.tab == i ? Theme.segment-pick : transparent;
+                Text {
+                    text: name;
+                    color: root.tab == i ? Theme.text : Theme.n-8e8e93;
+                    font-size: 12px;
+                    vertical-alignment: center;
+                    horizontal-alignment: center;
+                }
+                TouchArea {
+                    mouse-cursor: pointer;
+                    clicked => {
+                        root.tab = i;
+                        root.asking = false;
+                    }
+                }
+            }
+        }
+    }
+    if tab == 1: Rectangle {
+        height: 28px;
+        border-radius: 8px;
+        background: Theme.segment-track;
+        HorizontalLayout {
+            padding-left: 10px;
+            padding-right: 10px;
+            spacing: 7px;
+            VerticalLayout {
+                alignment: center;
+                Path {
+                    width: 12px;
+                    height: 12px;
+                    viewbox-width: 12;
+                    viewbox-height: 12;
+                    commands: "M5 1.2A3.8 3.8 0 1 0 5 8.8A3.8 3.8 0 1 0 5 1.2ZM8 8L11 11";
+                    stroke: Theme.n-6e6e73;
+                    stroke-width: 1.4px;
+                    stroke-line-cap: round;
+                    fill: transparent;
+                }
+            }
+            Rectangle {
+                horizontal-stretch: 1;
+                if query.text == "": Text {
+                    width: parent.width;
+                    height: parent.height;
+                    text: "Search effects";
+                    color: Theme.n-6e6e73;
+                    font-size: 12px;
+                    vertical-alignment: center;
+                }
+                query := TextInput {
+                    width: parent.width;
+                    height: parent.height;
+                    color: Theme.text;
+                    font-size: 12px;
+                    vertical-alignment: center;
+                    single-line: true;
+                    edited => { EffectList.search(self.text); }
+                }
+            }
+        }
+    }
+    // Only the list scrolls; the title, tabs and search stay put.
     Flickable {
-        height: min(cols.preferred-height, 440px);
-        viewport-height: cols.preferred-height;
-        cols := HorizontalLayout {
+        property <length> content: list.preferred-height;
+        height: min(content, 420px);
+        viewport-height: content;
+        list := VerticalLayout {
             alignment: start;
-            spacing: 8px;
-            // openDJ FX: two columns of kinds.
-            if !tabs || tab == 0: VerticalLayout {
-                width: 150px;
-                alignment: start;
-                for row in EffectList.builtin-rows: FxMenuRow {
-                    line: row;
-                    shown: row.column == 0;
-                    current: loaded == row.index + 1;
-                    picked(i) => { root.picked(i); }
-                }
+            for row in tab == 0 ? EffectList.favorite-rows : EffectList.all-rows: FxMenuRow {
+                line: row;
+                current: loaded == row.index + 1;
+                picked(i) => { root.picked(i); }
             }
-            if !tabs || tab == 0: VerticalLayout {
-                width: 150px;
-                alignment: start;
-                for row in EffectList.builtin-rows: FxMenuRow {
-                    line: row;
-                    shown: row.column == 1;
-                    current: loaded == row.index + 1;
-                    picked(i) => { root.picked(i); }
-                }
-            }
-            // Plugins: makers and kinds, then what the one under the
-            // pointer holds.
-            if tabs && tab == 1: VerticalLayout {
-                width: 160px;
-                alignment: start;
-                for g[i] in EffectList.plugin-groups: VerticalLayout {
-                    property <bool> first-kind: g.kind >= 0 && (i == 0 || EffectList.plugin-groups[i - 1].kind < 0);
-                    if i == 0 || first-kind: Text {
-                        text: first-kind ? "By kind" : "By maker";
-                        color: Theme.text-dim;
-                        font-size: 10.5px;
-                        font-weight: 600;
-                        height: 24px;
-                        x: 6px;
-                        vertical-alignment: bottom;
-                    }
-                    Rectangle {
-                        property <bool> open: root.shown-group == g.key;
-                        height: 26px;
-                        border-radius: 6px;
-                        background: gta.has-hover ? Theme.n-38373d : open ? Theme.n-313036 : transparent;
-                        HorizontalLayout {
-                            padding-left: 8px;
-                            padding-right: 8px;
-                            spacing: 8px;
-                            if g.kind >= 0: VerticalLayout { alignment: center; KindIcon { kind: g.kind; tint: open ? Theme.lilac-text : Theme.text; } }
-                            Text {
-                                text: g.label;
-                                color: open ? Theme.lilac-text : Theme.text;
-                                font-size: 12px;
-                                vertical-alignment: center;
-                                overflow: elide;
-                                horizontal-stretch: 1;
-                            }
-                            Text { text: g.count; color: Theme.text-dim; font-size: 10.5px; vertical-alignment: center; }
-                            Text { text: "›"; color: Theme.text-dim; font-size: 13px; vertical-alignment: center; }
-                        }
-                        gta := TouchArea {
-                            mouse-cursor: pointer;
-                            changed has-hover => {
-                                if self.has-hover {
-                                    root.group = g.key;
-                                }
-                            }
-                            clicked => { root.group = g.key; }
-                        }
-                    }
-                }
-            }
-            if tabs && tab == 1: Rectangle { width: 1px; background: Theme.border; }
-            if tabs && tab == 1: VerticalLayout {
-                width: 170px;
-                alignment: start;
-                for row in EffectList.plugin-group-rows: FxMenuRow {
-                    line: row;
-                    shown: row.group == root.shown-group;
-                    current: loaded == row.index + 1;
-                    picked(i) => { root.picked(i); }
-                }
+            if tab == 1 && EffectList.all-rows.length == 0: Text {
+                height: 40px;
+                text: "No effect matches";
+                color: Theme.n-6e6e73;
+                font-size: 12px;
+                horizontal-alignment: center;
+                vertical-alignment: center;
             }
         }
     }
@@ -2232,8 +2357,7 @@ export component FxSlot inherits HorizontalLayout {
             width: 24px;
             mouse-cursor: pointer;
             clicked => {
-                menu-tab = loaded > EffectList.builtin-count ? 1 : 0;
-                menu.show();
+                    menu.show();
             }
         }
     }
@@ -2300,9 +2424,9 @@ export component FxSlot inherits HorizontalLayout {
     }
 
     // The effects to pick from, opening to the right of the slot. Picking one loads it and turns it on.
-    property <int> menu-tab;
     menu := PopupWindow {
         x: arrow.x + arrow.width + 4px;
+        width: 300px;
         y: 0px;
         close-policy: close-on-click-outside;
         Rectangle {
@@ -2317,7 +2441,6 @@ export component FxSlot inherits HorizontalLayout {
             loaded: loaded;
             tint: tint;
             title: (unit == EffectList.mic-unit ? "Mic" : "Deck " + (unit + 1)) + " · FX " + (slot + 1);
-            tab <=> root.menu-tab;
             picked(i) => {
                 if i < 0 {
                     Controls.set-value(enabled-index, 0);
@@ -3498,21 +3621,24 @@ export component TempoPanelMenu inherits Rectangle {
     in property <color> tint;
     // Deck B: the panel opens leftwards.
     in property <bool> mirrored;
+    // Just the % as text, no pill or caret (2-Deck, over its fader); a
+    // faint backdrop under the pointer says it opens.
+    in property <bool> plain;
     property <int> rate-index: Controls.resolve(group, "rate");
     // A small value pill, as the kit's: the tempo % and its caret.
     height: 18px;
     min-width: rate-row.preferred-width;
     border-radius: 6px;
-    background: ta.has-hover ? Theme.pill-hover : Theme.pill;
-    border-width: 1px;
+    background: ta.has-hover ? Theme.pill-hover : plain ? transparent : Theme.pill;
+    border-width: plain ? 0px : 1px;
     border-color: ta.has-hover ? Theme.n-6e58a8 : Theme.n-2c2c31;
     rate-row := HorizontalLayout {
         alignment: center;
         padding-left: 6px;
         padding-right: 6px;
         spacing: 4px;
-        Text { text: info.rate; color: ta.has-hover ? Theme.text : Theme.text-dim; font-size: 10px; font-family: "Inter Tabular"; vertical-alignment: center; }
-        VerticalLayout { alignment: center; PillCaret { } }
+        Text { text: info.rate; color: ta.has-hover || plain ? Theme.text : Theme.text-dim; font-size: plain ? 12px : 10px; font-family: "Inter Tabular"; vertical-alignment: center; }
+        if !plain: VerticalLayout { alignment: center; PillCaret { } }
     }
     ta := TouchArea { mouse-cursor: pointer; clicked => { panel.show(); } }
     panel := PopupWindow {
@@ -3589,7 +3715,7 @@ component Pitch inherits VerticalLayout {
     spacing: 3px;
     // The tempo % on top; SYNC at the bottom, in line with the deck's bar
     // (Play, CUE and the loop) and as tall.
-    HorizontalLayout { alignment: center; TempoPanelMenu { group: group; info: info; tint: tint; mirrored: mirrored; } }
+    HorizontalLayout { alignment: center; TempoPanelMenu { group: group; info: info; tint: tint; mirrored: mirrored; plain: true; } }
     Rectangle {
         vertical-stretch: 1;
         // The handle's half at each end reaches into the gaps above and
@@ -3618,7 +3744,7 @@ component Pitch inherits VerticalLayout {
         }
     }
     Rectangle { height: 5px; }
-    SyncButton { group: group; tint: tint; font-size: 13px; height: 32px; menu-right-aligned: mirrored; tour-id: group + ",sync_enabled"; }
+    SyncButton { group: group; tint: tint; font-size: 12px; height: 32px; menu-right-aligned: mirrored; tour-id: group + ",sync_enabled"; }
     // Level with the deck's bar's buttons (Play, CUE, the loop).
     Rectangle { height: 2px; }
 }
