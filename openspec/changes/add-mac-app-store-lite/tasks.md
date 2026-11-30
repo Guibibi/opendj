@@ -9,9 +9,9 @@
 
 ## 2. Sandbox
 
-- [ ] 2.1 Music folder picked in a native open panel on first run and in Settings, kept as a security-scoped bookmark and reopened on launch
-- [ ] 2.2 Settings, library, analysis cache and recordings in the app's container
-- [ ] 2.3 Native open and save panels replace AppleScript pickers
+- [x] 2.1 Music folder picked in a native open panel on first run and in Settings, kept as a security-scoped bookmark and reopened on launch
+- [x] 2.2 Settings, library, analysis cache and recordings in the app's container
+- [x] 2.3 Native open and save panels replace AppleScript pickers
 
 ## 3. Store
 

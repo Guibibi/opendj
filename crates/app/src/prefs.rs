@@ -4419,6 +4419,12 @@ pub fn choose_folder(prompt: &str, picked: impl FnOnce(PathBuf) + Send + 'static
 }
 
 fn open_dialog(prompt: &str, folder: bool, picked: impl FnOnce(PathBuf) + Send + 'static) {
+    // openDJ Lite on macOS: the sandbox's open panel, which also keeps
+    // access to what is picked (osascript can't run in the sandbox).
+    if crate::sandbox::PANEL {
+        crate::sandbox::open_panel(prompt, folder, picked);
+        return;
+    }
     let prompt = prompt.to_string();
     std::thread::spawn(move || {
         if let Some(path) = system_dialog(&prompt, folder) {

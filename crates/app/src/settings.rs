@@ -841,6 +841,42 @@ pub fn music_folders() -> Vec<PathBuf> {
 
 pub const MUSIC_FOLDERS: &str = "music_folders";
 
+/// openDJ Lite's security-scoped bookmarks (see `sandbox.rs`): each folder
+/// or file picked in the open panel, by path, as base64.
+const BOOKMARKS: &str = "bookmarks";
+
+/// The saved bookmarks, as (path, bookmark).
+#[allow(dead_code)]
+pub fn bookmarks() -> Vec<(String, String)> {
+    load()[BOOKMARKS]
+        .as_object()
+        .map(|m| {
+            m.iter()
+                .filter_map(|(k, v)| Some((k.clone(), v.as_str()?.to_string())))
+                .collect()
+        })
+        .unwrap_or_default()
+}
+
+/// Saves the bookmark for `path`, or forgets it with `None`.
+#[allow(dead_code)]
+pub fn set_bookmark(path: &str, bookmark: Option<&str>) {
+    save(|v| {
+        if !v[BOOKMARKS].is_object() {
+            v[BOOKMARKS] = json!({});
+        }
+        let map = v[BOOKMARKS].as_object_mut().expect("just made an object");
+        match bookmark {
+            Some(b) => {
+                map.insert(path.to_string(), json!(b));
+            }
+            None => {
+                map.remove(path);
+            }
+        }
+    });
+}
+
 pub fn set_music_folders(folders: &[PathBuf]) {
     let folders: Vec<String> = folders
         .iter()
