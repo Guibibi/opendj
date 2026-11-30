@@ -8,7 +8,9 @@
 # Signing needs, in the keychain, the "Apple Distribution" and "3rd Party Mac
 # Developer Installer" (Mac Installer Distribution) identities, and the Mac
 # App Store provisioning profile at $APPSTORE_PROFILE. See
-# docs/macos-signing.md.
+# docs/macos-signing.md. Without a profile it makes a test build instead,
+# dist/openDJ-Lite-macos.zip: signed with $MACOS_SIGN_IDENTITY (Developer
+# ID, for the nightly) when that is set, otherwise ad-hoc.
 set -eu
 binary=$1
 version=$2
@@ -72,7 +74,17 @@ if [ -n "${APPSTORE_PROFILE:-}" ]; then
   productbuild --component "$bundle" /Applications \
     --sign "3rd Party Mac Developer Installer" dist/openDJ-Lite.pkg
 else
-  # Unsigned try-out: ad-hoc signed with the sandbox on, to see what the
-  # sandbox blocks before an upload.
-  codesign --force --sign - --entitlements res/macos/lite.entitlements "$bundle"
+  if [ -n "${MACOS_SIGN_IDENTITY:-}" ]; then
+    # A test build to download (the nightly): Developer ID with the
+    # hardened runtime, ready for notarization, sandbox on as in the Store.
+    codesign --force --options runtime --timestamp --sign "$MACOS_SIGN_IDENTITY" \
+      --entitlements res/macos/lite.entitlements "$bundle"
+    codesign --verify --strict --verbose=2 "$bundle"
+  else
+    # Unsigned try-out: ad-hoc signed with the sandbox on, to see what the
+    # sandbox blocks before an upload.
+    codesign --force --sign - --entitlements res/macos/lite.entitlements "$bundle"
+  fi
+  rm -f dist/openDJ-Lite-macos.zip
+  (cd dist && ditto -c -k --keepParent "openDJ Lite.app" openDJ-Lite-macos.zip)
 fi

@@ -30,6 +30,8 @@ on:
       - scripts/bundle-*
       - res/windows/**
       - res/macos/opendj.entitlements
+      - res/macos/lite*
+      - scripts/notarize-macos.sh
   workflow_dispatch:
     inputs:
       nightly:
@@ -192,6 +194,65 @@ jobs:
         with:
           name: release-macos
           path: dist/openDJ-*-macos.zip
+
+  macos-lite:
+    # openDJ Lite as a download for testing (OpenSpec add-mac-app-store-lite):
+    # the App Store build's app, sandbox on, but signed with the Developer ID
+    # and notarized like the full app, so it opens from the nightly page.
+    # Not on release tags: those send Lite to App Store Connect instead
+    # (macos-appstore). A failure here doesn't hold back the nightly.
+    needs: version
+    if: needs.version.outputs.skip != 'true' && github.ref_type != 'tag'
+    runs-on: macos-15
+    env:
+      MACOS_CERTIFICATE: ${{ secrets.MACOS_CERTIFICATE }}
+      MACOS_CERTIFICATE_PASSWORD: ${{ secrets.MACOS_CERTIFICATE_PASSWORD }}
+      APPLE_ID: ${{ secrets.APPLE_ID }}
+      APPLE_APP_PASSWORD: ${{ secrets.APPLE_APP_PASSWORD }}
+      APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
+    steps:
+      - uses: actions/checkout@v7
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: aarch64-apple-darwin, x86_64-apple-darwin
+      - uses: Swatinem/rust-cache@v2
+        with:
+          key: lite
+          cache-on-failure: true
+      - run: |
+          cargo build --release -p opendj --features opendj/lite --target aarch64-apple-darwin
+          cargo build --release -p opendj --features opendj/lite --target x86_64-apple-darwin
+          mkdir -p dist
+          lipo -create -output dist/opendj-lite \
+            target/aarch64-apple-darwin/release/opendj \
+            target/x86_64-apple-darwin/release/opendj
+        env:
+          MACOSX_DEPLOYMENT_TARGET: "11.0"
+      - name: Import signing certificate
+        if: env.MACOS_CERTIFICATE != ''
+        run: |
+          keychain="$RUNNER_TEMP/signing.keychain-db"
+          password=$(openssl rand -base64 24)
+          echo "$MACOS_CERTIFICATE" | base64 --decode > "$RUNNER_TEMP/cert.p12"
+          security create-keychain -p "$password" "$keychain"
+          security set-keychain-settings -lut 21600 "$keychain"
+          security unlock-keychain -p "$password" "$keychain"
+          security import "$RUNNER_TEMP/cert.p12" -k "$keychain" \
+            -P "$MACOS_CERTIFICATE_PASSWORD" -T /usr/bin/codesign
+          security set-key-partition-list -S apple-tool:,apple: -s -k "$password" "$keychain"
+          security list-keychains -d user -s "$keychain" $(security list-keychains -d user | tr -d '"')
+          rm "$RUNNER_TEMP/cert.p12"
+          echo "MACOS_SIGN_IDENTITY=Developer ID Application" >> "$GITHUB_ENV"
+      - run: scripts/bundle-macos-appstore.sh dist/opendj-lite "${{ needs.version.outputs.version }}" "${{ github.run_number }}"
+      - name: Notarize
+        if: env.MACOS_SIGN_IDENTITY != '' && env.APPLE_APP_PASSWORD != ''
+        run: scripts/notarize-macos.sh dist/openDJ-Lite-macos.zip "dist/openDJ Lite.app"
+      - run: |
+          mv dist/openDJ-Lite-macos.zip "dist/openDJ-Lite-${{ needs.version.outputs.version }}-macos.zip"
+      - uses: actions/upload-artifact@v7
+        with:
+          name: lite-macos
+          path: dist/openDJ-Lite-*-macos.zip
 
   macos-appstore:
     # openDJ Lite for the Mac App Store (OpenSpec add-mac-app-store-lite):
@@ -450,8 +511,11 @@ jobs:
     # Replaces the "nightly" pre-release with this build: the tag moves to
     # this commit, then the old release is deleted and made again, so the
     # page only ever holds one set of downloads.
-    if: needs.version.outputs.nightly == 'true' && needs.version.outputs.skip != 'true'
-    needs: [version, macos, linux, windows]
+    # Waits for openDJ Lite too, but publishes without it if it failed.
+    if: >-
+      !cancelled() && needs.version.outputs.nightly == 'true' && needs.version.outputs.skip != 'true'
+      && needs.macos.result == 'success' && needs.linux.result == 'success' && needs.windows.result == 'success'
+    needs: [version, macos, macos-lite, linux, windows]
     runs-on: ubuntu-24.04
     permissions:
       contents: write
@@ -468,6 +532,12 @@ jobs:
           # Only the downloads, not the unsigned files sent for signing.
           pattern: release-*
           merge-multiple: true
+      - uses: actions/download-artifact@v8
+        if: needs.macos-lite.result == 'success'
+        with:
+          path: dist
+          pattern: lite-*
+          merge-multiple: true
       - name: Publish
         run: |
           stable=$(git describe --tags --abbrev=0 --match 'v*' 2>/dev/null || true)
@@ -481,6 +551,10 @@ jobs:
             fi
             echo
             echo "The app's update check only offers releases, so install a newer nightly by downloading it again from this page."
+            if ls dist/openDJ-Lite-*-macos.zip >/dev/null 2>&1; then
+              echo
+              echo "**openDJ Lite** (openDJ-Lite-…-macos.zip) is the Mac App Store edition, for testing: the same app with the Store's sandbox on and only what the Store allows."
+            fi
           } > notes.md
           # Move the tag before touching the release, so a refused push
           # leaves the last nightly up. The job's token has no workflows
