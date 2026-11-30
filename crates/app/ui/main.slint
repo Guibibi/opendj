@@ -42,6 +42,8 @@ import { Preferences, PreferencesOverlay, PrefItem, ImportWizard, PluginErrors, 
 import { UsbExport, UsbExportDialog } from "usb_export.slint";
 import { QuitDialog, QuitPrompt } from "quit.slint";
 export { QuitPrompt }
+import { StatsDialog, StatsPrompt } from "stats_consent.slint";
+export { StatsPrompt }
 import { MixedSetEditor, MixedSetUi } from "mixed_set.slint";
 export { MixedSetUi, SetBlock, SetSpan, SetTransitionRow, SetFindingRow, SetFixRow, SetLane } from "mixed_set.slint";
 import { Tour, TourSetup, TourSetupDialog, TourTip, TourOffer } from "tour.slint";
@@ -2804,6 +2806,11 @@ export component AppWindow inherits Window {
             height: root.height;
         }
         if MixedSetUi.open: MixedSetEditor {
+            width: root.width;
+            height: root.height;
+        }
+        // openDJ Lite's one-time question about usage stats.
+        if StatsPrompt.open: StatsDialog {
             width: root.width;
             height: root.height;
         }

@@ -377,7 +377,12 @@ mod tests {
         for file in Layout::files() {
             let file = file.as_str();
             let l = Layout::for_file(file).unwrap();
-            let m = crate::Mapping::load(&dir.join(file)).unwrap();
+            // openDJ Lite's own mappings live beside its bundle files.
+            let lite = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+                .join("../../res/macos/lite")
+                .join(file);
+            let path = if lite.exists() { lite } else { dir.join(file) };
+            let m = crate::Mapping::load(&path).unwrap();
             let mut missing: Vec<String> = m
                 .inputs
                 .keys()

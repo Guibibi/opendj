@@ -2,27 +2,22 @@
 # (scripts/bundle-macos-appstore.sh): openDJ's own MIDI mappings and their
 # scripts only, no Mixxx mappings. res/macos/lite-common-controller-scripts.js
 # stands in for Mixxx's common-controller-scripts.js. HID mappings are left
-# out (Lite has no HID), and so is every mapping that uses Mixxx's DDJ-FLX4
-# script until openDJ's own one replaces it (task 1.4 of
-# add-mac-app-store-lite). crates/controllers/tests/lite.rs checks this list.
-AlphaTheta-OMNIS-DUO-script.js
-AlphaTheta-OMNIS-DUO.midi.xml
+# out (Lite has no HID), and so is every mapping whose script is built on
+# Mixxx's DDJ-400/DDJ-FLX4 scripts: the FLX4, FLX2, FLX6, REV5, XP1, XP2 and
+# the XDJ/OMNIS units on Pioneer-all-in-one-script.js. Lite's own DDJ-FLX4
+# mapping, res/macos/lite/Pioneer-DDJ-FLX4-Lite.midi.xml (task 1.4 of
+# add-mac-app-store-lite), replaces the FLX4's; the bundle script copies
+# everything in res/macos/lite/ as well as this list.
+# crates/controllers/tests/lite.rs checks this list.
 AlphaTheta-euphonia.midi.xml
 Hercules DJControl Mix Ultra.midi.xml
 Hercules-DJControl-Mix-Ultra-scripts.js
 Pioneer-DDJ-ERGO.midi.xml
-Pioneer-DDJ-FLX6-script.js
-Pioneer-DDJ-REV5-script.js
-Pioneer-DDJ-REV5.midi.xml
 Pioneer-DDJ-WeGO-script.js
 Pioneer-DDJ-WeGO.midi.xml
 Pioneer-DDJ-WeGO2.midi.xml
 Pioneer-DDJ-WeGO3.midi.xml
 Pioneer-DDJ-WeGO4.midi.xml
-Pioneer-DDJ-XP1-script.js
-Pioneer-DDJ-XP1.midi.xml
-Pioneer-DDJ-XP2-script.js
-Pioneer-DDJ-XP2.midi.xml
 Pioneer-DJM-250MK2.midi.xml
 Pioneer-DJM-450.midi.xml
 Pioneer-DJM-750MK2.midi.xml
@@ -37,21 +32,6 @@ Pioneer-DJM-V10.midi.xml
 Pioneer-DJM-V5.midi.xml
 Pioneer-DJM-script.js
 Pioneer-PLX-CRSS12.midi.xml
-Pioneer-XDJ-AERO-script.js
-Pioneer-XDJ-AERO.midi.xml
-Pioneer-XDJ-AN-script.js
-Pioneer-XDJ-AN.midi.xml
-Pioneer-XDJ-R1-script.js
-Pioneer-XDJ-R1.midi.xml
-Pioneer-XDJ-RR-script.js
-Pioneer-XDJ-RR.midi.xml
-Pioneer-XDJ-RX-script.js
-Pioneer-XDJ-RX.midi.xml
-Pioneer-XDJ-RX2-script.js
-Pioneer-XDJ-RX2.midi.xml
-Pioneer-XDJ-XZ-script.js
-Pioneer-XDJ-XZ.midi.xml
-Pioneer-all-in-one-script.js
 Reloop Beatmix.midi.xml
 Reloop Beatpad 2.midi.xml
 Reloop Buddy.midi.xml

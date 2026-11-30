@@ -129,6 +129,34 @@ pub fn enabled() -> bool {
     allowed() && settings::flag(KEY, !crate::edition::LITE)
 }
 
+/// openDJ Lite asks before counting anything: whether the question is still
+/// open (no answer saved, and nothing else has turned stats off).
+pub fn needs_consent() -> bool {
+    crate::edition::LITE && allowed() && settings::load()[KEY].is_null()
+}
+
+/// Shows openDJ Lite's one-time question when it is still open, and saves
+/// the answer.
+pub fn ask_consent(app: &crate::AppWindow) {
+    use slint::ComponentHandle;
+    let prompt = app.global::<crate::StatsPrompt>();
+    for allow in [true, false] {
+        let weak = app.as_weak();
+        let answer = move || {
+            set_enabled(allow);
+            if let Some(app) = weak.upgrade() {
+                app.global::<crate::StatsPrompt>().set_open(false);
+            }
+        };
+        if allow {
+            prompt.on_allow(answer);
+        } else {
+            prompt.on_decline(answer);
+        }
+    }
+    prompt.set_open(needs_consent());
+}
+
 /// Turns usage stats on or off. Off deletes the counters and sends nothing
 /// more.
 pub fn set_enabled(on: bool) {

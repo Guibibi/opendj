@@ -1,0 +1,59 @@
+import { Theme } from "theme.slint";
+import { Button } from "preferences.slint";
+
+// openDJ Lite asks once, at its first start, before counting any usage
+// (usage.rs): the App Store wants a yes even for anonymous totals. The
+// full app counts by default with a switch in Settings › Privacy instead.
+export global StatsPrompt {
+    in-out property <bool> open;
+    callback allow();
+    callback decline();
+}
+
+export component StatsDialog inherits Rectangle {
+    background: Theme.s-000000a0;
+    TouchArea { }
+    keys := FocusScope {
+        key-pressed(event) => {
+            // Esc says no; nothing else acts behind the question.
+            if (event.text == Key.Escape) {
+                StatsPrompt.decline();
+            }
+            return accept;
+        }
+    }
+    init => { keys.focus(); }
+    Rectangle {
+        width: min(440px, root.width - 64px);
+        height: box.preferred-height;
+        border-radius: 12px;
+        background: Theme.panel;
+        border-width: 1px;
+        border-color: Theme.border;
+        drop-shadow-blur: 40px;
+        drop-shadow-color: Theme.s-000000c0;
+        TouchArea { }
+        box := VerticalLayout {
+            padding: 20px;
+            spacing: 12px;
+            Text {
+                text: "Help improve openDJ?";
+                color: Theme.text;
+                font-size: 16px;
+                font-weight: 700;
+            }
+            Text {
+                text: "Once a week, send anonymous totals: which layouts and features are used, and how stable the audio is. No tracks, files, searches or anything that identifies you or this Mac. You can change this in Settings › Privacy.";
+                color: Theme.n-c8c8cd;
+                font-size: 13px;
+                wrap: word-wrap;
+            }
+            HorizontalLayout {
+                alignment: end;
+                spacing: 8px;
+                Button { text: "Don't Send"; clicked => { StatsPrompt.decline(); } }
+                Button { text: "Send"; primary: true; clicked => { StatsPrompt.allow(); } }
+            }
+        }
+    }
+}
