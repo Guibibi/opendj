@@ -668,6 +668,8 @@ pub struct Prefs {
     removing: Option<String>,
     /// What the last change of a shortcut's key did, shown on the page.
     shortcut_note: String,
+    /// What Add mapping from file did last (Settings › Controllers).
+    mapping_note: String,
     /// CLAP, VST3 and AU effects: folders, scan and the FX lists.
     audio_plugins: Rc<RefCell<AudioPlugins>>,
     /// How the plugin list on Settings › Plugins is narrowed.
@@ -778,6 +780,7 @@ impl Prefs {
             wizard: None,
             removing: None,
             shortcut_note: String::new(),
+            mapping_note: String::new(),
             audio_plugins,
             plugin_view: PluginView::default(),
             filled: None,
@@ -885,6 +888,23 @@ impl Prefs {
                         s.describe()
                     ),
                     Err(e) => e,
+                };
+                self.refresh();
+                continue;
+            }
+            if id == "controllers_add_mapping" {
+                self.mapping_note = match (&self.controllers, crate::added_mappings::dir()) {
+                    (Some(c), Some(dir)) => match opendj_controllers::added::install(&path, &dir) {
+                        Ok(names) => {
+                            c.reload_mappings();
+                            format!(
+                                "Added {}. Plug the controller in, or press Reconnect.",
+                                names.join(", ")
+                            )
+                        }
+                        Err(e) => e,
+                    },
+                    _ => "There is no settings folder to keep the mapping in.".to_string(),
                 };
                 self.refresh();
                 continue;
@@ -2334,6 +2354,31 @@ impl Prefs {
                 "When a controller is missing or stops answering.",
             )
         });
+        // A mapping downloaded from opendj.app (openDJ Lite ships only
+        // openDJ's own): the DJ picks the file, openDJ never fetches one.
+        let detail = if self.mapping_note.is_empty() {
+            "A mapping's zip from its controller page on opendj.app."
+        } else {
+            self.mapping_note.as_str()
+        };
+        items.push(PrefItem {
+            action: "Add…".into(),
+            ..item(
+                "controllers_add_mapping",
+                BUTTON,
+                "Add mapping from file",
+                detail,
+            )
+        });
+        items.push(PrefItem {
+            action: "Open".into(),
+            ..item(
+                "controllers_find",
+                BUTTON,
+                "Find your controller",
+                "Every mapping, with what it does, on opendj.app.",
+            )
+        });
         items
     }
 
@@ -3569,6 +3614,19 @@ impl Prefs {
                 opendj_engine::rescan_devices(DeviceScan::All);
             }
             self.refresh();
+            return;
+        }
+        if id == "controllers_add_mapping" {
+            choose(
+                id,
+                "Choose a controller mapping (.zip or .midi.xml)",
+                false,
+                self.chosen_tx.clone(),
+            );
+            return;
+        }
+        if id == "controllers_find" {
+            crate::sandbox::open_url(crate::added_mappings::FIND_URL);
             return;
         }
         if id == "controllers_refresh" {

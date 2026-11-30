@@ -35,6 +35,7 @@ use smooth::{FrameStats, FrameTimer, SmoothClock};
 
 slint::include_modules!();
 
+mod added_mappings;
 mod analysis_queue;
 mod app_menu;
 mod appearance;
@@ -1281,9 +1282,10 @@ fn run(graphics: Rc<graphics::Choice>) -> Result<(), Box<dyn std::error::Error>>
         )));
     }
     let controllers = match opendj_controllers::default_mappings_dir() {
-        Some(dir) => Some(Rc::new(opendj_controllers::Controllers::start(
+        Some(dir) => Some(Rc::new(opendj_controllers::Controllers::start_with_added(
             registry.clone(),
             dir,
+            added_mappings::dir(),
             settings::controller_mappings(),
             settings::controller_versions(),
         ))),

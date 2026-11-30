@@ -1,7 +1,7 @@
 ## ADDED Requirements
 
 ### Requirement: Mac App Store edition
-A `lite` build SHALL produce openDJ Lite (bundle ID `app.opendj.lite`), a sandboxed macOS app for the Mac App Store. It SHALL hold no add-ons, plugin hosting, self-updater, Python stems, Pure Data, streaming or store sources, imports or exports, Mixxx controller mappings or Ableton Link. It SHALL load no code from outside its bundle and SHALL update only through the App Store. The full download SHALL be unchanged.
+A `lite` build SHALL produce openDJ Lite (bundle ID `app.opendj.lite`), a sandboxed macOS app for the Mac App Store. It SHALL hold no add-ons, plugin hosting, self-updater, Python stems, Pure Data, streaming or store sources, imports or exports, Mixxx controller mappings or Ableton Link. It SHALL load no code from outside its bundle, except controller mappings the user adds from a file (add-controller-downloads), and SHALL update only through the App Store. The full download SHALL be unchanged.
 
 #### Scenario: Nothing outside the sandbox
 - **WHEN** openDJ Lite runs under App Sandbox

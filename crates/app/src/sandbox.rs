@@ -56,6 +56,15 @@ pub fn open_panel(prompt: &str, folder: bool, picked: impl FnOnce(PathBuf) + Sen
     let _ = (prompt, folder, picked);
 }
 
+/// Opens a web page in the browser: in openDJ Lite on macOS through
+/// NSWorkspace, since the sandboxed app starts no other programs.
+pub fn open_url(url: &str) -> bool {
+    #[cfg(all(target_os = "macos", feature = "lite"))]
+    return mac::open_url(url);
+    #[cfg(not(all(target_os = "macos", feature = "lite")))]
+    crate::spotify::open_in_browser(url)
+}
+
 #[cfg(all(target_os = "macos", feature = "lite"))]
 mod mac {
     use std::path::PathBuf;
@@ -71,6 +80,15 @@ mod mac {
 
     /// `NSModalResponseOK`: the panel's Open button.
     const OK: isize = 1;
+
+    /// Opens `url` with the system's handler for it (the browser).
+    #[allow(unused_unsafe)]
+    pub fn open_url(url: &str) -> bool {
+        let Some(url) = (unsafe { NSURL::URLWithString(&NSString::from_str(url)) }) else {
+            return false;
+        };
+        unsafe { objc2_app_kit::NSWorkspace::sharedWorkspace().openURL(&url) }
+    }
 
     /// Shows the open panel for a folder or a file. Returns the path picked
     /// and its bookmark, or `None` if it was cancelled. Main thread only.
