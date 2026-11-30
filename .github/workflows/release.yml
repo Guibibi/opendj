@@ -193,6 +193,83 @@ jobs:
           name: release-macos
           path: dist/openDJ-*-macos.zip
 
+  macos-appstore:
+    # openDJ Lite for the Mac App Store (OpenSpec add-mac-app-store-lite):
+    # built with `--features lite`, signed for the App Store and uploaded to
+    # App Store Connect, where it shows in TestFlight. Release tags only, and
+    # only once the App Store secrets are set (see docs/macos-signing.md).
+    # Nothing here is attached to the GitHub release.
+    needs: version
+    if: startsWith(github.ref, 'refs/tags/v')
+    runs-on: macos-15
+    env:
+      APPSTORE_CERTIFICATES: ${{ secrets.APPSTORE_CERTIFICATES }}
+      APPSTORE_CERTIFICATES_PASSWORD: ${{ secrets.APPSTORE_CERTIFICATES_PASSWORD }}
+      APPSTORE_PROFILE_BASE64: ${{ secrets.APPSTORE_PROFILE }}
+      APPSTORE_API_KEY: ${{ secrets.APPSTORE_API_KEY }}
+      APPSTORE_API_KEY_ID: ${{ secrets.APPSTORE_API_KEY_ID }}
+      APPSTORE_API_ISSUER_ID: ${{ secrets.APPSTORE_API_ISSUER_ID }}
+    steps:
+      - name: Check for the App Store secrets
+        id: ready
+        run: |
+          if [ -n "$APPSTORE_CERTIFICATES" ] && [ -n "$APPSTORE_PROFILE_BASE64" ] && [ -n "$APPSTORE_API_KEY" ]; then
+            echo "ready=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "::notice::No App Store secrets yet, so openDJ Lite is not built"
+          fi
+      - if: steps.ready.outputs.ready == 'true'
+        uses: actions/checkout@v7
+      - if: steps.ready.outputs.ready == 'true'
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: aarch64-apple-darwin, x86_64-apple-darwin
+      - if: steps.ready.outputs.ready == 'true'
+        uses: Swatinem/rust-cache@v2
+        with:
+          key: appstore
+          cache-on-failure: true
+      - if: steps.ready.outputs.ready == 'true'
+        run: |
+          cargo build --release -p opendj --features opendj/lite --target aarch64-apple-darwin
+          cargo build --release -p opendj --features opendj/lite --target x86_64-apple-darwin
+          mkdir -p dist
+          lipo -create -output dist/opendj-lite \
+            target/aarch64-apple-darwin/release/opendj \
+            target/x86_64-apple-darwin/release/opendj
+        env:
+          MACOSX_DEPLOYMENT_TARGET: "11.0"
+      - name: Import App Store certificates and profile
+        if: steps.ready.outputs.ready == 'true'
+        run: |
+          keychain="$RUNNER_TEMP/appstore.keychain-db"
+          password=$(openssl rand -base64 24)
+          echo "$APPSTORE_CERTIFICATES" | base64 --decode > "$RUNNER_TEMP/appstore.p12"
+          security create-keychain -p "$password" "$keychain"
+          security set-keychain-settings -lut 21600 "$keychain"
+          security unlock-keychain -p "$password" "$keychain"
+          security import "$RUNNER_TEMP/appstore.p12" -k "$keychain" \
+            -P "$APPSTORE_CERTIFICATES_PASSWORD" -T /usr/bin/codesign -T /usr/bin/productbuild
+          security set-key-partition-list -S apple-tool:,apple: -s -k "$password" "$keychain"
+          security list-keychains -d user -s "$keychain" $(security list-keychains -d user | tr -d '"')
+          rm "$RUNNER_TEMP/appstore.p12"
+          echo "$APPSTORE_PROFILE_BASE64" | base64 --decode > "$RUNNER_TEMP/appstore.provisionprofile"
+          echo "APPSTORE_PROFILE=$RUNNER_TEMP/appstore.provisionprofile" >> "$GITHUB_ENV"
+      - if: steps.ready.outputs.ready == 'true'
+        run: scripts/bundle-macos-appstore.sh dist/opendj-lite "${{ needs.version.outputs.version }}" "${{ github.run_number }}"
+      - name: Upload to App Store Connect
+        if: steps.ready.outputs.ready == 'true'
+        run: |
+          mkdir -p ~/private_keys
+          echo "$APPSTORE_API_KEY" > ~/private_keys/AuthKey_$APPSTORE_API_KEY_ID.p8
+          for attempt in 1 2 3; do
+            xcrun altool --upload-app -f dist/openDJ-Lite.pkg -t macos \
+              --apiKey "$APPSTORE_API_KEY_ID" --apiIssuer "$APPSTORE_API_ISSUER_ID" && exit 0
+            echo "::warning::Upload to App Store Connect failed (attempt $attempt)"
+            sleep 30
+          done
+          exit 1
+
   linux:
     # Built on the oldest supported Ubuntu, so the binary runs on any distro
     # with glibc 2.35 or newer.

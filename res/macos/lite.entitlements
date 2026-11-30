@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+  <!-- openDJ Lite, the Mac App Store build (scripts/bundle-macos-appstore.sh).
+       The Mac App Store requires App Sandbox. -->
+  <key>com.apple.security.app-sandbox</key><true/>
+  <!-- Cover art and track info lookups, usage stats once allowed. -->
+  <key>com.apple.security.network.client</key><true/>
+  <!-- Music folders and files picked in the open panel (src/sandbox.rs),
+       kept across restarts as security-scoped bookmarks. -->
+  <key>com.apple.security.files.user-selected.read-write</key><true/>
+  <key>com.apple.security.files.bookmarks.app-scope</key><true/>
+  <!-- ~/Music: tracks there, and mix recordings in ~/Music/openDJ. -->
+  <key>com.apple.security.assets.music.read-write</key><true/>
+</dict>
+</plist>

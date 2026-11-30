@@ -1,0 +1,73 @@
+#!/bin/sh
+# Builds openDJ Lite for the Mac App Store around a binary built with
+# `--features lite`, and packages it as dist/openDJ-Lite.pkg for App Store
+# Connect. Usage: scripts/bundle-macos-appstore.sh BINARY VERSION BUILD
+# VERSION is the marketing version (e.g. 0.9.7); BUILD a number that grows
+# with every upload (the workflow's run number).
+#
+# Signing needs, in the keychain, the "Apple Distribution" and "3rd Party Mac
+# Developer Installer" (Mac Installer Distribution) identities, and the Mac
+# App Store provisioning profile at $APPSTORE_PROFILE. See
+# docs/macos-signing.md.
+set -eu
+binary=$1
+version=$2
+build=$3
+
+bundle=dist/openDJ\ Lite.app
+app="$bundle/Contents"
+rm -rf "$bundle" dist/openDJ-Lite.pkg
+mkdir -p "$app/MacOS" "$app/Resources/controllers"
+cp "$binary" "$app/MacOS/opendj"
+# No plugin helper: Lite hosts no plugins. Only openDJ's own controller
+# mappings, listed in res/macos/lite-controllers.txt (no Mixxx mappings).
+if [ -f res/macos/lite-controllers.txt ]; then
+  grep -v '^#' res/macos/lite-controllers.txt | grep -v '^$' | while IFS= read -r f; do
+    cp "res/controllers/$f" "$app/Resources/controllers/"
+  done
+fi
+if [ -d res/demo ]; then cp -R res/demo "$app/Resources/demo"; fi
+
+icons=dist/openDJ-Lite.iconset
+mkdir -p "$icons"
+for size in 16 32 128 256 512; do
+  sips -z $size $size res/macos/opendj-1024.png --out "$icons/icon_${size}x${size}.png" >/dev/null
+  sips -z $((size * 2)) $((size * 2)) res/macos/opendj-1024.png --out "$icons/icon_${size}x${size}@2x.png" >/dev/null
+done
+iconutil -c icns "$icons" -o "$app/Resources/openDJ.icns"
+
+cat > "$app/Info.plist" <<PLIST
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+  <key>CFBundleName</key><string>openDJ Lite</string>
+  <key>CFBundleDisplayName</key><string>openDJ Lite</string>
+  <key>CFBundleIdentifier</key><string>app.opendj.lite</string>
+  <key>CFBundleExecutable</key><string>opendj</string>
+  <key>CFBundleIconFile</key><string>openDJ</string>
+  <key>CFBundlePackageType</key><string>APPL</string>
+  <key>CFBundleShortVersionString</key><string>$version</string>
+  <key>CFBundleVersion</key><string>$build</string>
+  <key>LSMinimumSystemVersion</key><string>11.0</string>
+  <key>LSApplicationCategoryType</key><string>public.app-category.music</string>
+  <key>NSHighResolutionCapable</key><true/>
+  <key>ITSAppUsesNonExemptEncryption</key><false/>
+</dict>
+</plist>
+PLIST
+
+# The App Store wants the profile inside the app and everything signed with
+# Apple Distribution (no hardened runtime or timestamp needed).
+if [ -n "${APPSTORE_PROFILE:-}" ]; then
+  cp "$APPSTORE_PROFILE" "$app/embedded.provisionprofile"
+  codesign --force --sign "Apple Distribution" \
+    --entitlements res/macos/lite.entitlements "$bundle"
+  codesign --verify --strict --verbose=2 "$bundle"
+  productbuild --component "$bundle" /Applications \
+    --sign "3rd Party Mac Developer Installer" dist/openDJ-Lite.pkg
+else
+  # Unsigned try-out: ad-hoc signed with the sandbox on, to see what the
+  # sandbox blocks before an upload.
+  codesign --force --sign - --entitlements res/macos/lite.entitlements "$bundle"
+fi

@@ -15,7 +15,7 @@
 
 ## 3. Store
 
-- [ ] 3.1 Store Info.plist, App Sandbox entitlements, bundle ID `app.opendj.lite`
-- [ ] 3.2 Release workflow job: Apple Distribution signing, .pkg with productbuild, TestFlight upload on tags
+- [x] 3.1 Store Info.plist, App Sandbox entitlements, bundle ID `app.opendj.lite`
+- [x] 3.2 Release workflow job: Apple Distribution signing, .pkg with productbuild, TestFlight upload on tags
 - [ ] 3.3 App-store permission in LICENSE and NOTICE with contributor consent; Slint royalty-free credit in About
 - [ ] 3.4 Store listing (screenshots, description, privacy labels, review notes with demo tracks) and first submission
