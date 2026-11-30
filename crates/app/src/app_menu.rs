@@ -81,7 +81,7 @@ const _: () = assert!(TOUR_PARTS.len() == crate::tour::PART_NAMES.len());
 const _: () = assert!(TUTORIALS.len() == crate::tutorials::TUTORIALS.len());
 
 /// The setting Check for Updates ticks.
-const UPDATE_CHECK: &str = "update_check";
+pub const UPDATE_CHECK: &str = "update_check";
 
 /// Where the user guide is.
 const USER_GUIDE: &str = "https://opendj.app/docs";

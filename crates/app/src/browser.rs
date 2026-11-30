@@ -79,6 +79,7 @@ mod wanted;
 
 pub use filters::{with_crates, DEFAULT_PINNED};
 pub use lyrics::wave::set_shown as set_wave_lyrics;
+pub use wanted::TIDAL_SITE;
 
 use crate::analysis_queue::AnalysisQueue;
 use crate::art::Art;
@@ -2813,7 +2814,7 @@ impl Browser {
                     StoreRow::Wanted(w) => (
                         w.title.clone(),
                         w.artist.clone(),
-                        wanted::detail(w),
+                        self.wanted_detail(w),
                         w.duration,
                         "Buy",
                     ),

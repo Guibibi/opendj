@@ -144,6 +144,9 @@ pub struct Found {
     /// download lands, relative to the folder it downloads into, e.g.
     /// "Bonobo/Migration/03 Kerala.flac". Lets the app find it in the cache.
     pub file: String,
+    /// The recording's ISRC, when the source knows it: how the app tells
+    /// the same recording apart from other versions.
+    pub isrc: String,
 }
 
 /// What a search has found so far.
@@ -335,7 +338,8 @@ pub trait SearchSource: Send {
 }
 
 /// The key of a source plugin's setting for where its downloads go. Left
-/// empty, they go to `Downloaded/<source name>` in the music folder. `~`
+/// empty, they go to `<source name>` in the Inbox stage folder, or
+/// `Downloaded/<source name>` in the music folder without one. `~`
 /// at the start is the home folder.
 pub const DOWNLOAD_FOLDER: &str = "download_folder";
 

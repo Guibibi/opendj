@@ -167,7 +167,7 @@ impl Prefs {
                     detail.push_str(&format!(" · {} cached", size(cached)));
                 }
                 let folder = match config.get(DOWNLOAD_FOLDER).trim() {
-                    "" => format!("Downloaded/{name}"),
+                    "" => crate::sources::default_download_folder(name),
                     set => set.to_string(),
                 };
                 if plugin.settings().iter().any(|s| s.key == DOWNLOAD_FOLDER) {

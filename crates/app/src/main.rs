@@ -133,6 +133,7 @@ mod ui_font;
 mod ui_load;
 mod ui_scale;
 mod update;
+mod usage;
 mod vocal_pass;
 mod wall_clock;
 mod wave_look;
@@ -1087,6 +1088,14 @@ fn run(graphics: Rc<graphics::Choice>) -> Result<(), Box<dyn std::error::Error>>
             .takes_links(SPOTIFY_SITE)
             .unwrap_or_default();
         ui.set_downloads_to(to.into());
+        // "Download from TIDAL" on Wanted rows, when an add-on plays TIDAL.
+        let service = if sources.borrow().takes_links(browser::TIDAL_SITE).is_some() {
+            "TIDAL"
+        } else {
+            ""
+        };
+        app.global::<WantedUi>()
+            .set_downloads_service(service.into());
         let b = browser.clone();
         ui.on_open_playlist(move |i| {
             if let Some(link) = b.borrow().spotify_playlist_link(i as usize) {
@@ -1446,6 +1455,80 @@ fn run(graphics: Rc<graphics::Choice>) -> Result<(), Box<dyn std::error::Error>>
         Duration::from_secs(3600),
         backup::run_if_due,
     );
+    // Weekly usage stats: a sample of the controls each minute, and a send
+    // once a week when no deck plays (see usage.rs).
+    let usage_timer = slint::Timer::default();
+    {
+        let weak = app.as_weak();
+        let registry = registry.clone();
+        let controllers = controllers.as_ref().map(Rc::downgrade);
+        let sample = move || {
+            let app = weak.upgrade()?;
+            let on =
+                |group: &str, key: &str| registry.get(group, key).is_some_and(|c| c.get() > 0.5);
+            let decks = (0..opendj_engine::NUM_DECKS).map(opendj_engine::deck_group);
+            let any = |key: &str| decks.clone().any(|g| on(&g, key));
+            let mut features = Vec::new();
+            for (seen, name) in [
+                (on("[AutoDJ]", "enabled"), "automix"),
+                (any("sync_enabled"), "sync"),
+                (any("loop_enabled"), "loops"),
+                (any("slip_enabled"), "slip"),
+                (any("slicer_enabled"), "slicer"),
+                (
+                    (1..=16).any(|n| on(&format!("[Sampler{n}]"), "play")),
+                    "sampler",
+                ),
+                (
+                    registry
+                        .get("[Recording]", "status")
+                        .is_some_and(|c| c.get() >= 2.0),
+                    "recording",
+                ),
+                (on("[Master]", "external_mixer"), "external_mixer"),
+            ] {
+                if seen {
+                    features.push(name);
+                }
+            }
+            let bundled = opendj_controllers::default_mappings_dir();
+            let controllers = controllers
+                .as_ref()
+                .and_then(|c| c.upgrade())
+                .map(|c| {
+                    c.ports()
+                        .into_iter()
+                        .filter(|p| p.running.is_some())
+                        .map(|p| {
+                            let ours = match (&bundled, &p.mapping_file) {
+                                (Some(dir), Some(file)) => dir.join(file).is_file(),
+                                _ => false,
+                            };
+                            p.running.filter(|_| ours)
+                        })
+                        .collect()
+                })
+                .unwrap_or_default();
+            Some(usage::Sample {
+                playing: any("play"),
+                layout: layouts::name(app.get_layout()),
+                features,
+                controllers,
+                dropouts: registry
+                    .get("[App]", "audio_latency_overload_count")
+                    .map_or(0, |c| c.get() as u64),
+            })
+        };
+        if let Some(s) = sample() {
+            usage::send_if_due(s.playing);
+        }
+        usage_timer.start(slint::TimerMode::Repeated, usage::SAMPLE_EVERY, move || {
+            if let Some(s) = sample() {
+                usage::sample(&s);
+                usage::send_if_due(s.playing);
+            }
+        });
+    }
     instruments::show_routes(&app, &engine.input_status(), &engine.status());
     let prefs = prefs::Prefs::install(
         &app,

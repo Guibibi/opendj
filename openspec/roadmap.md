@@ -127,6 +127,7 @@ Released so far: v0.1.0 and v0.2.0 (2026-10-15, 2026-10-20) and v0.3.0 (prepared
 - [add-arturia-presets](changes/add-arturia-presets/proposal.md) (Arturia instruments' presets listed and loaded as the plugin's own: read from Arturia's preset library with sound type, genre, style and character tags and likes, loaded as the plugin's state; a user request, issue #1161, 2026-11-26; moved to v0.9.6 2026-11-27; moved to v0.9.7 2026-11-28)
 - [add-remote-deck-pages](changes/add-remote-deck-pages/proposal.md) (the phone remote's Deck page: an iPad or phone as any deck, deck 3 at first, beside a two-channel controller, with the waveform drawn on the page, pads, loops, pitch and the channel strip; then a Player look, a library panel and an FX page with X-Y pads; a user request after mockups, issue #1155, 2026-11-26; moved to v0.9.7 2026-11-28)
 - [add-studio-surround](changes/add-studio-surround/proposal.md) (openDJ Studio in surround: a Surround Panner with orbit on each track, quad/4.1/5.0/5.1 out over HDMI with a speaker test, and headphone monitoring through virtual speakers with AirPods head tracking; after an Envelop for Live assessment, a user request, issue #1172, 2026-11-26; moved to v0.9.7 2026-11-28)
+- [add-usage-stats](changes/add-usage-stats/proposal.md) (weekly anonymous usage totals to opendj.app, on by default with an opt-out in Settings › Help, no install ID, a payload viewer, public stats page; a user request, issue #1218, 2026-11-29)
 
 ## v1.0 · Ready for any DJ switching over
 

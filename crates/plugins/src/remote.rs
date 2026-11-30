@@ -673,6 +673,7 @@ pub fn found_json(f: &Found) -> Value {
         "format": f.format, "quality": f.quality, "size": f.size, "from": f.from,
         "tracks": f.tracks.iter().map(found_json).collect::<Vec<_>>(),
         "track_count": f.track_count, "group": f.group, "cover_url": f.cover_url, "file": f.file,
+        "isrc": f.isrc,
     })
 }
 
@@ -696,6 +697,7 @@ pub fn found_from(v: &Value) -> Found {
         group: string(&v["group"]),
         cover_url: string(&v["cover_url"]),
         file: string(&v["file"]),
+        isrc: string(&v["isrc"]),
     }
 }
 

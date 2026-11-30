@@ -1,0 +1,110 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Privacy · openDJ</title>
+  <meta name="description" content="What openDJ sends over the network, and how to turn it off.">
+    <meta name="color-scheme" content="dark">
+  <meta name="theme-color" content="#0e0d17">
+  <link rel="icon" href="/assets/logo.svg" type="image/svg+xml">
+  <link rel="apple-touch-icon" href="/assets/apple-touch-icon.png">
+  <meta property="og:title" content="openDJ privacy">
+  <meta property="og:description" content="What openDJ sends over the network, and how to turn it off.">
+  <meta property="og:image" content="https://opendj.app/assets/og.png">
+  <meta property="og:url" content="https://opendj.app/privacy/">
+  <meta name="twitter:card" content="summary_large_image">
+  <link rel="stylesheet" href="/style.css?v=202611110731">
+  <link rel="stylesheet" href="/home.css?v=202611110731">
+</head>
+<body>
+<a class="skip" href="#main">Skip to content</a>
+
+<header class="nav">
+  <div class="wrap nav-inner">
+    <a class="brand" href="/" aria-label="openDJ home">
+      <img src="/assets/logo.svg" alt="" width="32" height="32">
+      <span class="wordmark">openDJ</span>
+    </a>
+    <nav class="nav-links" aria-label="Main">
+      <a href="/#features">Features</a>
+      <a href="/#screenshots">Screenshots</a>
+      <a href="/docs/">Docs</a>
+      <a href="/#releases">Releases</a>
+      <a href="/about/">About</a>
+      <a href="https://github.com/openwave-studio/opendj">GitHub</a>
+      <a href="https://discord.gg/Q628RYTCy">Discord</a>
+    </nav>
+    <a class="btn btn-primary btn-sm" href="/#download">Download</a>
+  </div>
+</header>
+
+
+<main id="main" class="about-page">
+  <div class="wrap narrow">
+    <h1>Privacy</h1>
+    <p class="muted">What openDJ sends over the network on its own, and how to stop it.</p>
+
+    <p>openDJ plays your own music files on your own computer. It has no account, no ads and no third-party trackers. Two things go out on their own, and both can be turned off in <strong>Settings › Privacy</strong>.</p>
+
+    <h2>Update check</h2>
+    <p>Once at start, openDJ asks GitHub whether a newer release is out. The request carries the openDJ version in its user agent and nothing else.</p>
+
+    <h2>Usage stats</h2>
+    <p>Once a week at most, and never while a deck plays, openDJ sends anonymous totals to <code>opendj.app/api/usage</code>. They tell us which layouts, controllers and features are used, and how stable the audio is, so work goes where it matters. The totals are <a href="/stats/">public</a>.</p>
+    <p>What is sent:</p>
+    <ul>
+      <li>openDJ version and channel (release or development build), operating system and CPU type</li>
+      <li>How long ago openDJ was first used, in weeks (1, 2-4, 5-12, 13+)</li>
+      <li>Minutes played that week, as a range, and the number of sets over 30 minutes</li>
+      <li>Layouts shown, and which of automix, sync, loops, slip, slicer, sampler, recording and an external mixer were used</li>
+      <li>Controller models, only by the names of openDJ's own mappings ("other" for your own)</li>
+      <li>Audio buffer size and sample rate, graphics type (Metal, Vulkan, DirectX 12, OpenGL), and audio dropouts and crashes as ranges</li>
+    </ul>
+    <p>What is never sent: track names, file paths, searches, device or plugin names, account names, or anything that identifies you or your computer. There is no install ID. The server keeps no IP address and no request headers, and turns away anything outside the published list of fields.</p>
+    <p><strong>See exactly what's sent:</strong> Settings › Privacy › See what's sent shows the text of the next weekly send.</p>
+    <p><strong>Turn it off:</strong> switch off Settings › Privacy › Share usage stats. The saved counts are deleted and nothing more is sent. Starting openDJ with <code>DO_NOT_TRACK=1</code> or <code>OPENDJ_NO_STATS=1</code> also turns it off, and packagers can build openDJ without it (<code>--no-default-features</code>).</p>
+    <p>The code that counts and sends is <a href="https://github.com/openwave-studio/opendj/blob/main/crates/app/src/usage.rs">crates/app/src/usage.rs</a>, and the code that receives it is <a href="https://github.com/openwave-studio/opendj/blob/main/website/functions/api/usage.js">website/functions/api/usage.js</a>.</p>
+
+    <h2>Sign-ins you choose</h2>
+    <p>Services you sign in to yourself, such as streaming services, Last.fm or Mixcloud, talk to openDJ only while you use them, and their sign-ins stay on your computer.</p>
+  </div>
+</main>
+
+<footer class="footer">
+  <div class="wrap footer-inner">
+    <div class="footer-brand">
+      <a class="brand" href="/"><img src="/assets/logo.svg" alt="" width="28" height="28"><span class="wordmark">openDJ</span></a>
+      <p>Free, open-source DJ software for macOS, Linux and Windows.</p>
+      <p class="made">Built with love in Oakland, CA by DJ Nahuel.</p>
+    </div>
+    <div class="footer-col">
+      <h4>Product</h4>
+      <a href="/#features">Features</a>
+      <a href="/#download">Download</a>
+      <a href="https://github.com/openwave-studio/opendj/releases">Release notes</a>
+    </div>
+    <div class="footer-col">
+      <h4>Learn</h4>
+      <a href="/docs/">Docs</a>
+      <a href="/tutorials/">Tutorials</a>
+      <a href="https://github.com/openwave-studio/opendj/issues/new/choose">Report a problem</a>
+    </div>
+    <div class="footer-col">
+      <h4>Project</h4>
+      <a href="/about/">About</a>
+      <a href="https://github.com/openwave-studio/opendj">Source code</a>
+      <a href="https://discord.gg/Q628RYTCy">Discord</a>
+      <a href="https://github.com/openwave-studio/opendj/blob/main/LICENSE">Licence (GPL-2.0+)</a>
+      <a href="https://github.com/openwave-studio/opendj#building-from-source">Build from source</a>
+      <a href="https://buymeacoffee.com/opendj">Buy me a coffee</a>
+      <a href="/privacy/">Privacy</a>
+    </div>
+  </div>
+  <div class="wrap fine">
+    <p>openDJ is not affiliated with or endorsed by the Mixxx project. Ableton Link is a trademark of Ableton AG. Other names are trademarks of their owners.</p>
+  </div>
+</footer>
+
+</body>
+</html>
