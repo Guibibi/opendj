@@ -25,7 +25,7 @@ from controller_figure import numbered  # noqa: E402
 MIXXX_MANUAL = "https://manual.mixxx.org/2.4/en/hardware/controllers/{}"
 ISSUE_URL = "https://github.com/openwave-studio/opendj/issues/new?template=controller.yml"
 STATUS = {
-    "supported": "**Supported.** Tried on the hardware.",
+    "supported": "**Supported.** Every control is mapped. [Let us know]({}) if something misbehaves on yours.",
     "beta": "**Beta.** [Let us know]({}) if you run into any issues.",
     "planned": "**Coming soon.** openDJ doesn't have a finished mapping for this controller yet.",
 }
@@ -494,7 +494,8 @@ def main():
 
     index = front_matter("Supported controllers") + [
              "openDJ uses Mixxx's controller mappings, so these MIDI and USB HID controllers "
-             "load their mapping as soon as they're plugged in.", "",
+             "load their mapping as soon as they're plugged in. Browse them with photos, by "
+             "brand and type, on the [Gear page](https://opendj.app/gear/).", "",
              "## Popular controllers", "",
              "openDJ looks after these itself: each has a picture in the Controller Editor and "
              f"a guide. **Beta** ones are new: [let us know]({ISSUE_URL}) if you run into any "
