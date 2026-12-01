@@ -237,6 +237,32 @@ pub(crate) fn all_source_names() -> Vec<String> {
         .collect()
 }
 
+/// The external sources ready to use: a streaming service signed in or
+/// behind an add-on, and add-on sources with their settings filled in. The
+/// rail's "•••" menu offers only these (and any already shown); the rest
+/// wait on Settings › Sources.
+pub(crate) fn set_up_sources() -> Vec<String> {
+    let mut ready = Vec::new();
+    let mut behind = Vec::new();
+    for (mut plugin, info) in crate::sources::source_plugins() {
+        if let Some(service) = plugin.source().and_then(|s| s.catalog()) {
+            behind.push(service);
+        }
+        let config = crate::settings::plugin_config(plugin.manifest().id);
+        if !crate::sources::needs_setup(&plugin.settings(), &config) {
+            ready.push(info.name.to_string());
+        }
+    }
+    for &(_, name, id) in STREAMS.iter() {
+        let signed_in = crate::spotify::Saved::load(&format!("{id}.json"))
+            .is_some_and(|s| !s.refresh_token.is_empty());
+        if signed_in || behind.contains(&id) {
+            ready.push(name.to_string());
+        }
+    }
+    ready
+}
+
 /// The rail sources hidden on a fresh install: the streaming services not
 /// signed in, the stores (v0.6), OneLibrary, and add-on sources that still
 /// need setting up. Settings › Sources switches any of them on.
