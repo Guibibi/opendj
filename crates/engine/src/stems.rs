@@ -604,17 +604,45 @@ pub fn find(path: &Path) -> Option<StemSource> {
 const ALIGNED: &str = "aligned";
 
 /// Marks the stems in `dir` as made at the track's own rate, sample for
-/// sample with it.
+/// sample with it, and not on the Neural Engine (the mark says "2"; see
+/// [`from_the_neural_engine`]).
 pub(crate) fn mark_aligned(dir: &Path) {
-    let _ = std::fs::write(dir.join(ALIGNED), b"");
+    let _ = std::fs::write(dir.join(ALIGNED), b"2");
+}
+
+/// When HQ stems started running on the Neural Engine on Macs
+/// (2026-11-28 02:00 UTC). It computes only in fp16, and its stems came out
+/// audibly wrong (14 to 26 dB from the CPU's), so muting one left most of
+/// it in.
+const NEURAL_ENGINE_FROM: u64 = 1_795_831_200;
+
+/// Whether the stems in `dir` may have been separated on the Neural Engine:
+/// marked aligned with the old empty mark on a Mac since it was used. They
+/// are made again (on the GPU now).
+fn from_the_neural_engine(dir: &Path) -> bool {
+    if !cfg!(target_vendor = "apple") {
+        return false;
+    }
+    let mark = dir.join(ALIGNED);
+    let Ok(meta) = std::fs::metadata(&mark) else {
+        return false;
+    };
+    let made = meta
+        .modified()
+        .ok()
+        .and_then(|t| t.duration_since(std::time::UNIX_EPOCH).ok())
+        .map_or(0, |d| d.as_secs());
+    meta.len() == 0 && made >= NEURAL_ENGINE_FROM
 }
 
 /// Whether the stems in `dir` came from a separation that stretched tracks
 /// not at 44.1 kHz: before [`ALIGNED`] marks, HTDemucs was told every track
 /// was at 44.1 kHz, so its stems drifted off any other track and played
-/// over it. 44.1 kHz stems from then are fine; others are made again.
+/// over it. 44.1 kHz stems from then are fine; others are made again. So
+/// are stems the Neural Engine may have made.
 fn is_stale(dir: &Path, first: &Path) -> bool {
-    !dir.join(ALIGNED).is_file() && flac_rate(first).is_some_and(|r| r != 44_100)
+    (!dir.join(ALIGNED).is_file() && flac_rate(first).is_some_and(|r| r != 44_100))
+        || from_the_neural_engine(dir)
 }
 
 /// A FLAC file's sample rate, from its STREAMINFO block (always first).
@@ -1473,6 +1501,10 @@ mod tests {
         }
         mark_aligned(&dir);
         assert!(!is_stale(&dir, &file));
+        // The old empty mark, written since the Neural Engine was used: made
+        // again on a Mac only.
+        std::fs::write(dir.join(ALIGNED), b"").unwrap();
+        assert_eq!(is_stale(&dir, &file), cfg!(target_vendor = "apple"));
         let _ = std::fs::remove_dir_all(dir);
     }
 

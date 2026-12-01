@@ -25,10 +25,10 @@ use crate::track::Audio;
 
 /// The Spleeter weights (`scripts/models/convert_spleeter.py`).
 pub const SPLEETER: &str = "spleeter-4stems.safetensors";
-/// Spleeter as a Core ML package for the Neural Engine, zipped
+/// Spleeter as a Core ML package for Macs, zipped
 /// (`scripts/models/convert_spleeter_coreml.py`, from [`SPLEETER`]).
 pub const SPLEETER_COREML: &str = "spleeter-4stems.mlpackage.zip";
-/// HTDemucs's network as a Core ML package for the Neural Engine, zipped
+/// HTDemucs's network as a Core ML package for Macs, zipped
 /// (`scripts/models/convert_htdemucs_coreml.py`, from [`HTDEMUCS`]).
 pub const HTDEMUCS_COREML: &str = "htdemucs.mlpackage.zip";
 /// The HTDemucs weights.
@@ -160,7 +160,7 @@ const FROM_SPLEETER: [usize; 4] = [1, 2, 3, 0];
 pub(crate) enum SpleeterNet {
     /// Plain CPU matrix products.
     Cpu(spleeter::cpu::Net),
-    /// Core ML on the Neural Engine (Macs), several times faster.
+    /// Core ML on the CPU (Macs), several times faster.
     #[cfg(target_vendor = "apple")]
     CoreMl(spleeter::coreml::Net),
 }
@@ -179,8 +179,8 @@ impl spleeter::OneStem for SpleeterNet {
     fn estimate_stem(&self, stem: usize, magnitudes: &[f32]) -> Vec<f32> {
         match self {
             SpleeterNet::Cpu(n) => spleeter::OneStem::estimate_stem(n, stem, magnitudes),
-            // One program holds all four U-Nets; on the Neural Engine all
-            // four still beat one on the CPU.
+            // One program holds all four U-Nets; through Core ML all four
+            // still beat one on the plain CPU path.
             #[cfg(target_vendor = "apple")]
             SpleeterNet::CoreMl(n) => {
                 let size = 2 * spleeter::T * spleeter::F;
@@ -222,15 +222,19 @@ pub(crate) fn spleeter_net() -> Result<Arc<SpleeterNet>, String> {
 
 /// Spleeter through Core ML: the published package, unzipped and compiled
 /// for this Mac once (a folder named after the package's checksum, so a new
-/// package is compiled afresh), then loaded for the Neural Engine.
+/// package is compiled afresh), then loaded for the CPU. Not the Neural
+/// Engine: it computes only in fp16, and Spleeter's stems came out of it
+/// about 15 dB from the CPU path's (bass and other barely separated). On
+/// the CPU, Core ML still runs about 60x real time and leaves the GPU to
+/// the waveforms.
 #[cfg(target_vendor = "apple")]
 fn coreml_net() -> Result<spleeter::coreml::Net, String> {
     use spleeter::coreml::{Net, Units};
     let compiled = coreml_compiled(SPLEETER_COREML, "spleeter-4stems", false)?;
-    Net::load(&compiled, Units::NeuralEngine).or_else(|_| {
+    Net::load(&compiled, Units::Cpu).or_else(|_| {
         // This macOS can't read what an older one compiled.
         let compiled = coreml_compiled(SPLEETER_COREML, "spleeter-4stems", true)?;
-        Net::load(&compiled, Units::NeuralEngine)
+        Net::load(&compiled, Units::Cpu)
     })
 }
 
@@ -452,8 +456,9 @@ pub fn separate_hq_watched(
     let track = crate::decode::decode(path)?;
     let live = attach(live, &track);
     let live = live.as_ref().map(|(up, from)| (&**up, *from));
-    // On Macs, the Neural Engine first: faster than the GPU, and it leaves
-    // the GPU to the waveforms.
+    // On Macs, Core ML on the GPU first: about twice burn's speed, and it
+    // loads in a second. Not the Neural Engine: it computes only in fp16,
+    // and HTDemucs's stems came out of it 14 to 26 dB from the CPU's.
     #[cfg(target_vendor = "apple")]
     if coreml_hq_wanted() {
         let result = caught(|| {
@@ -513,7 +518,7 @@ pub fn separate_hq_watched(
 static COREML_HQ_FAILED: AtomicBool = AtomicBool::new(false);
 
 /// HTDemucs through Core ML, loaded once and kept: the first load on a Mac
-/// compiles it for the Neural Engine, which takes seconds.
+/// compiles it, which takes a second.
 #[cfg(target_vendor = "apple")]
 static COREML_HQ: Mutex<Option<opendj_separation::htdemucs::coreml::Net>> = Mutex::new(None);
 
@@ -524,7 +529,7 @@ fn coreml_hq_wanted() -> bool {
     !COREML_HQ_FAILED.load(Ordering::Relaxed) && std::env::var_os("OPENDJ_HTDEMUCS_GPU").is_none()
 }
 
-/// Runs `f` with HTDemucs through Core ML on the Neural Engine, loading it
+/// Runs `f` with HTDemucs through Core ML on the GPU, loading it
 /// first (downloading and compiling the package if needed) if it isn't yet.
 /// One at a time.
 #[cfg(target_vendor = "apple")]
@@ -535,10 +540,10 @@ fn with_coreml_hq<T>(
     let mut model = COREML_HQ.lock().unwrap_or_else(|e| e.into_inner());
     if model.is_none() {
         let compiled = coreml_compiled(HTDEMUCS_COREML, "htdemucs", false)?;
-        let net = Net::load(&compiled, Units::NeuralEngine).or_else(|_| {
+        let net = Net::load(&compiled, Units::Gpu).or_else(|_| {
             // This macOS can't read what an older one compiled.
             let compiled = coreml_compiled(HTDEMUCS_COREML, "htdemucs", true)?;
-            Net::load(&compiled, Units::NeuralEngine)
+            Net::load(&compiled, Units::Gpu)
         })?;
         *model = Some(net);
     }
@@ -576,7 +581,7 @@ fn with_gpu_model<T>(
 }
 
 /// Gets HTDemucs ready: on Macs through Core ML (loading it compiles it for
-/// the Neural Engine), else on the GPU, where it loads and compiles its
+/// the GPU), else on burn's GPU back end, where it loads and compiles its
 /// kernels for the model's shapes, which otherwise happens during the first separation
 /// and holds back its first stems by seconds. Does nothing without the
 /// downloaded model (it isn't downloaded for this) or once the GPU has
@@ -584,7 +589,7 @@ fn with_gpu_model<T>(
 /// Takes a few seconds; see [`crate::stems::warm_up_when_idle`].
 pub fn warm_up() {
     // On Macs, high-quality stems go through Core ML: loading it is the
-    // slow part (compiling for the Neural Engine, the first time).
+    // slow part (compiling it, the first time).
     #[cfg(target_vendor = "apple")]
     if coreml_hq_wanted() && model(HTDEMUCS_COREML).is_some() {
         if let Err(e) = caught(|| with_coreml_hq(|_| Ok(()))) {

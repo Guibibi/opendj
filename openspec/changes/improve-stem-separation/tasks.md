@@ -16,6 +16,7 @@
   - v1.0: HQ for a track on a deck runs playhead-first: HTDemucs takes its chunks from the deck's play position outwards, three ahead for each behind (`HtDemucs::separate_from`), with the same result as the whole track at once. Pausing is the background tasks panel's (#1008); no automatic pause on underruns yet
 - [x] 2.3 Instant stems on the Neural Engine by default on Apple machines when 1.4 pays off: the Core ML package from the `stem-models` release (SHA-256 pinned), compiled once into the cache, CPU path as the fallback
 - [x] 2.4 High-quality stems on the Neural Engine (Apple machines): the HTDemucs network as one fp16 Core ML program (`scripts/models/convert_htdemucs_coreml.py`, spectrograms and normalizing kept in Rust in fp32, `htdemucs::coreml::Net`), checked against burn and timed on a Mac with a Neural Engine, then used by default with burn on the GPU as the fallback
+  - v0.9.7: on a Mac's real Neural Engine (fp16 only) both models drifted far from the CPU path (Spleeter about 15 dB, HTDemucs 14 to 26 dB per stem), so a muted stem stayed audible. CI's Macs have no Neural Engine, so its checks ran on the CPU. Instant stems now run through Core ML on the CPU (about 60x real time) and HQ through Core ML on the GPU (about 20x); HQ caches the Neural Engine may have made are separated again
 
 ## 3. Engine
 
