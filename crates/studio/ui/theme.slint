@@ -101,3 +101,50 @@ export component Picker inherits Rectangle {
         }
     }
 }
+
+// A search field: a click anywhere in it starts typing, from the left.
+export component SearchBox inherits Rectangle {
+    in property <string> placeholder: "Search";
+    out property <string> text: input.text;
+    callback edited(string);
+    height: 26px;
+    border-radius: 3px;
+    background: Theme.bg;
+    border-width: 1px;
+    border-color: input.has-focus ? Theme.accent-dark : Theme.line;
+    TouchArea {
+        mouse-cursor: MouseCursor.text;
+        clicked => { input.focus(); }
+    }
+    // A magnifier.
+    Path {
+        x: 8px;
+        y: (parent.height - 12px) / 2;
+        width: 12px;
+        height: 12px;
+        viewbox-width: 12;
+        viewbox-height: 12;
+        stroke: Theme.dim;
+        stroke-width: 1.4px;
+        commands: "M 5 1 A 4 4 0 1 1 4.99 1 Z M 8 8 L 11 11";
+    }
+    if input.text == "": Text {
+        x: input.x;
+        height: parent.height;
+        text: root.placeholder;
+        color: Theme.faint;
+        font-size: 12px;
+        vertical-alignment: center;
+    }
+    input := TextInput {
+        x: 26px;
+        width: parent.width - 34px;
+        height: parent.height;
+        color: Theme.text;
+        font-size: 12px;
+        horizontal-alignment: left;
+        vertical-alignment: center;
+        single-line: true;
+        edited => { root.edited(self.text); }
+    }
+}

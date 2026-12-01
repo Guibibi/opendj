@@ -774,27 +774,46 @@ impl Controls {
     /// laying the set out again. The song's place afterwards; None (and
     /// nothing changes) when the edit's place isn't in the list.
     pub fn edit_tracklist(&self, edit: crate::tracklist::Edit) -> Option<usize> {
+        self.edit_tracklist_all(vec![edit])
+    }
+
+    /// Several Tracklist edits in turn, as one undo step: songs added
+    /// together undo together. None, and no change, when any of them
+    /// doesn't fit; else where the first one put its song.
+    pub fn edit_tracklist_all(&self, edits: Vec<crate::tracklist::Edit>) -> Option<usize> {
         use crate::tracklist::Edit as E;
-        let (n, has_deck) = self.set.lock().ok().map(|s| {
+        let (mut n, has_deck) = self.set.lock().ok().map(|s| {
             (
                 crate::tracklist::entries(&s).len(),
                 crate::tracklist::can_add(&s),
             )
         })?;
-        let fits = has_deck
-            && match &edit {
-                E::Move { from, to } => *from < n && *to <= n && *to != *from && *to != *from + 1,
-                E::Insert { at, .. } => *at <= n,
-                E::Swap { at, .. } => *at < n,
-            };
-        if !fits {
+        if !has_deck || edits.is_empty() {
             return None;
         }
-        let mut at = None;
+        for edit in &edits {
+            let fits = match edit {
+                E::Move { from, to } => *from < n && *to <= n && *to != *from && *to != *from + 1,
+                E::Insert { at, .. } => *at <= n,
+                E::Swap { at, .. } | E::Remove { at } => *at < n,
+            };
+            if !fits {
+                return None;
+            }
+            match edit {
+                E::Insert { .. } => n += 1,
+                E::Remove { .. } => n -= 1,
+                _ => {}
+            }
+        }
+        let mut first = None;
         self.edit_arrangements(|tracks, timeline| {
-            at = crate::tracklist::apply(tracks, timeline, edit);
+            for edit in edits {
+                let at = crate::tracklist::apply(tracks, timeline, edit);
+                first = first.or(at);
+            }
         });
-        at
+        first
     }
 
     /// Changes `track`'s Arrangement clips and lanes (an undo step), then
