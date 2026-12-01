@@ -3,7 +3,7 @@
 ### Requirement: Smart list rules
 Above a smart list's tracks a Rules row SHALL show one chip per rule, the field named above it and the value on it. A chip SHALL open a popover with an operator and a value picked as in the filter bar (ticks with counts, ranges, stars, keys, dates), never typed as search syntax, and Remove Rule; **+** SHALL add a rule on any field. The track list and its count SHALL follow each change at once, and Undo SHALL take a change back. Match all or any SHALL apply to the whole row. The filter bar SHALL use the same chip and popover. Terms a chip can't show SHALL stay as a Search text chip.
 The first chip SHALL be the scope, "In · …": Whole collection, Parent folder (the tracks in the lists under the folder the smart list sits in, following it when it moves), picked playlists or crates, or a stage. New Smart Playlist on a folder's or crate's menu SHALL start scoped to it.
-Save on the filter bar SHALL make a smart list named from its chips ("Electronic · 90-100 BPM"), open that name for editing and select the list, in the folder being browsed or at the top level.
+Save on the filter bar SHALL ask for the smart list's name and folder before making it: the name field suggests one from the chips ("Electronic · 90-100 BPM"), selected so typing replaces it, and the folder starts on the one being browsed or the top level. The new list SHALL then be selected.
 In the tree a smart list SHALL show its own icon and its count, with a small green dot when it follows the playing deck.
 
 #### Scenario: Build a list without typing syntax
@@ -20,4 +20,6 @@ In the tree a smart list SHALL show its own icon and its count, with a small gre
 
 #### Scenario: Save the filter bar
 - **WHEN** the filter bar has Genre Electronic and BPM 90-100 and the DJ presses Save
-- **THEN** a smart list named "Electronic · 90-100 BPM" appears with its name ready to edit, its Rules row shows the same two chips, and the header shows no search text
+- **THEN** a popover asks for a name, suggesting "Electronic · 90-100 BPM"
+- **WHEN** the DJ types "Downtempo dig" and presses Save
+- **THEN** the smart list "Downtempo dig" is selected, its Rules row shows the same two chips, and the header shows no search text
