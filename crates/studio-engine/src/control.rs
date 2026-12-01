@@ -765,6 +765,11 @@ impl Controls {
         )
     }
 
+    /// Whether the set has an audio track for songs to play on.
+    pub fn can_add_songs(&self) -> bool {
+        self.set.lock().is_ok_and(|s| crate::tracklist::can_add(&s))
+    }
+
     /// Reorders, adds or swaps a song in the tracklist (an undo step),
     /// laying the set out again. The song's place afterwards; None (and
     /// nothing changes) when the edit's place isn't in the list.
@@ -773,7 +778,7 @@ impl Controls {
         let (n, has_deck) = self.set.lock().ok().map(|s| {
             (
                 crate::tracklist::entries(&s).len(),
-                s.iter().any(|t| t.name != crate::tracklist::REFERENCE),
+                crate::tracklist::can_add(&s),
             )
         })?;
         let fits = has_deck
@@ -1728,8 +1733,6 @@ mod tests {
     fn a_tracklist_edit_is_one_undo_step() {
         use crate::arrangement::Placed;
         use crate::tracklist::Edit;
-        let set = crate::clip::demo_set();
-        let (_studio, c) = live(&set);
         let song = |name: &str, length: f64| {
             let mut clip = crate::clip::Clip::new(name, length, vec![]);
             clip.audio = Some(crate::clip::AudioClip {
@@ -1742,6 +1745,17 @@ mod tests {
             });
             Placed::new(0.0, length, clip)
         };
+        // Songs play on audio tracks only: the demo set has none.
+        let (_demo, c) = live(&crate::clip::demo_set());
+        let first = Edit::Insert {
+            at: 0,
+            placed: song("a", 64.0),
+        };
+        assert_eq!(c.edit_tracklist(first), None);
+        let decks: Vec<Track> = (1..=2)
+            .map(|n| Track::new(&format!("Deck {n}"), Sound::Audio, vec![None; SCENES]))
+            .collect();
+        let (_studio, c) = live(&decks);
         assert_eq!(
             c.edit_tracklist(Edit::Insert {
                 at: 0,

@@ -172,6 +172,8 @@ component Chip inherits Rectangle {
 export component TracklistPanel inherits Rectangle {
     in property <[TlRow]> rows;
     in property <string> summary;
+    // Shown while the list is empty.
+    in property <string> empty-note;
     in property <[ColRow]> songs;
     in property <string> col-count;
     in property <string> col-note;
@@ -331,7 +333,7 @@ export component TracklistPanel inherits Rectangle {
                         x: 16px;
                         y: 16px;
                         width: parent.width - 32px;
-                        text: "Drag songs here from the Collection below to start a set.";
+                        text: root.empty-note;
                         color: Theme.faint;
                         font-size: 11px;
                         wrap: word-wrap;

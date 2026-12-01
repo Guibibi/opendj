@@ -46,6 +46,13 @@ pub fn entries(tracks: &[Track]) -> Vec<Entry> {
     out
 }
 
+/// Whether the set has an audio track (not the Reference) for songs.
+pub fn can_add(tracks: &[Track]) -> bool {
+    tracks
+        .iter()
+        .any(|t| t.name != REFERENCE && t.sound == crate::clip::Sound::Audio)
+}
+
 /// A song lifted out of the Arrangement to be laid out again.
 #[derive(Clone, Debug)]
 pub struct Item {
@@ -103,10 +110,18 @@ pub fn apply(tracks: &mut [Track], timeline: &mut Timeline, edit: Edit) -> Optio
     let mut decks: Vec<usize> = list.iter().map(|e| e.track).collect();
     decks.sort_unstable();
     decks.dedup();
-    if decks.is_empty() {
-        // An empty set: the first non-Reference track takes the first song.
-        decks.extend(tracks.iter().position(|t| t.name != REFERENCE));
+    // A mix takes two decks: with fewer in use, the next audio tracks join
+    // in. Songs only play on audio tracks.
+    while decks.len() < 2 {
+        let spare = tracks.iter().enumerate().position(|(i, t)| {
+            t.name != REFERENCE && !decks.contains(&i) && t.sound == crate::clip::Sound::Audio
+        });
+        match spare {
+            Some(i) => decks.push(i),
+            None => break,
+        }
     }
+    decks.sort_unstable();
     let first = decks.first().copied()?;
     match &edit {
         Edit::Move { from, to } if *from >= list.len() || *to > list.len() => return None,
@@ -170,6 +185,11 @@ pub fn apply(tracks: &mut [Track], timeline: &mut Timeline, edit: Edit) -> Optio
             at
         }
     };
+    // The deck the first song was on stays first.
+    if let Some(e) = list.first() {
+        let k = decks.iter().position(|&d| d == e.track).unwrap_or(0);
+        decks.rotate_left(k);
+    }
     lay_out(tracks, timeline, &decks, first, origin, items);
     Some(at)
 }
@@ -421,6 +441,25 @@ mod tests {
                 .map(|p| p.length),
             Some(40.0)
         );
+    }
+
+    #[test]
+    fn songs_added_to_an_empty_set_take_turns_on_two_decks() {
+        let a = Track::new("1 Audio", Sound::Audio, vec![]);
+        let b = Track::new("2 Audio", Sound::Audio, vec![]);
+        let (mut tracks, mut t) = (vec![a, b], Timeline::default());
+        for (k, name) in ["one", "two", "three"].iter().enumerate() {
+            apply(
+                &mut tracks,
+                &mut t,
+                Edit::Insert {
+                    at: k,
+                    placed: song(name, 0.0, 64.0),
+                },
+            );
+        }
+        let decks: Vec<usize> = order(&tracks).into_iter().map(|o| o.2).collect();
+        assert_eq!(decks, [0, 1, 0]);
     }
 
     #[test]

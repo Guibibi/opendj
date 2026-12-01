@@ -55,6 +55,31 @@ thread_local! {
 /// The demo set's tempo.
 const TEMPO: f64 = 124.0;
 
+/// Starts the studio with a new mixed set (File › New Mixed Set).
+const NEW_MIX: &str = "--new-mix";
+
+/// A new mixed set: two empty audio tracks, the decks songs are dragged
+/// onto from the Tracklist.
+fn mix_set() -> Vec<clip::Track> {
+    (1..=2)
+        .map(|n| {
+            let mut t =
+                clip::Track::new(&format!("Deck {n}"), clip::Sound::Audio, vec![None; SCENES]);
+            t.color = Some([0x5d8cc9, 0xff8a65][n - 1]);
+            t
+        })
+        .collect()
+}
+
+/// A set of audio tracks with nothing in the Session: one for mixing,
+/// which opens on the Arrangement and the Tracklist.
+fn is_mix_set(tracks: &[clip::Track]) -> bool {
+    !tracks.is_empty()
+        && tracks
+            .iter()
+            .all(|t| t.sound == clip::Sound::Audio && t.slots.iter().all(Option::is_none))
+}
+
 const TRACK_COLORS: [u32; TRACKS] = [0xff8a65, 0x4fc3f7, 0xb69cff, 0xf48fb1];
 
 fn color(rgb: u32) -> Color {
@@ -110,7 +135,7 @@ fn main() {
             let path = args.get(1).map(String::as_str).unwrap_or("push.png");
             std::process::exit(check::push_preview(path));
         }
-        Some(path) if !path.starts_with("--") => {}
+        Some(path) if !path.starts_with("--") || path == NEW_MIX => {}
         Some(other) => {
             eprintln!(
                 "unknown option {other}; use a .als file, --check, --render <file.wav>, --link-check, --als-info <file.als> or --push-preview <file.png>"
@@ -120,6 +145,14 @@ fn main() {
         None => {}
     }
     let opened = match args.first() {
+        Some(flag) if flag == NEW_MIX => Opened {
+            tracks: mix_set(),
+            tempo: TEMPO,
+            returns: vec![("A Return".into(), 0), ("B Return".into(), 0)],
+            note: String::new(),
+            doc: Doc::new("Mixed set".into(), None),
+            timeline: Default::default(),
+        },
         Some(path) => match open_set(Path::new(path)) {
             Ok(o) => o,
             Err(e) => {
@@ -278,6 +311,7 @@ fn run_ui(opened: Opened) -> Result<(), slint::PlatformError> {
         doc,
         timeline,
     } = opened;
+    let mixing = is_mix_set(&set);
     let chosen = settings::audio();
     let rate = audio::rate(&chosen);
     // Drum Racks' samples, at the rate the studio runs at.
@@ -312,12 +346,14 @@ fn run_ui(opened: Opened) -> Result<(), slint::PlatformError> {
     studio.link = Some(link_clock);
     // The sound card input is for audio tracks and External Instruments: a
     // set without them (the demo) never asks for the microphone.
-    let wants_input = set.iter().any(|t| {
-        t.sound == clip::Sound::Audio
-            || t.devices
-                .iter()
-                .any(|d| matches!(d.builtin, Some(devices::Settings::External(_))))
-    });
+    // A mixed set's decks play files, so it doesn't ask either.
+    let wants_input = !mixing
+        && set.iter().any(|t| {
+            t.sound == clip::Sound::Audio
+                || t.devices
+                    .iter()
+                    .any(|d| matches!(d.builtin, Some(devices::Settings::External(_))))
+        });
     let audio = audio::Audio::start(studio, &chosen, wants_input);
     ui(
         set, &returns, audio, chosen, remote, link, note, doc, timeline,
@@ -503,6 +539,7 @@ fn ui(
     timeline: opendj_studio_engine::arrangement::Timeline,
 ) -> Result<(), slint::PlatformError> {
     let rate = audio.rate;
+    let mixing = is_mix_set(&set);
     let channels = Rc::new(Cell::new(Channels {
         inputs: audio.in_channels,
         outputs: audio.out_channels,
@@ -624,6 +661,7 @@ fn ui(
                 // Open…, unless there are changes to save first.
                 0 => {
                     if f.borrow().saved != set_text(&c, &returns) {
+                        win.set_confirm_then(3);
                         win.set_confirm_open(true);
                     } else {
                         ask_open(&w);
@@ -648,6 +686,16 @@ fn ui(
                 }
                 // From the unsaved-changes question: open without saving.
                 3 => ask_open(&w),
+                // New Mixed Set, unless there are changes to save first.
+                4 => {
+                    if f.borrow().saved != set_text(&c, &returns) {
+                        win.set_confirm_then(5);
+                        win.set_confirm_open(true);
+                    } else {
+                        win.invoke_open_path(NEW_MIX.into());
+                    }
+                }
+                5 => win.invoke_open_path(NEW_MIX.into()),
                 _ => {}
             }
         });
@@ -815,7 +863,10 @@ fn ui(
             }
         });
     }
-    window.set_arrangement_shown((0..n).any(|t| !controls.arrangement(t).is_empty()));
+    window.set_arrangement_shown(mixing || (0..n).any(|t| !controls.arrangement(t).is_empty()));
+    if mixing {
+        window.set_left_tab(1);
+    }
     {
         let (c, v) = (controls.clone(), view.clone());
         window.on_arr_locate(move |b| {

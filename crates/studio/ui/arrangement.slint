@@ -417,6 +417,7 @@ export component ArrangementView inherits Rectangle {
             property <int> mode: -1;
             property <float> d: 0;
             property <bool> moving: false;
+            property <length> press-x;
             x: c.x + ((mode == 0 || mode == 1) ? d * root.ppb * 1px : 0);
             y: c.y;
             width: max(3px, c.w + (mode == 1 ? -d * root.ppb * 1px : (mode == 2 ? d * root.ppb * 1px : 0)));
@@ -514,6 +515,9 @@ export component ArrangementView inherits Rectangle {
                 mouse-cursor: self.mouse-x < 6px || self.mouse-x > self.width - 6px ? ew-resize : default;
                 pointer-event(e) => {
                     if e.kind == PointerEventKind.down && e.button == PointerEventButton.left {
+                        // In the window: the clip moves under the pointer
+                        // while it is dragged, so its own x would shake.
+                        clip.press-x = self.absolute-position.x + self.mouse-x;
                         clip.d = 0;
                         clip.moving = false;
                         root.select-clip(c.track, c.index);
@@ -551,8 +555,9 @@ export component ArrangementView inherits Rectangle {
                     if clip.mode < 0 {
                         return;
                     }
-                    let raw = (self.mouse-x - self.pressed-x) / 1px / root.ppb;
-                    if abs((self.mouse-x - self.pressed-x) / 1px) > 2 {
+                    let dx = self.absolute-position.x + self.mouse-x - clip.press-x;
+                    let raw = dx / 1px / root.ppb;
+                    if abs(dx / 1px) > 2 {
                         clip.moving = true;
                     }
                     if clip.mode == 0 || clip.mode == 1 {

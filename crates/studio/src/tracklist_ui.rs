@@ -140,6 +140,14 @@ pub fn refresh(w: &AppWindow, c: &Controls, v: &View, p: &mut Panel, tempo: f64)
         }
         .into(),
     );
+    w.set_tl_empty(
+        if c.can_add_songs() {
+            "Drag songs here from the Collection below to start a set."
+        } else {
+            "Songs play on audio tracks, and this set has none: start one with File › New Mixed Set."
+        }
+        .into(),
+    );
     sync(w.get_tl_rows(), rows, |m| w.set_tl_rows(m));
 
     // The chips: around the selected song, else the last one.
@@ -305,6 +313,9 @@ pub fn dropped(w: &AppWindow, c: &Arc<Controls>, p: &Panel, tempo: f64, playing:
             if let Some(at) = c.edit_tracklist(Edit::Move { from, to }) {
                 after_edit(w, c, at, playing);
             }
+        }
+        Some(Drop::Add { .. }) if !c.can_add_songs() => {
+            w.set_tl_busy("Songs need audio tracks: File › New Mixed Set".into());
         }
         Some(Drop::Add { song, at, swap }) => {
             let note = format!("Reading {}…", song.title);

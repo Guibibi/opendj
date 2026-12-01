@@ -600,6 +600,7 @@ component FileMenu inherits Pill {
                     { name: "Open…", keys: root.mod-key + "O" },
                     { name: "Save", keys: root.mod-key + "S" },
                     { name: "Save As…", keys: "⇧" + root.mod-key + "S" },
+                    { name: "New Mixed Set", keys: "" },
                 ]: Rectangle {
                     height: 24px;
                     background: ia.has-hover ? Theme.select : transparent;
@@ -620,7 +621,8 @@ component FileMenu inherits Pill {
                             vertical-alignment: center;
                         }
                     }
-                    ia := TouchArea { clicked => { root.action(i); } }
+                    // New Mixed Set is the app's action 4 (3 opens).
+                    ia := TouchArea { clicked => { root.action(i == 3 ? 4 : i); } }
                 }
             }
         }
@@ -2140,6 +2142,8 @@ export component AppWindow inherits Window {
     in property <string> set-name;
     in property <string> mod-key: "Ctrl+";
     in-out property <bool> confirm-open;
+    // What the question leads to without saving: 3 Open…, 5 a new mixed set.
+    in-out property <int> confirm-then: 3;
     // File menu: 0 Open…, 1 Save, 2 Save As…, 3 Open… without saving.
     callback file(int);
     callback save-to(string);
@@ -2223,6 +2227,7 @@ export component AppWindow inherits Window {
     // The Tracklist and its Collection pane (see tracklist.slint).
     in property <[TlRow]> tl-rows;
     in property <string> tl-summary;
+    in property <string> tl-empty;
     // A song being read before it goes in, or why it couldn't.
     in property <string> tl-busy;
     in property <[ColRow]> col-songs;
@@ -2512,6 +2517,7 @@ export component AppWindow inherits Window {
                     vertical-stretch: 1;
                     rows: root.tl-rows;
                     summary: root.tl-summary;
+                    empty-note: root.tl-empty;
                     songs: root.col-songs;
                     col-count: root.col-count;
                     col-note: root.col-note;
@@ -3149,7 +3155,7 @@ export component AppWindow inherits Window {
         answer(a) => {
             root.confirm-open = false;
             if a == 0 { root.file(1); }
-            if a == 1 { root.file(3); }
+            if a == 1 { root.file(root.confirm-then); }
         }
     }
 }
