@@ -1,13 +1,18 @@
 ## ADDED Requirements
 
 ### Requirement: Smart list rules
-Edit Rules… on a smart list, and New Smart Playlist, SHALL open a rule editor over the browser: the list's name, Match all or any, one row per rule (field, operator, value), + Rule, + Group for one level of rules with their own all or any, and Limit to N tracks picked by a sort. Values SHALL be picked as in the filter bar, never typed as search syntax. While editing, the track list SHALL show what the rules find, with a count; Save keeps the rules and Cancel leaves the list as it was. "As search text" SHALL show the search the rules make and accept edits to it; terms the rows can't show SHALL stay as a Search text row.
-In the tree a smart list SHALL show its own icon and its count, with a small green dot when it follows the playing deck. Above a smart list's tracks the header SHALL show its rules in short with Edit Rules….
+Above a smart list's tracks a Rules row SHALL show one chip per rule, the field named above it and the value on it. A chip SHALL open a popover with an operator and a value picked as in the filter bar (ticks with counts, ranges, stars, keys, dates), never typed as search syntax, and Remove Rule; **+** SHALL add a rule on any field. The track list and its count SHALL follow each change at once, and Undo SHALL take a change back. Match all or any SHALL apply to the whole row. The filter bar SHALL use the same chip and popover. Terms a chip can't show SHALL stay as a Search text chip.
+The first chip SHALL be the scope, "In · …": Whole collection, Parent folder (the tracks in the lists under the folder the smart list sits in, following it when it moves), picked playlists or crates, or a stage. New Smart Playlist on a folder's or crate's menu SHALL start scoped to it.
+In the tree a smart list SHALL show its own icon and its count, with a small green dot when it follows the playing deck.
 
 #### Scenario: Build a list without typing syntax
-- **WHEN** the DJ adds a BPM rule "is between 124 and 128" and a Genre rule "is any of Melodic House, Deep House" and presses Save
-- **THEN** the smart list holds those tracks and its search reads `bpm:124-128 (genre:="Melodic House" | genre:="Deep House")`
+- **WHEN** the DJ adds a BPM chip "is between 124 and 128" and ticks Melodic House and Deep House on a Genre chip
+- **THEN** the list shows those tracks at once and its search reads `bpm:124-128 (genre:="Melodic House" | genre:="Deep House")`
 
-#### Scenario: Preview before saving
-- **WHEN** the DJ changes a Rating rule from 4 to 5 stars in the editor
-- **THEN** the track list and count behind the editor change at once, and Cancel brings the list back as it was
+#### Scenario: A smart list inside a crate
+- **WHEN** the DJ picks New Smart Playlist on the crate "Yoga" and adds a BPM chip "less than 100"
+- **THEN** the new list's first chip reads "In · Yoga" and it holds only Yoga tracks under 100 BPM
+
+#### Scenario: Parent folder follows a move
+- **WHEN** a smart list scoped to Parent folder is moved from "Yoga sets" into "Gigs"
+- **THEN** it now finds tracks from the lists in "Gigs"
