@@ -1155,14 +1155,28 @@ impl OpenDjMapping {
                                 },
                             );
                         }
-                        None => push(
-                            &mut m,
-                            row.midi.key(),
-                            Input {
+                        None => {
+                            let input = Input {
                                 options: Options::new(bits),
                                 ..input
-                            },
-                        ),
+                            };
+                            // A controller that lets go with a Note Off
+                            // sends it on its own status: the row hears it
+                            // as the release, so CUE, bend and hot cues
+                            // learned on a pad let go. Over a base, the
+                            // note-on row took the base's own note-off
+                            // binding away above. A file standing alone
+                            // (a Mixxx mapping read in) says its note-offs
+                            // itself.
+                            let off = (0x80 | (row.midi.status & 0x0F), row.midi.number);
+                            if base.is_some()
+                                && row.midi.status & 0xF0 == 0x90
+                                && !own_messages.contains(&off)
+                            {
+                                push(&mut m, off, input.clone());
+                            }
+                            push(&mut m, row.midi.key(), input)
+                        }
                     }
                 }
                 Action::Js { function, group } => push(
@@ -1306,6 +1320,27 @@ mod tests {
         let built = m.build(None, Path::new("."));
         assert_eq!(built.inputs[&(0x9E, 0x0F)].len(), 2);
         assert_eq!(built.inputs[&(0x8E, 0x0F)].len(), 2);
+    }
+
+    /// Over a base, a control bound to a note hears that note's Note Off
+    /// too, so a pad learned for CUE lets go of the preview when released.
+    #[test]
+    fn bound_notes_hear_their_note_off() {
+        let dir = crate::default_mappings_dir().expect("bundled mappings");
+        let base = Mapping::load(&dir.join("Pioneer-DDJ-FLX4.midi.xml")).unwrap();
+        let mut m = OpenDjMapping::new("Pads");
+        m.rows = vec![Row::bind(
+            Midi::new(0x9F, 0x7E),
+            "[Channel1],cue_default",
+            &[],
+        )];
+        let built = m.build(Some(&base), &dir);
+        let off = &built.inputs[&(0x8F, 0x7E)];
+        assert_eq!(off.len(), 1);
+        assert_eq!(
+            (off[0].group.as_str(), off[0].key.as_str()),
+            ("[Channel1]", "cue_default")
+        );
     }
 
     #[test]
