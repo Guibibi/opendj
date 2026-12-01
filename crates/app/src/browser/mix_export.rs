@@ -98,7 +98,7 @@ impl Browser {
         }
     }
 
-    fn set_mix_status(&self, text: &str) {
+    pub(super) fn set_mix_status(&self, text: &str) {
         if let Some(app) = self.app.upgrade() {
             app.global::<FilesUi>().set_mix_status(text.into());
         }
@@ -360,6 +360,12 @@ struct Tracklist {
     decoders: Vec<Decoder>,
     sections: Vec<Section>,
     total: f64,
+}
+
+/// The tracklist of the recording at `path` and how long it runs, from
+/// the `.cue` beside it.
+pub(super) fn sections(path: &Path) -> Result<(Vec<Section>, f64), String> {
+    tracklist(path).map(|t| (t.sections, t.total))
 }
 
 fn tracklist(path: &Path) -> Result<Tracklist, String> {

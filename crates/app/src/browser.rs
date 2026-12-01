@@ -76,6 +76,7 @@ mod up_next;
 mod usb;
 mod views;
 mod wanted;
+mod youtube_chapters;
 
 pub use filters::{with_crates, DEFAULT_PINNED};
 pub use lyrics::wave::set_shown as set_wave_lyrics;
@@ -817,6 +818,7 @@ pub struct Browser {
     /// Export to USB's dialog and export.
     usb: usb::State,
     playlist_files: playlist_files::State,
+    youtube_chapters: youtube_chapters::State,
     stem_files: stem_files::State,
     inbox_albums: inbox_albums::InboxAlbums,
     rekordbox_xml: rekordbox_xml::State,
@@ -1545,6 +1547,7 @@ impl Browser {
             analysis_shown: Default::default(),
             usb: Default::default(),
             playlist_files: Default::default(),
+            youtube_chapters: Default::default(),
             stem_files: Default::default(),
             inbox_albums: inbox_albums::InboxAlbums::new(),
             rekordbox_xml: Default::default(),
@@ -2314,6 +2317,7 @@ impl Browser {
         Self::install_usb_export(app, &edit, &with);
         Self::install_spotify_export(&edit, &with);
         Self::install_playlist_files(&edit, &with);
+        Self::install_youtube_chapters(&edit, &with);
         Self::install_stem_files(&edit, &with);
         Self::install_rekordbox_xml(&edit, &with);
     }
@@ -5778,6 +5782,8 @@ impl Browser {
                 mixcloud: self.tree == MIXED_SETS,
                 rekordbox: node.is_some() && self.rekordbox_exportable(self.current_node),
                 stems: analysable,
+                youtube: (self.tree == COLLECTION && kind == KIND_HISTORY)
+                    || self.tree == MIXED_SETS,
             });
             let name = match self.nodes.get(self.current_node) {
                 Some(n) => n.title.clone().unwrap_or_else(|| n.name.clone()),

@@ -554,6 +554,9 @@ export global LibraryEdit {
     // Sends the tree's row `row` (a list or history session) to Spotify as
     // a new playlist, in its order.
     callback export-spotify(row: int);
+    // Saves the history session at sidebar row `folder`, or the mixed set
+    // at track row `track` in Recordings, as YouTube chapters.
+    callback export-youtube-chapters(folder: int, track: int);
     // Saves the list, folder, history session, album or mixed set at a
     // sidebar row as M3U8 files; asks where first.
     callback export-m3u(row: int);

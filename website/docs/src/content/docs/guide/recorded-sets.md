@@ -14,6 +14,11 @@ Right-click a recording in **Mixed Sets** for:
   Automix (below).
 - **Export for Mixcloud…** and **Upload to Mixcloud**, as before.
 
+With a recording picked, **File › Export › YouTube Chapters…** writes its
+tracklist beside it as chapters for a video's description. A History
+session can be exported the same way, timed from when each track was
+played, for a set you streamed or filmed without recording it.
+
 A History session's menu also has **Open in Studio**, for the recording
 made during that session.
 

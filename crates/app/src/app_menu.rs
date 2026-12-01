@@ -28,6 +28,8 @@ pub enum Action {
     ExportRekordboxXml,
     ExportMixcloud,
     ExportStemFiles,
+    /// A history set's or recording's tracklist as YouTube chapters.
+    ExportYoutubeChapters,
     RecordMix,
     MiniPlayer,
     KaraokeScreen,
@@ -90,7 +92,7 @@ pub const UPDATE_CHECK: &str = "update_check";
 const USER_GUIDE: &str = "https://opendj.app/docs";
 
 impl Action {
-    const ALL: [Action; 37] = [
+    const ALL: [Action; 38] = [
         Action::Settings,
         Action::Quit,
         Action::Undo,
@@ -129,6 +131,7 @@ impl Action {
         Action::Remote,
         Action::OpenLiveSet,
         Action::WaveformLook,
+        Action::ExportYoutubeChapters,
     ];
 
     /// Its number, as the ☰ menu and the macOS menu items carry it.
@@ -258,6 +261,11 @@ pub const MENUS: &[Menu] = &[
                     Entry::Item {
                         action: Action::ExportMixcloud,
                         title: "Mixcloud…",
+                        key: None,
+                    },
+                    Entry::Item {
+                        action: Action::ExportYoutubeChapters,
+                        title: "YouTube Chapters…",
                         key: None,
                     },
                 ],
@@ -464,6 +472,7 @@ fn in_edition(action: Action) -> bool {
                 | Action::ExportRekordboxXml
                 | Action::ExportMixcloud
                 | Action::ExportStemFiles
+                | Action::ExportYoutubeChapters
                 | Action::KaraokeScreen
                 | Action::CheckForUpdates
         )
@@ -651,6 +660,11 @@ pub fn run(app: &AppWindow, action: Action) {
             .invoke_export_stem_files(app.get_current_folder()),
         // The mixed set picked in Recordings.
         Action::ExportMixcloud => crate::export_mixcloud(app),
+        // The history set picked in the sidebar, or the mixed set picked
+        // in Recordings.
+        Action::ExportYoutubeChapters => app
+            .global::<LibraryEdit>()
+            .invoke_export_youtube_chapters(app.get_current_folder(), app.get_current_track()),
         // [Recording],toggle_recording, as the REC button and controllers.
         Action::MiniPlayer => app.invoke_mini_player(),
         Action::KaraokeScreen => {
@@ -793,14 +807,23 @@ pub struct Exports {
     pub mixcloud: bool,
     pub rekordbox: bool,
     pub stems: bool,
+    pub youtube: bool,
 }
 
 /// Greys File › Export's items out or back in.
 pub fn set_exports(e: Exports) {
     thread_local! {
-        static LAST: std::cell::Cell<Option<[bool; 6]>> = const { std::cell::Cell::new(None) };
+        static LAST: std::cell::Cell<Option<[bool; 7]>> = const { std::cell::Cell::new(None) };
     }
-    let now = [e.m3u, e.usb, e.spotify, e.mixcloud, e.rekordbox, e.stems];
+    let now = [
+        e.m3u,
+        e.usb,
+        e.spotify,
+        e.mixcloud,
+        e.rekordbox,
+        e.stems,
+        e.youtube,
+    ];
     if LAST.with(|l| l.replace(Some(now))) == Some(now) {
         return;
     }
@@ -810,6 +833,7 @@ pub fn set_exports(e: Exports) {
     set_item(Action::ExportMixcloud, None, e.mixcloud);
     set_item(Action::ExportRekordboxXml, None, e.rekordbox);
     set_item(Action::ExportStemFiles, None, e.stems);
+    set_item(Action::ExportYoutubeChapters, None, e.youtube);
 }
 
 fn default_title(action: Action) -> String {
@@ -888,7 +912,7 @@ mod tests {
             .iter()
             .filter(|l| l.parent == export as i32 && l.kind == 0)
             .collect();
-        assert_eq!(inside.len(), 6);
+        assert_eq!(inside.len(), 7);
         // Settings… and Quit sit in the ☰ list itself, under the menus.
         for a in [Action::Settings, Action::Quit] {
             let line = lines.iter().find(|l| l.action == a.id()).unwrap();
