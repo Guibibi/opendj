@@ -197,7 +197,19 @@ export global Theme {
     // the pointer in lilac.
     out property <color> menu-current-text: root.text;
     out property <color> menu-hover-text: root.lilac-text;
-    out property <length> pad-radius: 4px;
+    out property <length> pad-radius: 3px;
+    // The deck pads: a dark tile, lighter while it plays, darker while
+    // empty; an empty pad's line; the pad page tabs' strip and the open tab.
+    out property <color> pad-fill: root.light ? #ffffff : #1f2022;
+    out property <color> pad-fill-hover: root.light ? #f6f5fa : #242527;
+    out property <color> pad-fill-lit: root.light ? #ebe7f7 : #2c2c32;
+    out property <color> pad-fill-empty: root.light ? #f6f5f9 : #1a1b1d;
+    out property <color> pad-line-empty: root.light ? #dedce6 : #26272a;
+    out property <color> pad-text: root.light ? #5d5b69 : #9a9aa0;
+    out property <color> tab-strip: root.light ? #ebeaf0 : #111113;
+    out property <color> tab-on: root.light ? #ffffff : #3a3a40;
+    // Small buttons and pills on the deck (SYNC, the loop unit).
+    out property <length> small-radius: 4px;
     out property <length> font-small: 10px;
     out property <length> font-normal: 13px;
     out property <length> font-large: 17px;

@@ -938,6 +938,10 @@ impl Deck {
         if by != 0.0 {
             self.grid_edit = Some((GridEdit::Drag(by), self.seconds()));
         }
+        let bpm = take_value(&self.c.grid_set_bpm);
+        if bpm.is_finite() && (20.0..=300.0).contains(&bpm) {
+            self.grid_edit = Some((GridEdit::SetTempo(bpm), self.seconds()));
+        }
         for action in actions.into_iter().flatten() {
             let enabled = self.c.loop_enabled.get_bool();
             let size = self.c.beatloop_size.get();
@@ -7386,6 +7390,24 @@ mod tests {
         // The third tap gives the tempo, rounded to a whole BPM; the fourth
         // agrees, so changes nothing.
         assert_eq!(taps, [96.0]);
+
+        // A typed BPM sets the track's tempo as it is, once.
+        ctl("beats_set_bpm").set(123.4);
+        run(&mut engine, 0.02);
+        run(&mut engine, 0.02);
+        let typed: Vec<_> = input
+            .collect_garbage()
+            .into_iter()
+            .filter_map(|r| match r {
+                Returned::GridEdit {
+                    edit: GridEdit::SetTempo(bpm),
+                    ..
+                } => Some(bpm),
+                _ => None,
+            })
+            .collect();
+        assert_eq!(typed, [123.4]);
+        assert_eq!(ctl("beats_set_bpm").get(), 0.0);
 
         // reloop_exit is Mixxx's old name for reloop_toggle.
         ctl("beatloop_2_activate").set_bool(true);

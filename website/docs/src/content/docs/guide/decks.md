@@ -14,12 +14,12 @@ In 2-Deck each deck runs, from the outer edge in:
 
 - **The tempo column**: the tempo % on top (click it for the
   [tempo panel](#tempo-panel-and-range), with fine steps), the tempo
-  fader, and **SYNC** at the bottom, in line with **PLAY** and **CUE**. The
-  0 notch beside the fader glides the tempo back to the track's own. A lilac line
-  down the fader means [key lock](#keys) is on; right-click the fader to
-  switch it.
-- **The pads**, with their tabs on top (see [Pads](pads.md)).
-- **The LOOP column** (see [Looping](looping.md)).
+  fader, and a slim **SYNC** right under it. The 0 notch on the fader's
+  outer side glides the tempo back to the track's own. The padlock on its
+  inner side is [key lock](#keys): lilac while on, and a click switches it.
+- **The pads**, with their tabs on top (see [Pads](pads.md)), and the loop
+  box under them (see [Looping](looping.md)). On a wide window each deck
+  shows two pad pages side by side.
 - **The jog wheel**, with **CUE** and **PLAY** under it, next to the mixer.
   Drag round its rim to bend the tempo, and scroll over it to nudge. It
   shows the tempo %, the BPM, and the time played and left.
@@ -331,13 +331,24 @@ deck plays, or hold SHIFT and PLAY on the DDJ-FLX4.
 
 ## Tempo panel and range
 
-Click a deck's tempo % (under the BPM in 2-Deck and 2-Deck Basic, under
-the BPM in a 4-Deck strip) for its tempo menu. In 2-Deck and 2-Deck Basic
-it has a short tempo slider with fine **−** and **+**, **KEY LOCK**,
-**QUANTIZE** and **RESET**; in 4-Deck, **KEY LOCK**, **QUANTIZE** and
-**RESET**. **RESET** puts the tempo back to the track's own.
+Click a deck's tempo % (over the tempo fader in 2-Deck, beside SYNC in
+2-Deck Basic, under the BPM in a 4-Deck strip) for its tempo menu. In
+2-Deck and 2-Deck Basic it has two sides:
 
-**Range** at the bottom shows how far the tempo fader goes either way, and a
+- **Tempo**: the BPM and tempo %, the tempo fader on its side with fine
+  **−** and **+**, **Key lock**, **Range** and **Reset** (back to the
+  track's own tempo).
+- **Edit BPM**: the track's own BPM, for when the beat grid is wrong.
+  **/2** and **×2** halve or double it, click the number to type one, and
+  **Tap** sets it as you tap along (the T key does too). **Grid** picks
+  **Auto** (follows the music where its tempo drifts), **Fixed** (one BPM)
+  or **Flexible** (keeps every anchor). Changes wait for **Apply**;
+  **Reset** puts back the grid analysis found. Custom controller mappings
+  can set a track's BPM with **beats_set_bpm** (for example `124`).
+
+In 4-Deck the menu has **KEY LOCK**, **QUANTIZE** and **RESET**.
+
+**Range** shows how far the tempo fader goes either way, and a
 click lists the ranges: **4%**, **6%**, **8%**, **10%**, **16%**, **24%**,
 **50%** and **100%**, the current one ticked. The new range applies to that
 deck straight away and the tempo stays where it is: the fader moves to
@@ -388,9 +399,9 @@ quantize starts on for every deck.
 
 ## Keys
 
-**Key lock** shows on the tempo fader: while its line is lilac, moving
-the fader keeps the track's key. It's on from the start; right-click the
-tempo fader to switch it off and on (**Settings › Decks › Key lock on at
+**Key lock** is the padlock beside the tempo fader: while it's lilac, moving
+the fader keeps the track's key. It's on from the start; click the padlock
+(or right-click the tempo fader) to switch it off and on (**Settings › Decks › Key lock on at
 start** sets how decks start). The **+** and **−**
 beside the deck's key shift it a semitone at a time, and clicking the key
 lists every shift with the key it gives.

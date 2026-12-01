@@ -368,6 +368,7 @@ fn deck_function(key: &str, target: &str) -> Function {
         "beats_translate_earlier" => ("Tempo & sync", "Move grid earlier"),
         "beats_translate_later" => ("Tempo & sync", "Move grid later"),
         "beats_translate_by" => ("Tempo & sync", "Move grid by seconds"),
+        "beats_set_bpm" => ("Tempo & sync", "Set the track BPM"),
         "keylock" => ("Key", "Key lock"),
         "pitch" | "pitch_adjust" => ("Key", "Key shift"),
         "pitch_up" | "pitch_adjust_up" => ("Key", "Key up"),

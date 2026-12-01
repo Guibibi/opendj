@@ -55,6 +55,11 @@ On the DDJ-FLX4, press **KEYBOARD** twice for the stems pads. **SHIFT** + a
 stem's pad plays that stem alone. On the Xone K2 and the FLX4, the EQ knobs
 turn the stems while the mixer is in stems mode.
 
+In 2-Deck the same two are always at hand as icon buttons beside the loop
+box, on the deck's inner side: the **note** (Instrumental) and the **mic**
+(Acapella). Each is lilac while on; press it again for every stem. They stay
+dim until the track has stems.
+
 ## Echo out a stem
 
 **Vocal Echo** and **Drum Echo** send that stem into an echo and mute it, so
