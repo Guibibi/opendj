@@ -6659,6 +6659,14 @@ dependencies = [
 ]
 
 [[package]]
+name = "library-bench"
+version = "0.9.7-dev"
+dependencies = [
+ "opendj-engine",
+ "opendj-library",
+]
+
+[[package]]
 name = "libredox"
 version = "0.1.25"
 source = "registry+https://github.com/rust-lang/crates.io-index"
