@@ -2175,8 +2175,6 @@ fn run(graphics: Rc<graphics::Choice>) -> Result<(), Box<dyn std::error::Error>>
                 }
                 browser.borrow_mut().poll_mix_export(&app);
                 ui_load::lap("browser.poll_mix_export");
-                browser.borrow_mut().poll_mixed_set(&app);
-                ui_load::lap("browser.poll_mixed_set");
                 browser.borrow_mut().poll_streams();
                 ui_load::lap("browser.poll_streams");
                 browser.borrow_mut().poll_stores(&app);

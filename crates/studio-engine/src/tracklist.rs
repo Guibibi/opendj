@@ -23,8 +23,16 @@ pub struct Entry {
 }
 
 /// The songs on the deck tracks (every audio clip on a track other than
-/// the Reference), in the order they come in.
+/// the Reference, but for stretches of the recording itself, such as a
+/// scratch), in the order they come in.
 pub fn entries(tracks: &[Track]) -> Vec<Entry> {
+    let recording: Vec<&std::path::Path> = tracks
+        .iter()
+        .filter(|t| t.name == REFERENCE)
+        .flat_map(|t| &t.arrangement)
+        .filter_map(|p| p.clip.audio.as_ref().map(|a| a.path.as_path()))
+        .collect();
+    let recording = recording.as_slice();
     let mut out: Vec<Entry> = tracks
         .iter()
         .enumerate()
@@ -33,7 +41,12 @@ pub fn entries(tracks: &[Track]) -> Vec<Entry> {
             t.arrangement
                 .iter()
                 .enumerate()
-                .filter(|(_, p)| p.clip.audio.is_some())
+                .filter(move |(_, p)| {
+                    p.clip
+                        .audio
+                        .as_ref()
+                        .is_some_and(|a| !recording.contains(&a.path.as_path()))
+                })
                 .map(move |(i, p)| Entry {
                     track: ti,
                     index: i,
@@ -387,6 +400,18 @@ mod tests {
             gain: 1.0,
         });
         Placed::new(start, length, c)
+    }
+
+    #[test]
+    fn stretches_of_the_recording_are_not_songs() {
+        let (mut tracks, _) = set();
+        // A scratch: the recording itself, on deck 2.
+        tracks[1].arrangement.push(song("mix", 120.0, 4.0));
+        let names: Vec<&str> = entries(&tracks)
+            .iter()
+            .map(|e| tracks[e.track].arrangement[e.index].clip.name.as_str())
+            .collect();
+        assert_eq!(names, ["one", "two", "three"]);
     }
 
     /// Three songs of 64 beats, each overlapping the one before by 16, on

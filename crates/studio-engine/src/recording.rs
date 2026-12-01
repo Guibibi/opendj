@@ -9,9 +9,9 @@
 //! deck was at each moment (following the pitch fader), and lands where
 //! it played whatever the tempo did.
 
-use std::path::Path;
+use std::path::{Path, PathBuf};
 
-use opendj_engine::set_timeline::{CueTrack, Recording, SetTimeline};
+use opendj_engine::set_timeline::{CueTrack, LoadedTrack, Recording, SetTimeline};
 
 use crate::arrangement::{Lane, Locator, Placed, Point, Target, Timeline};
 use crate::clip::{AudioClip, Clip, DeviceInfo, Sound, Track};
@@ -42,10 +42,25 @@ pub struct Opened {
 
 /// Opens the recording whose (first) audio file is `audio`. `scratches`
 /// keeps hard moves (scratches, backspins) as clips of the recording on
-/// their deck; without it they're left out.
-pub fn open(audio: &Path, scratches: bool, slots: usize) -> Opened {
+/// their deck; without it they're left out. A song whose file isn't where
+/// the log says (the music moved since) is looked for with `relink`.
+pub fn open(
+    audio: &Path,
+    scratches: bool,
+    slots: usize,
+    relink: &dyn Fn(&LoadedTrack) -> Option<PathBuf>,
+) -> Opened {
     match Recording::open(audio) {
-        Recording::Logged(t) => from_timeline(&t, audio, scratches, slots),
+        Recording::Logged(mut t) => {
+            for lt in &mut t.tracks {
+                if lt.path.as_deref().is_some_and(|p| !p.is_file()) {
+                    if let Some(found) = relink(lt) {
+                        lt.path = Some(found);
+                    }
+                }
+            }
+            from_timeline(&t, audio, scratches, slots)
+        }
         Recording::CueOnly(cue) => from_cue(&cue, audio, recording_seconds(audio), slots),
     }
 }
@@ -95,11 +110,7 @@ pub fn from_timeline(t: &SetTimeline, audio: &Path, scratches: bool, slots: usiz
     let mut tracks = Vec::new();
     for (k, &deck) in t.decks().iter().enumerate() {
         let runs = runs(t, deck, scratches);
-        let mut track = Track::new(
-            &format!("Deck {}", deck + 1),
-            Sound::Audio,
-            vec![None; slots],
-        );
+        let mut track = Track::new(&format!("Deck {}", k + 1), Sound::Audio, vec![None; slots]);
         track.color = Some(DECK_COLORS[k % DECK_COLORS.len()]);
         track.volume = Some(fader_position(1.0));
         let mut mixer = DjMixerSettings::default();

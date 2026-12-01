@@ -71,7 +71,7 @@ export default defineConfig({
             'guide/automix',
             'guide/remote',
             'guide/broadcasting',
-            'guide/mixed-set-editor',
+            'guide/recorded-sets',
             {
               label: 'Controllers',
               items: [{ label: 'Overview', slug: 'guide/controllers' }, 'guide/controllers/ddj-flx4'],

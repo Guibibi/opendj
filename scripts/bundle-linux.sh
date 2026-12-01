@@ -29,6 +29,14 @@ if [ -f "$helper" ]; then
 else
   echo "warning: no $helper, so this build can't run audio plugins" >&2
 fi
+# openDJ Studio, which opens recordings (Open in Studio), built beside it.
+studio="$(dirname "$binary")/opendj-studio"
+if [ -f "$studio" ]; then
+  cp "$studio" "$appdir/usr/bin/opendj-studio"
+  strip "$appdir/usr/bin/opendj-studio"
+else
+  echo "warning: no $studio, so this build can't open recordings in Studio" >&2
+fi
 cp -R res/controllers "$appdir/usr/share/opendj/controllers"
 # The guided tour's demo tracks, once they are in the repository.
 if [ -d res/demo ]; then cp -R res/demo "$appdir/usr/share/opendj/demo"; fi
@@ -114,6 +122,10 @@ helper_files=
 if [ -e "$pkgroot/bin/opendj-plugin-host" ]; then
   helper_files=/usr/bin/opendj-plugin-host
 fi
+studio_files=
+if [ -e "$pkgroot/bin/opendj-studio" ]; then
+  studio_files=/usr/bin/opendj-studio
+fi
 rm -rf "$rpmtop"
 mkdir -p "$rpmtop/SPECS"
 cat > "$rpmtop/SPECS/opendj.spec" <<SPEC
@@ -142,6 +154,7 @@ $postinst
 %files
 /usr/bin/opendj
 $helper_files
+$studio_files
 /usr/share/opendj
 /usr/share/applications/$id.desktop
 /usr/share/metainfo/$id.metainfo.xml

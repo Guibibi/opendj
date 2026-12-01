@@ -48,8 +48,6 @@ import { QuitDialog, QuitPrompt } from "quit.slint";
 export { QuitPrompt }
 import { StatsDialog, StatsPrompt } from "stats_consent.slint";
 export { StatsPrompt }
-import { MixedSetEditor, MixedSetUi } from "mixed_set.slint";
-export { MixedSetUi, SetBlock, SetSpan, SetTransitionRow, SetFindingRow, SetFixRow, SetLane } from "mixed_set.slint";
 import { Tour, TourSetup, TourSetupDialog, TourTip, TourOffer } from "tour.slint";
 import { MapMode } from "mapmark.slint";
 import { RemoteButton, RemoteUi, RemoteDevice } from "remote.slint";
@@ -2191,10 +2189,6 @@ export component AppWindow inherits Window {
                 LibraryEdit.undo-stage();
                 return accept;
             }
-            if e.text == Key.Escape && MixedSetUi.open && !MixedSetUi.saving {
-                MixedSetUi.close();
-                return accept;
-            }
             if e.text == Key.Escape && UsbExport.open && !UsbExport.running {
                 UsbExport.open = false;
                 return accept;
@@ -2874,10 +2868,6 @@ export component AppWindow inherits Window {
             height: root.height;
         }
         if UsbExport.open: UsbExportDialog {
-            width: root.width;
-            height: root.height;
-        }
-        if MixedSetUi.open: MixedSetEditor {
             width: root.width;
             height: root.height;
         }

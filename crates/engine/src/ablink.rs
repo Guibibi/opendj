@@ -2,17 +2,18 @@
 //!
 //! The full app uses `rusty_link`. openDJ Lite (the Mac App Store build)
 //! can't carry Link's GPL code, so its engine is built with the `no-link`
-//! feature and gets the stand-in below: a session that is never on, the
+//! feature; builds without the `link` feature (Studio, which runs Link
+//! itself) get the same stand-in below: a session that is never on, the
 //! same host clock MIDI clock out and the hardware synths time against, and
 //! a host time filter of its own.
 
-#[cfg(not(feature = "no-link"))]
+#[cfg(all(feature = "link", not(feature = "no-link")))]
 pub(crate) use rusty_link::{AblLink, HostTimeFilter, SessionState};
 
-#[cfg(feature = "no-link")]
+#[cfg(any(feature = "no-link", not(feature = "link")))]
 pub(crate) use stand_in::{AblLink, HostTimeFilter, SessionState};
 
-#[cfg(feature = "no-link")]
+#[cfg(any(feature = "no-link", not(feature = "link")))]
 mod stand_in {
     use std::collections::VecDeque;
     use std::sync::OnceLock;

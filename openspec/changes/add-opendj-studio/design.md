@@ -314,6 +314,12 @@ https://claude.ai/artifact/APBnGUCygEqYYnbLzvmDbY
   track. The crossfader is not a device: its position goes through the
   crossfader curve into each track's volume lane, which keeps each track
   self-contained and maps straight onto Live.
+- **Shipping (built).** openDJ Studio ships inside openDJ's downloads
+  (beside `opendj` in the Mac app, the Windows folder and setup, and the
+  Linux packages) and the Mixed Set Editor is gone: a recording in Mixed
+  Sets, or a History session's, has Open in Studio (openDJ runs the
+  `opendj-studio` beside it with the recording's file) and Save Pair
+  Mixes (each transition mixed over 4 bars or more, not a cut).
 - **What replaces the Mixed Set Editor's tools.** Mix it again and Swap a
   track become plain edits (move a fade, drop another file on the lane);
   quick fixes become clip gain, fades, ripple delete and a loudness step

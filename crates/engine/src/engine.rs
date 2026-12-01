@@ -4914,7 +4914,7 @@ mod tests {
     }
 
     /// Runs the engine in real time, as Link's clock does.
-    #[cfg_attr(feature = "no-link", allow(dead_code))]
+    #[cfg_attr(any(feature = "no-link", not(feature = "link")), allow(dead_code))]
     fn run_live(engine: &mut Engine, seconds: f64) {
         let mut buf = vec![0.0f32; 512 * 2];
         let start = Instant::now();
@@ -4973,7 +4973,7 @@ mod tests {
     }
 
     // Needs the real Link (the `no-link` stand-in never joins a session).
-    #[cfg(not(feature = "no-link"))]
+    #[cfg(all(feature = "link", not(feature = "no-link")))]
     #[test]
     fn ableton_link_follows_the_master_deck() {
         let (reg, mut engine, mut input) = setup();

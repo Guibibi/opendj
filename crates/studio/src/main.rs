@@ -274,7 +274,11 @@ fn open_recording(path: &Path) -> Result<Opened, String> {
     if !path.is_file() {
         return Err(format!("{}: not found", path.display()));
     }
-    let mut r = opendj_studio_engine::recording::open(path, true, SCENES);
+    let relink = collection::relinker();
+    let mut r = opendj_studio_engine::recording::open(path, true, SCENES, &|lt| {
+        let old = lt.path.as_deref()?;
+        relink(old, &lt.artist, &lt.title)
+    });
     let missing = als::decode_audio(&mut r.tracks);
     for m in &missing {
         eprintln!("not found: {m}");

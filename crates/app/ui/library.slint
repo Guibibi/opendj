@@ -558,8 +558,7 @@ export global LibraryEdit {
     // sidebar row as M3U8 files; asks where first.
     callback export-m3u(row: int);
     // Opens the recording made during the history session at a row of the
-    // tree in the Mixed Set Editor, or in openDJ Studio.
-    callback open-session-recording(row: int);
+    // tree in openDJ Studio.
     callback open-session-in-studio(row: int);
     // Saves the Collection (every track and list) or a list or folder at a
     // sidebar row as a rekordbox XML file; asks where first.
@@ -663,8 +662,6 @@ export global FilesUi {
     // Signs in to Mixcloud if need be and uploads the mixed set at a row,
     // with its tracklist, as a private show.
     callback upload-mixcloud(row: int);
-    // Opens the mixed set at a row in the Mixed Set Editor.
-    callback open-mixed-set(row: int);
     // Opens the recording at a row in openDJ Studio, its decks as tracks.
     callback open-in-studio(row: int);
     // Saves how the recording at a row mixed each pair of tracks, for
@@ -2079,15 +2076,6 @@ component TrackMenu inherits PopupWindow {
                 }
             }
             if StoreUi.source == 10 && one: MenuLine {
-                icon: "analyze";
-                text: "Open in Mixed Set Editor";
-                entered => { panel = 0; }
-                clicked => {
-                    FilesUi.open-mixed-set(track-row);
-                    root.close();
-                }
-            }
-            if StoreUi.source == 10 && one: MenuLine {
                 icon: "link";
                 text: "Upload to Mixcloud";
                 entered => { panel = 0; }
@@ -3486,13 +3474,6 @@ component FolderTree inherits Rectangle {
                 text: "Open in Studio";
                 clicked => {
                     LibraryEdit.open-session-in-studio(menu-index);
-                    folder-menu.close();
-                }
-            }
-            if tab == 1 && menu-kind == 5: MenuLine {
-                text: "Open in Mixed Set Editor";
-                clicked => {
-                    LibraryEdit.open-session-recording(menu-index);
                     folder-menu.close();
                 }
             }

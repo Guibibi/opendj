@@ -240,6 +240,24 @@ pub fn songs() -> Option<Arc<Songs>> {
     cell.lock().ok()?.clone()
 }
 
+/// Finds a song's file again after the music moved: by its file name,
+/// then its cleaned-up name, then its artist and title, among the
+/// collection's files. Reads the collection now if it isn't read yet.
+pub fn relinker() -> impl Fn(&Path, &str, &str) -> Option<PathBuf> {
+    let list = match songs() {
+        Some(s) => s.list.clone(),
+        None => read_library().unwrap_or_default(),
+    };
+    let mut index = opendj_library::relocate::Index::new(std::iter::empty());
+    for s in &list {
+        index.know(&s.path, &s.artist, &s.title, s.duration);
+    }
+    move |path, artist, title| match index.find(path, artist, title, 0.0) {
+        opendj_library::relocate::Lookup::Found(f) => Some(f.path),
+        _ => None,
+    }
+}
+
 fn read_library() -> Option<Vec<Song>> {
     let path = opendj_library::default_path(&crate::settings::config_dir()?);
     if !path.exists() {

@@ -215,7 +215,7 @@ jobs:
           save-if: ${{ github.ref == 'refs/heads/main' }}
       # With the experimental Pure Data support, so patches can be tried
       # from this build (task 1.7 of the add-pd-rack change).
-      - run: cargo build --release -p opendj -p opendj-plugin-host --features opendj/pd,opendj-plugin-host/pd
+      - run: cargo build --release -p opendj -p opendj-plugin-host -p opendj-studio --features opendj/pd,opendj-plugin-host/pd
       # openDJ Lite (the sandboxed Mac App Store build): its macOS-only
       # code (sandbox.rs) only compiles here.
       - run: cargo check --release -p opendj --features lite
@@ -262,7 +262,7 @@ jobs:
           # A new runner image can move Visual Studio, and CMake caches in
           # target/ (whisper.cpp) would still point at the old compiler.
           key: ${{ env.IMAGE_VERSION }}
-      - run: cargo build --release -p opendj -p opendj-plugin-host --features opendj/pd,opendj-plugin-host/pd
+      - run: cargo build --release -p opendj -p opendj-plugin-host -p opendj-studio --features opendj/pd,opendj-plugin-host/pd
       # The version in Cargo.toml, as the app reports it, so the setup and
       # Apps & features name the same version.
       - run: |
