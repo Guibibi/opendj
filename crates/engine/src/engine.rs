@@ -2777,7 +2777,7 @@ impl Engine {
 
     /// The Link instance, to turn on and off off the audio thread (see
     /// [`crate::link::watch`]).
-    pub(crate) fn link_handle(&self) -> Arc<rusty_link::AblLink> {
+    pub(crate) fn link_handle(&self) -> Arc<crate::ablink::AblLink> {
         self.link.handle()
     }
 
@@ -4914,6 +4914,7 @@ mod tests {
     }
 
     /// Runs the engine in real time, as Link's clock does.
+    #[cfg_attr(feature = "no-link", allow(dead_code))]
     fn run_live(engine: &mut Engine, seconds: f64) {
         let mut buf = vec![0.0f32; 512 * 2];
         let start = Instant::now();
@@ -4971,6 +4972,8 @@ mod tests {
         assert!(link_off_beat(8.1, 8.0, 4.0, Some(2.0)));
     }
 
+    // Needs the real Link (the `no-link` stand-in never joins a session).
+    #[cfg(not(feature = "no-link"))]
     #[test]
     fn ableton_link_follows_the_master_deck() {
         let (reg, mut engine, mut input) = setup();

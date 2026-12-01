@@ -25,8 +25,8 @@ use std::sync::atomic::{fence, AtomicBool, AtomicI64, AtomicU64, Ordering};
 use std::sync::{Arc, Mutex, Weak};
 use std::time::Duration;
 
+use crate::ablink::AblLink;
 use opendj_control::{ControlHandle, ControlRegistry};
-use rusty_link::AblLink;
 
 pub const GROUP: &str = "[MidiClock]";
 

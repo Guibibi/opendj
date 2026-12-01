@@ -15,8 +15,8 @@ use std::collections::VecDeque;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Arc;
 
+use crate::ablink::AblLink;
 use opendj_control::ControlHandle;
-use rusty_link::AblLink;
 
 use crate::midi_clock::{BeatClock, Snapshot, PPQN};
 

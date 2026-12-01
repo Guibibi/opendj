@@ -13,6 +13,7 @@
 // (`separation::GPU_MODEL`) goes deeper than the default 128.
 #![recursion_limit = "256"]
 
+mod ablink;
 pub mod analysis;
 pub mod arp;
 mod auto_trim;

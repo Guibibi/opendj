@@ -16,6 +16,8 @@ export { RoomEqUi, RoomDot, RoomBand } from "room_eq.slint";
 import { AppMenu, AppMenuButton } from "appmenu.slint";
 export { AppMenu, MenuEntry } from "appmenu.slint";
 export { AccentUi } from "accent.slint";
+export { Edition } from "edition.slint";
+import { Edition } from "edition.slint";
 import { PrepDeck, PrepUi } from "prep.slint";
 import { WaveZoom, ZoomBar, ZoomReadout } from "zoom.slint";
 export { WaveZoom }
@@ -2389,12 +2391,14 @@ export component AppWindow inherits Window {
                     // One status pill of grey icons, each in its colour
                     // only while live: the remote, the mic and recording.
                     // Player keeps the top bar for search: no mic, and
-                    // recording (File › Record Mix) only while on.
+                    // recording (File › Record Mix) only while on. openDJ
+                    // Lite has no remote or mic (the sandbox allows neither
+                    // a server nor audio input), so only recording.
                     SegmentPill {
-                        RemoteButton { }
-                        if !player || recording: SegmentLine { }
-                        if !player: MicButton { }
-                        if !player: SegmentLine { }
+                        if !Edition.lite: RemoteButton { }
+                        if !Edition.lite && (!player || recording): SegmentLine { }
+                        if !Edition.lite && !player: MicButton { }
+                        if !Edition.lite && !player: SegmentLine { }
                         if !player || recording: RecordButton { }
                     }
                     if !player: MasterPill { }

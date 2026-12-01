@@ -230,6 +230,12 @@ jobs:
           lipo -create -output dist/opendj-lite \
             target/aarch64-apple-darwin/release/opendj \
             target/x86_64-apple-darwin/release/opendj
+          # Lite can't carry Ableton Link's GPL code (opendj-engine's
+          # `no-link`): fail if any of it was linked in.
+          if nm dist/opendj-lite 2>/dev/null | grep -qi 'abl_link\|ableton'; then
+            echo "::error::Ableton Link code is in the openDJ Lite binary"
+            exit 1
+          fi
         env:
           MACOSX_DEPLOYMENT_TARGET: "11.0"
       - name: Import signing certificate
@@ -303,6 +309,12 @@ jobs:
           lipo -create -output dist/opendj-lite \
             target/aarch64-apple-darwin/release/opendj \
             target/x86_64-apple-darwin/release/opendj
+          # Lite can't carry Ableton Link's GPL code (opendj-engine's
+          # `no-link`): fail if any of it was linked in.
+          if nm dist/opendj-lite 2>/dev/null | grep -qi 'abl_link\|ableton'; then
+            echo "::error::Ableton Link code is in the openDJ Lite binary"
+            exit 1
+          fi
         env:
           MACOSX_DEPLOYMENT_TARGET: "11.0"
       - name: Import App Store certificates and profile

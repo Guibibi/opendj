@@ -847,6 +847,9 @@ fn run(graphics: Rc<graphics::Choice>) -> Result<(), Box<dyn std::error::Error>>
         // An image dropped on a deck playing an instrument becomes its art.
         let dropped = file_drop.files();
         instrument_art::install(&app, move || std::mem::take(&mut *dropped.borrow_mut()));
+        // openDJ Lite hides what its sandbox can't run (no remote, mic or
+        // Link in the top bar and MASTER panel).
+        app.global::<Edition>().set_lite(edition::LITE);
         // Dark, Light or Match system, as last picked.
         appearance::install(&app);
         list_text::install(&app);
