@@ -9,10 +9,11 @@
 ## 2. Rule chips
 
 - [ ] 2.1 One rule chip and popover (operator menu, value picker, Remove Rule) shared by the filter bar and smart lists
-- [ ] 2.2 Rules row above a smart list's tracks: chips, + any field, Match all / any; the list and count follow each change, with Undo
-- [ ] 2.3 Scope chip first in the row; New Smart Playlist on a folder or crate starts scoped to it
-- [ ] 2.4 Save on the filter bar: asks for a name (suggested from the chips) and a folder before saving; no raw search in the header
-- [ ] 2.5 Limit chip: N tracks by most played, least played, newest, highest rated, last played or random, with Reshuffle
+- [ ] 2.2 Clicking a smart list loads its rules into the filter bar (titled Rules); chips, + any field, Match all / any; the list and count follow each change
+- [ ] 2.3 Save overwrites the smart list, ▾ Save as New Smart List…, Revert; leaving with unsaved changes asks Save / Discard
+- [ ] 2.4 Scope chip first in the row; New Smart Playlist on a folder or crate starts scoped to it
+- [ ] 2.5 Save on the filter bar: asks for a name (suggested from the chips) and a folder before saving; no raw search in the header
+- [ ] 2.6 Limit chip: N tracks by most played, least played, newest, highest rated, last played or random, with Reshuffle
 
 ## 3. Sidebar
 
