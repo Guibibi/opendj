@@ -26,7 +26,7 @@
     <a class="brand" href="/" aria-label="openDJ home">
       <img class="lockup" src="/assets/lockup.svg" alt="openDJ" width="163" height="30">
     </a>
-    <nav class="nav-links" aria-label="Main">
+    <nav class="nav-links" aria-label="Main" onclick="if(event.target.closest('a'))this.closest('.nav').classList.remove('open')">
       <a href="/#features">Features</a>
       <a href="/#screenshots">Screenshots</a>
       <a href="/docs/">Docs</a>
@@ -36,6 +36,7 @@
       <a href="https://discord.gg/Q628RYTCy">Discord</a>
     </nav>
     <a class="btn btn-primary btn-sm" href="/#download">Download</a>
+    <button class="nav-toggle" type="button" aria-label="Menu" aria-expanded="false" onclick="var n=this.closest('.nav'),o=n.classList.toggle('open');this.setAttribute('aria-expanded',o)"><span></span><span></span><span></span></button>
   </div>
 </header>
 
