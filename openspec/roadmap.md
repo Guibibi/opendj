@@ -126,6 +126,7 @@ Released so far: v0.1.0 and v0.2.0 (2026-10-15, 2026-10-20) and v0.3.0 (prepared
 - [add-mac-app-store-lite](changes/add-mac-app-store-lite/proposal.md) (openDJ Lite on the Mac App Store: a sandboxed 2-Deck build with a picked music folder, MIDI controllers, Automix and recording, without add-ons, plugins, the updater, Mixxx mappings or Link; the full download unchanged; a user request, issue #1227, 2026-11-30)
 - [add-accent-color](changes/add-accent-color/proposal.md) (an accent colour other than lilac, picked in Settings › Layouts from swatches or a custom colour, with every lilac shade derived from it; the first step before colour scheme files; a user request, issue #1234, 2026-11-30)
 - [add-controller-downloads](changes/add-controller-downloads/proposal.md) (every MIDI mapping as a download on its opendj.app page, added in the app with Add mapping from file in Settings › Controllers, for openDJ Lite above all; never fetched by the app itself; a user request, issue #1244, 2026-11-30)
+- [add-resonator-fx](changes/add-resonator-fx/proposal.md) (a Resonator effect: the music strikes Rings-style modes from `mi-plaits-dsp` tuned to the track's key; a user request after a review of custom firmwares for a small FM synth, issue #1255, 2026-12-01)
 
 ## v1.0 · Ready for any DJ switching over
 

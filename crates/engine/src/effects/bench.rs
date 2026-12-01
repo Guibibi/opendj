@@ -81,6 +81,7 @@ fn instance(kind: Kind, p: [f32; MAX_PARAMETERS]) -> Instance {
             sample_rate: SR,
             beat_seconds: 0.5,
             beat: None,
+            tonic: None,
         },
     );
     inst
@@ -424,6 +425,7 @@ fn turning_any_knob_all_the_way_does_not_click() {
         sample_rate: SR,
         beat_seconds: 0.5,
         beat: None,
+        tonic: None,
     };
     let mut clicks = Vec::new();
     // Effects whose knobs are continuous. Gate, Roll, Brake and Bitcrusher
@@ -531,6 +533,7 @@ fn run_on_grid(
                 sample_rate: SR,
                 beat_seconds: 0.5,
                 beat: Some(start + first as f64 / (0.5 * SR as f64)),
+                tonic: None,
             },
         );
         for i in first..(first + BUFFER).min(frames) {
@@ -610,6 +613,7 @@ fn no_effect_allocates_when_reset_or_run() {
         sample_rate: SR,
         beat_seconds: 0.5,
         beat: Some(3.3),
+        tonic: None,
     };
     let before = allocations();
     for kind in KINDS {

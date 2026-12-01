@@ -107,6 +107,7 @@ mod quit_prompt;
 mod remote;
 mod remote_deck;
 mod room_eq;
+mod sample_store;
 mod sampler;
 mod sandbox;
 mod scrobble;

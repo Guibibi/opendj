@@ -21,6 +21,18 @@ export struct SamplePack {
     has-cover: bool,
 }
 
+// A pack offered in Get more Packs.
+export struct StorePackRow {
+    name: string,
+    about: string,
+    // Where its sounds come from.
+    credit: string,
+    installed: bool,
+    // Downloading now, `progress` (0..1) of the way.
+    busy: bool,
+    progress: float,
+}
+
 export struct SampleChoice {
     name: string,
     // "0:00.7"
@@ -33,6 +45,9 @@ export global SamplerUi {
     in property <[SamplePack]> packs;
     // The pack the pads play.
     in property <int> pack;
+    // Get more Packs: free (CC0) packs to download.
+    in property <[StorePackRow]> store;
+    callback get-store-pack(index: int);
     // Choose Sample: the pack it lists and its samples.
     in property <int> choose-pack;
     in property <[SampleChoice]> choices;
@@ -131,7 +146,8 @@ component PackAction inherits Rectangle {
 }
 
 // The pack menu: every pack with its cover, + for a new one, what can be
-// done with the chosen pack, and Get more Packs at the bottom.
+// done with the chosen pack, and Get more Packs at the bottom, which
+// swaps the list for the free packs to download.
 component PackMenu inherits Rectangle {
     callback picked();
     callback add();
@@ -139,8 +155,10 @@ component PackMenu inherits Rectangle {
     // Delete asks for a second click.
     property <bool> confirm-delete;
     property <bool> own: SamplerUi.pack > 0;
+    // Showing Get more Packs instead of the packs.
+    property <bool> store;
     width: 250px;
-    VerticalLayout {
+    if !store: VerticalLayout {
         padding: 10px;
         spacing: 2px;
         HorizontalLayout {
@@ -204,8 +222,73 @@ component PackMenu inherits Rectangle {
         Rectangle {
             height: 32px;
             border-radius: 7px;
-            background: Theme.n-3a3a3d;
-            Text { text: "Get more Packs · soon"; color: Theme.text-dim; font-size: 13px; font-weight: 600; }
+            background: more.has-hover ? Theme.n-38373d : Theme.n-3a3a3d;
+            Text { text: "Get more Packs"; color: Theme.text; font-size: 13px; font-weight: 600; }
+            more := TouchArea { clicked => { root.store = true; } }
+        }
+    }
+    // Get more Packs: each free pack with what it holds, Get, its progress
+    // while it downloads, and a tick once it is in the list.
+    if store: VerticalLayout {
+        padding: 10px;
+        spacing: 2px;
+        HorizontalLayout {
+            height: 32px;
+            spacing: 6px;
+            Rectangle {
+                width: 28px;
+                border-radius: 6px;
+                background: back.has-hover ? Theme.n-38373d : transparent;
+                Text { text: "‹"; color: Theme.text; font-size: 20px; }
+                back := TouchArea { clicked => { root.store = false; } }
+            }
+            Text { text: "Get more Packs"; color: Theme.text; font-size: 15px; font-weight: 700; vertical-alignment: center; horizontal-stretch: 1; }
+        }
+        Text {
+            text: "Free to play anywhere: every sound is public domain (CC0).";
+            color: Theme.text-dim;
+            font-size: 11px;
+            wrap: word-wrap;
+        }
+        Rectangle { height: 4px; }
+        for p[i] in SamplerUi.store: Rectangle {
+            height: 52px;
+            HorizontalLayout {
+                spacing: 8px;
+                VerticalLayout {
+                    alignment: center;
+                    horizontal-stretch: 1;
+                    Text { text: p.name; color: Theme.text; font-size: 13px; font-weight: 600; overflow: elide; }
+                    Text { text: p.about; color: Theme.text-dim; font-size: 11px; overflow: elide; }
+                    Text { text: p.credit; color: Theme.text-dim; font-size: 10px; overflow: elide; }
+                }
+                Rectangle {
+                    width: 58px;
+                    height: 24px;
+                    y: (parent.height - self.height) / 2;
+                    border-radius: 12px;
+                    background: p.installed && !p.busy ? transparent : get.has-hover && !p.busy ? Theme.accent : Theme.n-3a3a3d;
+                    border-width: p.installed && !p.busy ? 1px : 0px;
+                    border-color: Theme.separator;
+                    clip: true;
+                    // The download's progress fills the button.
+                    Rectangle {
+                        x: 0;
+                        width: parent.width * (p.busy ? p.progress : 0);
+                        background: Theme.accent.with-alpha(0.6);
+                    }
+                    Text {
+                        text: p.busy ? Math.round(p.progress * 100) + "%" : p.installed ? "✓ Got it" : "Get";
+                        color: p.installed && !p.busy ? Theme.text-dim : get.has-hover && !p.busy ? Theme.on-row-selection : Theme.text;
+                        font-size: 11px;
+                        font-weight: 600;
+                    }
+                    get := TouchArea {
+                        enabled: !p.busy;
+                        clicked => { SamplerUi.get-store-pack(i); }
+                    }
+                }
+            }
         }
     }
 }

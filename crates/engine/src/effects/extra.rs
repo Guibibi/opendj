@@ -763,6 +763,7 @@ mod tests {
                 sample_rate: sr,
                 beat_seconds: 0.5,
                 beat: None,
+                tonic: None,
             },
         );
         let n = 16_384;
