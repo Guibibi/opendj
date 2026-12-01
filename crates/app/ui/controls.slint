@@ -431,6 +431,7 @@ export component ControlButton inherits Rectangle {
     // The Tron look's switch pill: a dark pill, its word lilac (and a
     // lilac edge) while on, grey while off. Takes over from the looks above.
     in property <bool> pill: false;
+    in property <length> radius: pill ? 7px : Theme.radius;
     // Draw a headphone icon instead of the text, for headphone cue (PFL).
     in property <bool> headphones: false;
     // Or a filled icon: SVG path commands in a 20 x 20 box. Glyphs like ❚❚
@@ -460,7 +461,7 @@ export component ControlButton inherits Rectangle {
 
     preferred-width: 28px;
     preferred-height: 22px;
-    border-radius: pill ? 7px : Theme.radius;
+    border-radius: radius;
     background: pill ? (touch.pressed ? Theme.control-pressed : lit ? Theme.accent.with-alpha(0.12) : touch.has-hover ? Theme.pill-hover : Theme.pill)
         : lit && fill-when-lit ? root.tint
         : touch.pressed ? Theme.control-pressed
@@ -577,6 +578,9 @@ export component ControlFader inherits Rectangle {
     // centre (or the bottom) to a matte cap, as on the mixer's knobs (the
     // tempo, channel and cross faders).
     in property <int> look: 0;
+    // The thin look lights its track from the centre (or the bottom) to
+    // the cap; off for the tempo fader, which stays grey.
+    in property <bool> lit-track: true;
     // A right-click, at that point along the fader.
     callback context-menu(length, length);
     property <int> index: Controls.resolve(group, key);
@@ -654,7 +658,7 @@ export component ControlFader inherits Rectangle {
     }
     // Lit from the centre (or the bottom) to the cap; held, only while it
     // travels, from the end it left.
-    if look == 1 && (!locked || travelling): Rectangle {
+    if look == 1 && lit-track && (!locked || travelling): Rectangle {
         property <float> from: locked ? rest : center-mark ? 0.5 : 0;
         property <float> lo: min(from, pos);
         property <float> hi: max(from, pos);
@@ -1211,6 +1215,7 @@ export component SyncButton inherits Rectangle {
     in property <length> font-size: Theme.font-normal;
     // Open the menu leftwards, for a button on the window's right edge.
     in property <bool> menu-right-aligned;
+    in property <length> radius: 7px;
     property <int> index: Controls.resolve(group, "quantize");
     property <int> beats-index: Controls.resolve(group, "quantize_beats");
     property <bool> lit: Controls.value(index, Controls.tick) > 0;
@@ -1226,6 +1231,7 @@ export component SyncButton inherits Rectangle {
         text: "SYNC";
         tint: tint;
         pill: true;
+        radius: root.radius;
         font-size: root.font-size;
         right-clicked => { menu.show(); }
     }

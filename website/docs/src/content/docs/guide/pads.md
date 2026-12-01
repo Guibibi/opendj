@@ -8,21 +8,27 @@ the controller always show the same page.
 
 ## Pad pages
 
-Four tabs show at a time, one over each column of pads; click one to open
-it. The first four are **HOT CUES**, **PAD FX 1**,
-**BEAT JUMP** and **SAMPLER**. **Shift-click** a tab for its partner, as
-SHIFT + a pad mode button does on the controller: **KEYBOARD**, **PAD FX
-2**, **BEAT LOOP** and **KEY SHIFT**.
+Four tabs show at a time in a strip over the pads, the open one lighter;
+click one to open it. The first four are **Hot cues**, **Pad FX 1**,
+**Beat jump** and **Sampler**. **Shift-click** a tab for its partner, as
+SHIFT + a pad mode button does on the controller: **Keyboard**, **Pad FX
+2**, **Beat loop** and **Key shift**.
+
+Each pad shows its name over a line in its color: grey until it plays, then
+white. On a wide 2-Deck window (about 2000 px and up) each deck shows two
+pages side by side, the first four tabs on the left and the second four on
+the right, each with its own tabs. Right-click a tab on the right to put
+**Stems** there, for example.
 
 **Right-click** a tab to put another page in it. There are twelve pages in all;
 **STEMS**, **LOOP ROLL**, **SLICER** and **FREEZE** are only there this way. For example, put STEMS
 in place of the sampler. A controller's pad mode button then opens whatever
 page is in its tab. The menu's last row turns to the other four tabs.
 
-A page's own setting sits under the pads, on the right: **Quantize** on HOT
-CUES, the bank on SAMPLER, **×1**, **×½** or **×¼** on BEAT JUMP,
-**Match** on KEY SHIFT and **Roll** on BEAT LOOP. In 2-Deck it shares that
-row with the loop controls on the left.
+A page's own setting sits under the pads, on the right: the bank on SAMPLER,
+**×1**, **×½** or **×¼** on BEAT JUMP, **Match** on KEY SHIFT and **Roll**
+on BEAT LOOP. In 2-Deck it shares that row with the loop box. Quantize is on
+**SYNC**'s right-click menu (see [Sync and quantize](decks.md#sync-and-quantize)).
 
 | Page | Pads |
 |---|---|
@@ -43,14 +49,14 @@ row with the loop controls on the left.
 
 A hot cue marks a place in the track to jump back to.
 
-- **Press an empty pad** (it shows **+**) to set a hot cue where the track is
+- **Press an empty pad** (it shows only a dark line) to set a hot cue where the track is
   playing.
 - **Press a set pad** to jump there and play, also on a paused deck.
 - **Shift-click a pad** to delete its cue.
 
 The eight hot cues are blue, green, yellow, orange, red, pink, purple and
-teal, and show in the same color on the waveform. A saved loop shows a loop
-sign instead of a play mark. Hot cues from VirtualDJ come in with their names
+teal, and show in the same color on the waveform. A pad shows its cue's
+time, such as **0:32**; a saved loop shows **Loop** before it. Hot cues from VirtualDJ come in with their names
 and colors, and are written to the stick in a
 [USB export](usb-export.md).
 
