@@ -415,6 +415,17 @@ fn percent(part: usize, whole: usize) -> i32 {
     (part * 100).checked_div(whole).map_or(100, |p| p as i32)
 }
 
+/// The files missing tracks are looked for among, by
+/// [`Browser::relink_lookup`].
+#[derive(Default)]
+pub(super) enum RelinkFiles {
+    #[default]
+    Unread,
+    /// Being read on a thread of its own.
+    Reading(std::sync::mpsc::Receiver<relocate::Index>),
+    Ready(Box<relocate::Index>),
+}
+
 /// Every audio file under `roots`, by its file name in lower case.
 /// The audio files below these folders.
 fn audio_files(roots: &[PathBuf]) -> Vec<PathBuf> {
@@ -615,20 +626,67 @@ impl Browser {
         roots
     }
 
-    /// Where a missing track's file may be now (see [`relocate`]).
+    /// Where a missing track's file may be now (see [`relocate`]). Nothing
+    /// until the files to look among are read: the first lookup starts
+    /// reading them in the background.
     fn relink_lookup(&self, t: &Track) -> Lookup {
-        let index = self.relink_files.get_or_init(|| {
-            let mut index = relocate::Index::new(audio_files(&self.relink_roots()));
-            for t in self.library.iter().filter(|t| !t.info.missing) {
-                if let Some(p) = file_path(t) {
-                    index.know(p, &t.artist, &t.title, t.duration);
+        let Some(p) = file_path(t) else {
+            return Lookup::Nothing;
+        };
+        match &*self.relink_files.borrow() {
+            RelinkFiles::Ready(index) => return index.find(p, &t.artist, &t.title, t.duration),
+            RelinkFiles::Reading(_) => return Lookup::Nothing,
+            RelinkFiles::Unread => {}
+        }
+        self.read_relink_files();
+        Lookup::Nothing
+    }
+
+    /// Whether the files missing tracks are looked for among are read.
+    fn relink_ready(&self) -> bool {
+        matches!(&*self.relink_files.borrow(), RelinkFiles::Ready(_))
+    }
+
+    /// Walks the stage and music folders on a thread of its own: on a slow
+    /// or network drive that can take a while.
+    fn read_relink_files(&self) {
+        let roots = self.relink_roots();
+        let known: Vec<(PathBuf, String, String, f64)> = self
+            .library
+            .iter()
+            .filter(|t| !t.info.missing)
+            .filter_map(|t| {
+                let p = file_path(t)?.to_path_buf();
+                Some((p, t.artist.clone(), t.title.clone(), t.duration))
+            })
+            .collect();
+        let (tx, rx) = std::sync::mpsc::channel();
+        let started = std::thread::Builder::new()
+            .name("relink files".into())
+            .spawn(move || {
+                let mut index = relocate::Index::new(audio_files(&roots));
+                for (p, artist, title, duration) in &known {
+                    index.know(p, artist, title, *duration);
                 }
-            }
-            index
-        });
-        match file_path(t) {
-            Some(p) => index.find(p, &t.artist, &t.title, t.duration),
-            None => Lookup::Nothing,
+                let _ = tx.send(index);
+            });
+        if started.is_ok() {
+            *self.relink_files.borrow_mut() = RelinkFiles::Reading(rx);
+        }
+    }
+
+    /// Takes the files read for relinking once they are in, and shows
+    /// what was found for the missing tracks.
+    pub fn poll_relink_files(&mut self) {
+        let index = match &*self.relink_files.borrow() {
+            RelinkFiles::Reading(rx) => rx.try_recv().ok(),
+            _ => None,
+        };
+        let Some(index) = index else { return };
+        *self.relink_files.borrow_mut() = RelinkFiles::Ready(Box::new(index));
+        if self.health_view {
+            self.refresh_health_ui();
+            self.refresh_rows_keeping_current();
         }
     }
 
@@ -661,6 +719,11 @@ impl Browser {
         };
         let s = |a: &str, b: &str| (a.to_string(), b.to_string());
         match check {
+            Check::Missing if !self.relink_ready() => {
+                // Starts reading the folders, if not yet.
+                self.relink_lookup(t);
+                s("File not found", "Looking in your folders…")
+            }
             Check::Missing => match self.relink_lookup(t) {
                 Lookup::Found(f) if f.sure && f.tier == relocate::Tier::Name => (
                     "File not found".into(),
@@ -2366,15 +2429,26 @@ impl Browser {
     /// staying on the node shown.
     pub(super) fn reload_library(&mut self) {
         // What it knows of the files found may have changed.
-        self.relink_files = OnceCell::new();
+        self.relink_files = Default::default();
         let Some(db) = &self.db else { return };
-        let tracks = match db.all_tracks(Path::exists) {
+        // Missing files keep their mark meanwhile; a check in the
+        // background brings the marks up to date.
+        let tracks = match db.all_tracks(|_| true) {
             Ok(t) => t,
             Err(e) => {
                 eprintln!("can't read the library: {e}");
                 return;
             }
         };
+        let tracks: Vec<Track> = tracks
+            .into_iter()
+            .map(|mut t| {
+                if let Some(&i) = file_path(&t).and_then(|p| self.path_index.get(p)) {
+                    t.info.missing = self.library[i].info.missing;
+                }
+                t
+            })
+            .collect();
         let place = self
             .nodes
             .get(self.current_node)
@@ -2391,6 +2465,7 @@ impl Browser {
             })
             .collect();
         self.set_library(tracks.into_iter().map(Arc::new).collect());
+        self.check_missing();
         for (list, ids) in self.side.iter_mut().zip(side) {
             *list = ids
                 .into_iter()
@@ -2530,6 +2605,13 @@ impl Browser {
             return;
         }
         self.health_status = match check {
+            Check::Missing if !self.relink_ready() => {
+                if let Some(&i) = self.health_tracks(Check::Missing).first() {
+                    self.relink_lookup(&self.library[i]);
+                }
+                "Still looking in your folders for the missing files. Try again in a moment."
+                    .to_string()
+            }
             Check::Missing => {
                 let plan = self.sure_relinks();
                 self.relink_sure(&plan)
@@ -2581,7 +2663,7 @@ impl Browser {
                 Err(_) => taken += 1,
             }
         }
-        self.relink_files = OnceCell::new();
+        self.relink_files = Default::default();
         let n = relinked.len();
         if n > 0 {
             if let Err(e) = db.assign_stages(&self.folders) {
@@ -2628,7 +2710,7 @@ impl Browser {
         if let Err(e) = db.assign_stages(&self.folders) {
             eprintln!("can't give the tracks their stage: {e}");
         }
-        self.relink_files = OnceCell::new();
+        self.relink_files = Default::default();
         self.reload_library();
         self.health_status = format!("{} missing again, as before.", tracks(n));
         self.refresh_tree();

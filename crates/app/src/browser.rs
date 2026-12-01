@@ -742,7 +742,9 @@ pub struct Browser {
     review_at: Option<usize>,
     /// Audio files in the stage and music folders, and what the collection
     /// knows of them, to find missing files in; read when first needed.
-    relink_files: OnceCell<opendj_library::relocate::Index>,
+    relink_files: RefCell<health::RelinkFiles>,
+    /// The background check for missing files, until it is done.
+    missing_check: Option<Receiver<Vec<(PathBuf, bool)>>>,
     /// Files picked with "Find file…" for a missing track (by id).
     located: (Sender<Located>, Receiver<Located>),
     /// The node selected on the other tab, to go back to.
@@ -1488,7 +1490,8 @@ impl Browser {
             dupe_tab: None,
             check_start: Default::default(),
             review_at: None,
-            relink_files: OnceCell::new(),
+            relink_files: Default::default(),
+            missing_check: None,
             located: std::sync::mpsc::channel(),
             other_tab_node: 0,
             sorted_list: None,
@@ -3548,6 +3551,83 @@ impl Browser {
 
     /// Replaces the collection, e.g. when the library has been brought up
     /// to date with the music folder.
+    /// Looks for every collection track's file on a thread of its own, so
+    /// a drive that is asleep, slow or gone doesn't hold up the window;
+    /// [`Browser::poll_missing`] marks what it finds.
+    pub fn check_missing(&mut self) {
+        let paths: Vec<PathBuf> = self
+            .library
+            .iter()
+            .filter(|t| !is_browsed(t))
+            .filter_map(|t| file_path(t).map(Path::to_path_buf))
+            .collect();
+        if paths.is_empty() {
+            return;
+        }
+        let (tx, rx) = std::sync::mpsc::channel();
+        let started = std::thread::Builder::new()
+            .name("missing files".into())
+            .spawn(move || {
+                let checked = paths
+                    .into_iter()
+                    .map(|p| {
+                        let missing = !p.exists();
+                        (p, missing)
+                    })
+                    .collect();
+                let _ = tx.send(checked);
+            });
+        if started.is_ok() {
+            self.missing_check = Some(rx);
+        }
+    }
+
+    /// Marks the missing files once the check started by
+    /// [`Browser::check_missing`] is done.
+    pub fn poll_missing(&mut self) {
+        let Some(checked) = self
+            .missing_check
+            .as_ref()
+            .and_then(|rx| rx.try_recv().ok())
+        else {
+            return;
+        };
+        self.missing_check = None;
+        self.mark_missing(&checked);
+    }
+
+    /// Marks the tracks whose files the start-up check couldn't find, and
+    /// takes the mark off any found again. Paths the library doesn't have
+    /// (any more) are passed over.
+    pub fn mark_missing(&mut self, checked: &[(PathBuf, bool)]) {
+        let mut changed = 0;
+        for (path, missing) in checked {
+            let Some(&i) = self.path_index.get(path) else {
+                continue;
+            };
+            if self.library[i].info.missing == *missing {
+                continue;
+            }
+            let mut t = (*self.library[i]).clone();
+            t.info.missing = *missing;
+            self.indexed[i] = Indexed::new(&t);
+            self.library[i] = Arc::new(t);
+            changed += 1;
+        }
+        if changed == 0 {
+            return;
+        }
+        // What the relink index knows of the files found has changed.
+        self.relink_files = Default::default();
+        self.refresh_health();
+        if self.tree == COLLECTION && !self.health_view {
+            self.reload_tree(None);
+        } else {
+            self.collection_stale = true;
+            self.refresh_rows_keeping_current();
+        }
+    }
+
     pub fn set_library(&mut self, mut library: Vec<Arc<Track>>) {
         let paths: HashSet<PathBuf> = library
             .iter()

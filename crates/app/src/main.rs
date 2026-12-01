@@ -827,9 +827,12 @@ fn run(graphics: Rc<graphics::Choice>) -> Result<(), Box<dyn std::error::Error>>
         }
         settings::publish_tag_groups(db);
     }
+    // Every saved track shows as there at first: checking each file waits on
+    // a sleeping, slow or network drive, so the window opens first and the
+    // browser marks the missing ones once a background check is done.
     let saved: Vec<Arc<Track>> = db
         .as_ref()
-        .and_then(|db| db.all_tracks(Path::exists).ok())
+        .and_then(|db| db.all_tracks(|_| true).ok())
         .unwrap_or_default()
         .into_iter()
         .map(Arc::new)
@@ -1053,6 +1056,7 @@ fn run(graphics: Rc<graphics::Choice>) -> Result<(), Box<dyn std::error::Error>>
         engine.clone(),
         &registry,
     );
+    browser.borrow_mut().check_missing();
     // Opening Prep shows the In Prep list (the layout menu; a controller's
     // VIEW is handled on the timer below).
     {
@@ -2151,6 +2155,8 @@ fn run(graphics: Rc<graphics::Choice>) -> Result<(), Box<dyn std::error::Error>>
                 if app.get_update_version() != shown.as_str() {
                     app.set_update_version(shown.into());
                 }
+                browser.borrow_mut().poll_missing();
+                browser.borrow_mut().poll_relink_files();
                 if let Ok(scanned) = scan_rx.try_recv() {
                     browser.borrow_mut().set_library(scanned);
                     // Started in Prep: the In Prep list, once the library is in.
@@ -2456,32 +2462,16 @@ fn run(graphics: Rc<graphics::Choice>) -> Result<(), Box<dyn std::error::Error>>
 /// files have changed since last time. The tracks as saved are then sent to `tx`,
 /// for the browser to show.
 fn sync_library(library_path: Option<PathBuf>, tx: std::sync::mpsc::Sender<Vec<Arc<Track>>>) {
-    let music: Vec<PathBuf> = settings::music_folders()
-        .into_iter()
-        .filter(|d| d.is_dir())
-        .collect();
+    // Read on the UI thread; everything that touches the drives (even
+    // whether a folder is there) waits on a thread of its own, as a
+    // sleeping or network drive can take seconds to answer.
+    let music_folders = settings::music_folders();
     let folders = settings::stage_folders();
-    // The music folders, the stage folders (the albums folder with them)
-    // and the mixed sets folder, each folder once: one inside another
-    // (Downloads/Soulseek, a stage folder in a music folder) is scanned
-    // with it.
-    let mut wanted: Vec<PathBuf> = Vec::new();
-    for dir in music.iter().cloned().chain(
-        folders
-            .all()
-            .into_iter()
-            .map(Path::to_path_buf)
-            .chain(settings::mixed_sets_folder())
-            .filter(|d| d.is_dir()),
-    ) {
-        if !wanted.contains(&dir) {
-            wanted.push(dir);
-        }
-    }
-    let dirs: Vec<PathBuf> = wanted
-        .iter()
-        .filter(|dir| !wanted.iter().any(|d| d != *dir && dir.starts_with(d)))
-        .cloned()
+    let other_folders: Vec<PathBuf> = folders
+        .all()
+        .into_iter()
+        .map(Path::to_path_buf)
+        .chain(settings::mixed_sets_folder())
         .collect();
     let move_files = settings::move_files();
     let importers = stores::enabled_importers();
@@ -2491,28 +2481,48 @@ fn sync_library(library_path: Option<PathBuf>, tx: std::sync::mpsc::Sender<Vec<A
         .map(|i| i.id().to_string())
         .filter(|id| settings::flag(&settings::import_remove_key(id), false))
         .collect();
-    // ~/Music before the scan noted its folders: the only one it could
-    // have looked through without the DJ choosing it.
-    let before = library_path
-        .as_deref()
-        .and_then(|p| Library::open(p).ok())
-        .map(|db| {
-            db.scanned_folders().unwrap_or_else(|| {
-                opendj_engine::scan::default_music_dir()
-                    .into_iter()
-                    .collect()
-            })
-        })
-        .unwrap_or_default();
-    // Folders scanned before and not now: what was found only there goes.
-    let dropped: Vec<PathBuf> = before
-        .into_iter()
-        .filter(|old| !dirs.iter().any(|d| old.starts_with(d)))
-        .collect();
-    if dirs.is_empty() && importers.is_empty() && removed.is_empty() && dropped.is_empty() {
-        return;
-    }
     std::thread::spawn(move || {
+        let music: Vec<PathBuf> = music_folders.into_iter().filter(|d| d.is_dir()).collect();
+        // The music folders, the stage folders (the albums folder with
+        // them) and the mixed sets folder, each folder once: one inside
+        // another (Downloads/Soulseek, a stage folder in a music folder) is
+        // scanned with it.
+        let mut wanted: Vec<PathBuf> = Vec::new();
+        for dir in music
+            .iter()
+            .cloned()
+            .chain(other_folders.into_iter().filter(|d| d.is_dir()))
+        {
+            if !wanted.contains(&dir) {
+                wanted.push(dir);
+            }
+        }
+        let dirs: Vec<PathBuf> = wanted
+            .iter()
+            .filter(|dir| !wanted.iter().any(|d| d != *dir && dir.starts_with(d)))
+            .cloned()
+            .collect();
+        // ~/Music before the scan noted its folders: the only one it could
+        // have looked through without the DJ choosing it.
+        let before = library_path
+            .as_deref()
+            .and_then(|p| Library::open(p).ok())
+            .map(|db| {
+                db.scanned_folders().unwrap_or_else(|| {
+                    opendj_engine::scan::default_music_dir()
+                        .into_iter()
+                        .collect()
+                })
+            })
+            .unwrap_or_default();
+        // Folders scanned before and not now: what was found only there goes.
+        let dropped: Vec<PathBuf> = before
+            .into_iter()
+            .filter(|old| !dirs.iter().any(|d| old.starts_with(d)))
+            .collect();
+        if dirs.is_empty() && importers.is_empty() && removed.is_empty() && dropped.is_empty() {
+            return;
+        }
         let mut scanned = Vec::new();
         for dir in &dirs {
             let next = SAMPLE_LIBRARY_SIZE + scanned.len();

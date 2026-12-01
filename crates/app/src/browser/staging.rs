@@ -366,8 +366,9 @@ impl Browser {
             self.refresh_rows();
             return;
         }
-        // Stages and paths come back from the library as it is now.
-        let tracks = match db.all_tracks(Path::exists) {
+        // Stages and paths come back from the library as it is now (only
+        // those: whether files are there isn't looked at again).
+        let tracks = match db.all_tracks(|_| true) {
             Ok(t) => t,
             Err(e) => {
                 eprintln!("can't read the library: {e}");
