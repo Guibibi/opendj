@@ -40,6 +40,9 @@ to `~/.zshrc` to type `opendj` alone.
 | `opendj health` | Counts files not found, tracks not analysed, no genre, no rating and duplicates. |
 | `opendj plan Friday --save "Friday order"` | Puts a list in mixing order and saves it as a new list. `--order` is `flow` (key and tempo, the default), `harmonic`, `bpm_up` or `bpm_down`; `--first 1234` starts with that track. |
 | `opendj next 1234` | Tracks that mix well after this one, best first. `--where` or `--from <list>` picks from fewer. |
+| `opendj history` | What you played in the last 30 days, set by set under each day. `--days 7`, or `--from 2026-11-28 --to 2026-11-29`. A day runs from 6:00 to 6:00, as in History. |
+| `opendj history --most` | Your most played tracks over those days; `--where` narrows to a search. |
+| `opendj history --not-played --days 90` | Tracks you haven't played in 90 days, longest ago first. `--never` adds ones never played. |
 
 Instead of track ids, `list add`, `rate` and `tag` take `--where` and a
 search: `opendj tag add Mood Peak --where "rating:5 genre:techno"`. Add
@@ -78,12 +81,13 @@ In Claude Code: `claude mcp add opendj -- /Applications/openDJ.app/Contents/MacO
 
 The assistant can then search, read tracks, make lists and crates, add
 tracks to them, set ratings and tag tracks, analyse tracks and make stems,
-check the collection's health, put a list in mixing order and suggest what
-to play next. Analysis and stems asked for by an assistant stop as soon as
+check the collection's health, put a list in mixing order, suggest what
+to play next and look through what you played. Analysis and stems asked for by an assistant stop as soon as
 a deck plays and say how far they got, so ask again after the set. Ask it things like "make a crate
 of my 4- and 5-star house tracks between 120 and 124 BPM" or "which tracks
 in Friday have no Mood tag?" or "plan Friday as a warm-up from 118 to 124
-BPM and save it".
+BPM and save it" or "what did I play last Saturday, and which house tracks
+haven't I played in three months?".
 
 ## Things to know
 

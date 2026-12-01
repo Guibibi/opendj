@@ -8295,6 +8295,7 @@ dependencies = [
 name = "opendj-mcp"
 version = "0.9.7-dev"
 dependencies = [
+ "chrono",
  "opendj-engine",
  "opendj-library",
  "serde_json",

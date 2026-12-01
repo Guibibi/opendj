@@ -1976,6 +1976,24 @@ impl Library {
         plays
     }
 
+    /// Every track in every history session, as (session, track, when it
+    /// was played), each session's in the order played. Imported sessions
+    /// may have no times.
+    pub fn history_plays(&self) -> Result<Vec<(i64, usize, Option<i64>)>, Error> {
+        let mut q = self.db.prepare(
+            "SELECT t.playlist_id, t.track_id, t.played_at FROM playlist_tracks t
+               JOIN playlists p ON p.id = t.playlist_id
+              WHERE p.kind = 2 AND p.parent IS NOT NULL
+              ORDER BY t.playlist_id, t.position",
+        )?;
+        let plays = q
+            .query_map([], |r| {
+                Ok((r.get(0)?, track_id(r.get::<_, i64>(1)?), r.get(2)?))
+            })?
+            .collect();
+        plays
+    }
+
     /// Takes a track out of a history session, as if it had not been
     /// played there. Its play count stays.
     pub fn unrecord_play(&self, session: i64, id: usize) -> Result<(), Error> {
