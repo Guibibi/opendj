@@ -37,42 +37,69 @@ pub fn decode(path: &Path) -> Result<Audio, String> {
 /// Bake'n Deck (MIT licence, Copyright (c) Masanari Higashi). 0 for other
 /// files and for files that can't be read.
 pub fn rekordbox_offset(path: &Path) -> f64 {
-    rekordbox_lead(path).map_or(0.0, |(frames, rate)| frames as f64 / rate as f64)
+    mp3_lead(path, |head| {
+        (head.tag == *b"Info" && head.toc).then_some(head.samples)
+    })
 }
 
-/// [`rekordbox_offset`] in frames, with the sample rate.
-fn rekordbox_lead(path: &Path) -> Option<(u32, u32)> {
+/// How much later the same sound is in Traktor than in openDJ, in seconds,
+/// for the file at `path`, like [`rekordbox_offset`]. Traktor keeps the
+/// encoder and decoder delay too, and plays a `Xing` or `Info` header
+/// frame, which openDJ skips, as a frame of silence: about 51 ms for a
+/// LAME-tagged MP3. Measured by Backspn (its issue #7). 0 for other files
+/// and for files that can't be read.
+pub fn traktor_offset(path: &Path) -> f64 {
+    mp3_lead(path, |head| Some(head.samples))
+}
+
+/// The seconds an MP3 plays before openDJ's first sample in another app:
+/// what Symphonia cuts from its start, plus the samples `frame` counts for
+/// its leading header frame. 0 for other files and for files that can't be
+/// read.
+fn mp3_lead(path: &Path, frame: impl Fn(&HeaderFrame) -> Option<u32>) -> f64 {
     use std::io::{Seek, SeekFrom};
     use symphonia::core::codecs::audio::well_known::CODEC_ID_MP3;
-    let ext = path.extension().and_then(|e| e.to_str())?;
-    if !ext.eq_ignore_ascii_case("mp3") {
-        return None;
-    }
-    let mut file = File::open(path).ok()?;
-    let info_frame = info_frame_samples(&mut file).unwrap_or(0);
-    file.seek(SeekFrom::Start(0)).ok()?;
-    let mss = MediaSourceStream::new(Box::new(file), MediaSourceStreamOptions::default());
-    let mut hint = Hint::new();
-    hint.with_extension(ext);
-    let format = symphonia::default::get_probe()
-        .probe(
-            &hint,
-            mss,
-            FormatOptions::default(),
-            MetadataOptions::default(),
-        )
-        .ok()?;
-    let track = format.default_track(TrackType::Audio)?;
-    let Some(CodecParameters::Audio(params)) = &track.codec_params else {
-        return None;
+    let lead = || -> Option<(u32, u32)> {
+        let ext = path.extension().and_then(|e| e.to_str())?;
+        if !ext.eq_ignore_ascii_case("mp3") {
+            return None;
+        }
+        let mut file = File::open(path).ok()?;
+        let header = header_frame(&mut file).and_then(|h| frame(&h)).unwrap_or(0);
+        file.seek(SeekFrom::Start(0)).ok()?;
+        let mss = MediaSourceStream::new(Box::new(file), MediaSourceStreamOptions::default());
+        let mut hint = Hint::new();
+        hint.with_extension(ext);
+        let format = symphonia::default::get_probe()
+            .probe(
+                &hint,
+                mss,
+                FormatOptions::default(),
+                MetadataOptions::default(),
+            )
+            .ok()?;
+        let track = format.default_track(TrackType::Audio)?;
+        let Some(CodecParameters::Audio(params)) = &track.codec_params else {
+            return None;
+        };
+        let rate = params.sample_rate.filter(|&r| r > 0)?;
+        (params.codec == CODEC_ID_MP3).then(|| (track.delay.unwrap_or(0) + header, rate))
     };
-    let rate = params.sample_rate.filter(|&r| r > 0)?;
-    (params.codec == CODEC_ID_MP3).then(|| (track.delay.unwrap_or(0) + info_frame, rate))
+    lead().map_or(0.0, |(frames, rate)| f64::from(frames) / f64::from(rate))
 }
 
-/// The samples of an MP3's first frame when it is an `Info` header with a
-/// table of contents: 1152 for MPEG-1, 576 for MPEG-2 and 2.5.
-fn info_frame_samples(file: &mut File) -> Option<u32> {
+/// An MP3's first frame when it is a `Xing` or `Info` header rather than
+/// music, which Symphonia skips (it plays a `VBRI` one).
+struct HeaderFrame {
+    tag: [u8; 4],
+    /// Whether it has a table of contents.
+    toc: bool,
+    /// The frame's samples: 1152 for MPEG-1, 576 for MPEG-2 and 2.5.
+    samples: u32,
+}
+
+/// The header frame `file` starts with, if any.
+fn header_frame(file: &mut File) -> Option<HeaderFrame> {
     use std::io::{Read, Seek, SeekFrom};
     let mut head = |at: u64| -> Option<Vec<u8>> {
         file.seek(SeekFrom::Start(at)).ok()?;
@@ -94,10 +121,15 @@ fn info_frame_samples(file: &mut File) -> Option<u32> {
             .is_some_and(|(len, _)| buf.get(i + len..).and_then(mp3_frame).is_some())
     })?;
     let (_, side_info) = mp3_frame(&buf[start..])?;
-    let tag = buf.get(start + 4 + side_info..start + 12 + side_info)?;
-    let toc = tag[7] & 4 != 0;
     let mpeg1 = (buf[start + 1] >> 3) & 3 == 3;
-    (&tag[..4] == b"Info" && toc).then_some(if mpeg1 { 1152 } else { 576 })
+    let samples = if mpeg1 { 1152 } else { 576 };
+    let head = buf.get(start + 4 + side_info..start + 12 + side_info)?;
+    let tag: [u8; 4] = head[..4].try_into().ok()?;
+    (tag == *b"Xing" || tag == *b"Info").then_some(HeaderFrame {
+        tag,
+        toc: head[7] & 4 != 0,
+        samples,
+    })
 }
 
 /// The length and side information size of the MPEG Layer III frame that
@@ -683,6 +715,34 @@ pub(crate) mod tests {
         write_wav(&wav, 44_100, 2, &[0; 64]);
         assert_eq!(rekordbox_offset(&wav), 0.0);
         assert_eq!(rekordbox_offset(&dir.join("gone.mp3")), 0.0);
+        std::fs::remove_dir_all(&dir).unwrap();
+    }
+
+    #[test]
+    fn traktor_runs_later_by_any_header_frame() {
+        let dir = std::env::temp_dir().join(format!("opendj-tk-offset-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let offset = |name: &str, tag: Option<&[u8; 4]>| {
+            let path = dir.join(name);
+            write_mp3(&path, tag);
+            (traktor_offset(&path) * 44_100.0).round()
+        };
+        // The delay openDJ cuts plus the header frame Traktor plays, Xing or Info.
+        assert_eq!(offset("xing.mp3", Some(b"Xing")), 2257.0);
+        assert_eq!(offset("info.mp3", Some(b"Info")), 2257.0);
+        assert_eq!(offset("plain.mp3", None), 0.0);
+        // A VBRI header (Fraunhofer's) in the first frame.
+        let path = dir.join("vbri.mp3");
+        write_mp3(&path, None);
+        let mut data = std::fs::read(&path).unwrap();
+        data[42 + 36..42 + 40].copy_from_slice(b"VBRI");
+        std::fs::write(&path, data).unwrap();
+        // Symphonia plays a VBRI frame as Traktor does, so nothing moves.
+        assert_eq!(decode(&path).unwrap().len(), 40 * 1152);
+        assert_eq!(traktor_offset(&path), 0.0);
+        let wav = dir.join("a.wav");
+        write_wav(&wav, 44_100, 2, &[0; 64]);
+        assert_eq!(traktor_offset(&wav), 0.0);
         std::fs::remove_dir_all(&dir).unwrap();
     }
 }

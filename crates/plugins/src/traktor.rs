@@ -387,7 +387,22 @@ fn track(n: Node, file: PathBuf) -> Track {
     if !grid.is_empty() {
         t.set_grid(BeatGrid::new(grid));
     }
+    to_opendj_timeline(&mut t);
     t
+}
+
+/// Moves a track's grid, cues and loops from Traktor's timeline to
+/// openDJ's, which for most MP3s runs earlier (see
+/// [`opendj_engine::decode::traktor_offset`]).
+fn to_opendj_timeline(t: &mut Track) {
+    let Source::File(path) = &t.source else {
+        return;
+    };
+    if t.grid.is_empty() && t.info.hotcues.is_empty() && t.info.markers.is_empty() {
+        return;
+    }
+    let lead = opendj_engine::decode::traktor_offset(path);
+    t.shift_times(-lead);
 }
 
 /// The playlist tree under `$ROOT`, folders within folders, in Traktor's
@@ -499,6 +514,60 @@ mod tests {
 </SUBNODES></NODE>
 </PLAYLISTS>
 </NML>"#;
+
+    /// An MP3 of 40 silent frames (MPEG-1 Layer III, 44.1 kHz) led by an
+    /// `Info` frame whose LAME tag names LAME's usual delay of 576.
+    fn write_mp3(path: &Path) {
+        let frame = || {
+            let mut f = vec![0u8; 417];
+            f[..4].copy_from_slice(&[0xff, 0xfb, 0x90, 0x00]);
+            f
+        };
+        let mut tag = b"Info".to_vec();
+        tag.extend(5u32.to_be_bytes());
+        tag.extend(40u32.to_be_bytes());
+        tag.extend([0; 100]);
+        tag.extend(b"LAME3.100");
+        tag.extend([0; 12]);
+        tag.extend([0x24, 0x03, 0xe8]);
+        let mut data = frame();
+        data[36..36 + tag.len()].copy_from_slice(&tag);
+        for _ in 0..40 {
+            data.extend(frame());
+        }
+        std::fs::write(path, data).unwrap();
+    }
+
+    #[test]
+    fn mp3_times_move_to_opendj_timeline() {
+        let dir = std::env::temp_dir().join(format!("opendj-traktor-mp3-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        write_mp3(&dir.join("a.mp3"));
+        let folder = format!("{}/", dir.display()).replace('/', "/:");
+        let nml = format!(
+            r#"<NML VERSION="19"><COLLECTION ENTRIES="1">
+<ENTRY TITLE="A"><LOCATION DIR="{folder}" FILE="a.mp3" VOLUME=""></LOCATION>
+<TEMPO BPM="120.000000"></TEMPO>
+<CUE_V2 NAME="AutoGrid" TYPE="4" START="100.000" LEN="0" HOTCUE="0"><GRID BPM="120.000000"></GRID></CUE_V2>
+<CUE_V2 NAME="Drop" TYPE="0" START="1000.000" LEN="0" HOTCUE="1"></CUE_V2>
+<CUE_V2 NAME="n.n." TYPE="5" START="2000.000" LEN="500.000" HOTCUE="2"></CUE_V2>
+</ENTRY></COLLECTION></NML>"#
+        );
+        let path = dir.join("collection.nml");
+        std::fs::write(&path, nml).unwrap();
+        let lib = read(&path, &[], |p: &Path| p.exists()).unwrap();
+        std::fs::remove_dir_all(&dir).unwrap();
+        // Traktor counts the Info frame and the 1105-sample delay openDJ cuts.
+        let lead = 2257.0 / 44_100.0;
+        let t = &lib.tracks[0];
+        let close = |a: f64, b: f64| (a - b).abs() < 1e-9;
+        assert!(close(t.first_beat, 0.1 - lead));
+        assert!(close(t.grid.markers()[0].seconds, 0.1 - lead));
+        let h = &t.info.hotcues;
+        assert!(close(h[1].seconds, 1.0 - lead));
+        assert!(close(h[2].seconds, 2.0 - lead));
+        assert!(close(h[2].end.unwrap(), 2.5 - lead));
+    }
 
     fn write(name: &str) -> PathBuf {
         let path =
