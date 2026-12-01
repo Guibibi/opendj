@@ -3585,3 +3585,45 @@ fn ddj_flx4_ch_select_sends_the_beat_fx_to_one_deck() {
         }
     }
 }
+
+/// HOT CUE pads play and light the deck's bank (`hotcue_page`); HOT CUE
+/// pressed again flips it.
+#[test]
+fn ddj_flx4_hot_cue_banks() {
+    let (reg, mut c) = load("Pioneer-DDJ-FLX4.midi.xml");
+    settle(&mut c, 10);
+    // Bank A: pad 1 is hot cue 1, SHIFT + pad 1 deletes it.
+    c.receive(&[0x97, 0x00, 0x7F]);
+    assert_eq!(get(&reg, "[Channel1]", "hotcue_1_activate"), 1.0);
+    c.receive(&[0x97, 0x00, 0x00]);
+    assert_eq!(get(&reg, "[Channel1]", "hotcue_1_activate"), 0.0);
+    c.receive(&[0x98, 0x00, 0x7F]);
+    assert_eq!(get(&reg, "[Channel1]", "hotcue_1_clear"), 1.0);
+    c.receive(&[0x98, 0x00, 0x00]);
+    // HOT CUE again (the pads start in hot cue mode) flips to bank B.
+    c.receive(&[0x90, 0x1B, 0x7F]);
+    c.receive(&[0x90, 0x1B, 0x00]);
+    assert_eq!(get(&reg, "[Channel1]", "hotcue_page"), 1.0);
+    assert_eq!(get(&reg, "[Channel2]", "hotcue_page"), 0.0);
+    c.receive(&[0x97, 0x02, 0x7F]);
+    assert_eq!(get(&reg, "[Channel1]", "hotcue_11_activate"), 1.0);
+    assert_eq!(get(&reg, "[Channel1]", "hotcue_3_activate"), 0.0);
+    c.receive(&[0x97, 0x02, 0x00]);
+    // Pad 3 lights for hot cue 11, with and without SHIFT.
+    c.take_output();
+    reg.get("[Channel1]", "hotcue_11_status").unwrap().set(1.0);
+    settle(&mut c, 5);
+    let out = c.take_output();
+    assert!(out.iter().any(|m| m[..] == [0x97, 0x02, 0x7F]), "{out:x?}");
+    assert!(out.iter().any(|m| m[..] == [0x98, 0x02, 0x7F]), "{out:x?}");
+    // Back to bank A, where hot cue 3 is not set: pad 3 goes dark.
+    reg.get("[Channel1]", "hotcue_page").unwrap().set(0.0);
+    settle(&mut c, 5);
+    let out = c.take_output();
+    assert!(out.iter().any(|m| m[..] == [0x97, 0x02, 0x00]), "{out:x?}");
+    // Deck 2 stays on bank A.
+    c.receive(&[0x99, 0x00, 0x7F]);
+    assert_eq!(get(&reg, "[Channel2]", "hotcue_1_activate"), 1.0);
+    c.receive(&[0x99, 0x00, 0x00]);
+    assert_eq!(c.errors(), Vec::<String>::new());
+}
