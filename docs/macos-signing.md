@@ -107,7 +107,9 @@ One-time setup, as the team's Account Holder:
    | `APPSTORE_API_ISSUER_ID` | the Issuer ID |
 
 Then delete the exported files. The next release tag uploads a build; it
-takes a few minutes to process before TestFlight offers it.
+takes a few minutes to process before TestFlight offers it. To send a test
+build between releases, run the Release workflow by hand (Actions → Release →
+Run workflow) with **testflight** ticked.
 
 To try the sandboxed app without the secrets, build with
 `cargo build --release -p opendj --features lite` and run
