@@ -70,6 +70,8 @@ p { margin: 0 0 16px; }
 .brand { display: inline-flex; align-items: center; gap: 10px; }
 .brand:hover { text-decoration: none; }
 .brand img { border-radius: 8px; }
+.brand img.lockup { border-radius: 0; height: 30px; width: auto; }
+.footer-brand .brand img.lockup, footer .brand img.lockup { height: 28px; }
 .nav-links { display: flex; gap: 24px; margin-left: auto; }
 .nav-links a { color: var(--text-2); font-size: 15px; font-weight: 500; }
 .nav-links a:hover { color: var(--text); text-decoration: none; }
