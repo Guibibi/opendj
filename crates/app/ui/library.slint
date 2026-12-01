@@ -558,8 +558,9 @@ export global LibraryEdit {
     // sidebar row as M3U8 files; asks where first.
     callback export-m3u(row: int);
     // Opens the recording made during the history session at a row of the
-    // tree in the Mixed Set Editor.
+    // tree in the Mixed Set Editor, or in openDJ Studio.
     callback open-session-recording(row: int);
+    callback open-session-in-studio(row: int);
     // Saves the Collection (every track and list) or a list or folder at a
     // sidebar row as a rekordbox XML file; asks where first.
     callback export-rekordbox(row: int);
@@ -664,6 +665,11 @@ export global FilesUi {
     callback upload-mixcloud(row: int);
     // Opens the mixed set at a row in the Mixed Set Editor.
     callback open-mixed-set(row: int);
+    // Opens the recording at a row in openDJ Studio, its decks as tracks.
+    callback open-in-studio(row: int);
+    // Saves how the recording at a row mixed each pair of tracks, for
+    // Automix to mix them that way.
+    callback save-pair-mixes(row: int);
     in property <bool> mixcloud-signed-in;
     callback mixcloud-sign-out();
     // What making it is doing, under the Mixed Sets folders.
@@ -2051,6 +2057,24 @@ component TrackMenu inherits PopupWindow {
                 entered => { panel = 0; }
                 clicked => {
                     FilesUi.add-track(track-row);
+                    root.close();
+                }
+            }
+            if StoreUi.source == 10 && one: MenuLine {
+                icon: "analyze";
+                text: "Open in Studio";
+                entered => { panel = 0; }
+                clicked => {
+                    FilesUi.open-in-studio(track-row);
+                    root.close();
+                }
+            }
+            if StoreUi.source == 10 && one: MenuLine {
+                icon: "automix";
+                text: "Save Pair Mixes";
+                entered => { panel = 0; }
+                clicked => {
+                    FilesUi.save-pair-mixes(track-row);
                     root.close();
                 }
             }
@@ -3458,6 +3482,13 @@ component FolderTree inherits Rectangle {
             }
             // A list with streamed tracks standing in it: the tracks the
             // collection hasn't got. A store's cart joins these later.
+            if tab == 1 && menu-kind == 5: MenuLine {
+                text: "Open in Studio";
+                clicked => {
+                    LibraryEdit.open-session-in-studio(menu-index);
+                    folder-menu.close();
+                }
+            }
             if tab == 1 && menu-kind == 5: MenuLine {
                 text: "Open in Mixed Set Editor";
                 clicked => {

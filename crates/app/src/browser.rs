@@ -59,6 +59,7 @@ mod played;
 mod playlist_files;
 mod prep;
 mod rail_order;
+mod recordings;
 mod rekordbox_xml;
 mod sets;
 mod side_tabs;
@@ -2303,6 +2304,7 @@ impl Browser {
         Self::install_pages(&app.global::<crate::PageUi>(), &with);
         Self::install_mix_export(&app.global::<FilesUi>(), &with);
         Self::install_mixed_set(app, &with);
+        Self::install_recordings(app, &with);
         Self::install_health(&app.global::<HealthUi>(), &with);
         Self::install_cleanup(&app.global::<crate::CleanupUi>(), &with);
         Self::install_lists(&app.global::<crate::ListsUi>(), &with);

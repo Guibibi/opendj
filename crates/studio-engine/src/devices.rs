@@ -8,6 +8,7 @@
 use opendj_engine::dsp::Biquad;
 
 use crate::autofilter::{AutoFilter, AutoFilterSettings};
+use crate::dj_mixer::{DjMixer, DjMixerSettings};
 use crate::fx;
 use crate::limiter::{Limiter, LimiterSettings};
 use crate::midifx::{MidiFx, MidiSettings};
@@ -262,6 +263,7 @@ pub fn catalog() -> Vec<(&'static str, Settings)> {
             Settings::Overdrive(fx::OverdriveSettings::default()),
         ),
         ("Roar", Settings::Roar(fx::RoarSettings::default())),
+        ("DJ Mixer", Settings::DjMixer(DjMixerSettings::default())),
     ];
     // The MIDI effects, which go before the instrument.
     list.extend(
@@ -307,6 +309,7 @@ pub enum Settings {
     Limiter(LimiterSettings),
     Saturator(SaturatorSettings),
     AutoFilter(AutoFilterSettings),
+    DjMixer(DjMixerSettings),
     Midi(MidiSettings),
     Simpler(SimplerSettings),
     Rack(RackSettings),
@@ -393,6 +396,7 @@ impl Settings {
             Settings::Limiter(l) => l.summary(),
             Settings::Saturator(s) => s.summary(),
             Settings::AutoFilter(a) => a.summary(),
+            Settings::DjMixer(m) => m.summary(),
             Settings::Midi(m) => m.summary(),
             Settings::Simpler(x) => x.summary(),
             Settings::Rack(r) => r.summary(),
@@ -415,6 +419,7 @@ impl Settings {
             Settings::Limiter(l) => l.params(),
             Settings::Saturator(s) => s.params(),
             Settings::AutoFilter(a) => a.params(),
+            Settings::DjMixer(m) => m.params(),
             Settings::Midi(m) => m.params(),
             Settings::Simpler(x) => x.params(),
             Settings::Rack(r) => r.params(),
@@ -461,6 +466,7 @@ impl Settings {
             Settings::Limiter(l) => l.set(i, v),
             Settings::Saturator(s) => s.set(i, v),
             Settings::AutoFilter(a) => a.set(i, v),
+            Settings::DjMixer(m) => m.set(i, v),
             Settings::Midi(m) => m.set(i, v),
             Settings::Simpler(x) => x.set(i, v),
             Settings::Rack(r) => r.set(i, v),
@@ -830,6 +836,7 @@ pub enum Device {
     Limiter(Box<Limiter>),
     Saturator(Box<Saturator>),
     AutoFilter(Box<AutoFilter>),
+    DjMixer(Box<DjMixer>),
     /// Works on notes, before the instrument; passes the sound through.
     Midi(Box<MidiFx>),
     /// Plays a sample from the track's notes (see [`Device::play`]).
@@ -858,6 +865,7 @@ impl Device {
             Settings::Limiter(l) => Device::Limiter(Box::new(Limiter::new(l, rate))),
             Settings::Saturator(s) => Device::Saturator(Box::new(Saturator::new(s, rate))),
             Settings::AutoFilter(a) => Device::AutoFilter(Box::new(AutoFilter::new(a, rate))),
+            Settings::DjMixer(m) => Device::DjMixer(Box::new(DjMixer::new(m, rate))),
             Settings::Midi(m) => Device::Midi(Box::new(MidiFx::new(m))),
             Settings::Simpler(x) => Device::Simpler(Box::new(Simpler::new(x, rate))),
             Settings::Rack(r) => Device::Rack(Box::new(Rack::new(r, rate))),
@@ -886,6 +894,7 @@ impl Device {
             Device::Limiter(l) => l.set(i, v),
             Device::Saturator(s) => s.set(i, v),
             Device::AutoFilter(a) => a.set(i, v),
+            Device::DjMixer(m) => m.set(i, v),
             Device::Midi(m) => m.set(i, v),
             Device::Simpler(x) => x.set(i, v),
             Device::Rack(r) => r.set(i, v),
@@ -974,6 +983,7 @@ impl Device {
             Device::Limiter(l) => l.process(buf),
             Device::Saturator(s) => s.process(buf),
             Device::AutoFilter(a) => a.process(buf, tempo),
+            Device::DjMixer(m) => m.process(buf),
             Device::Midi(_) | Device::Simpler(_) | Device::Plugin(_) => {}
             Device::Rack(r) => r.process(buf, tempo),
             Device::External(e) => {

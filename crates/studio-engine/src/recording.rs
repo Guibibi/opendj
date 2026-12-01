@@ -1,0 +1,673 @@
+//! A recorded DJ set opened as an Arrangement: a track per deck with a DJ
+//! Mixer, clips of the original files where each deck played them, the
+//! control log's mixer moves as automation, and the recording itself,
+//! muted, on a Reference track to compare against.
+//!
+//! `opendj-engine`'s [`SetTimeline`] reads the log; this turns it into
+//! tracks. The song runs at one tempo, the one the set started at, so
+//! song time is the recording's time: each clip is warped to where its
+//! deck was at each moment (following the pitch fader), and lands where
+//! it played whatever the tempo did.
+
+use std::path::Path;
+
+use opendj_engine::set_timeline::{CueTrack, Recording, SetTimeline};
+
+use crate::arrangement::{Lane, Locator, Placed, Point, Target, Timeline};
+use crate::clip::{AudioClip, Clip, DeviceInfo, Sound, Track};
+use crate::dj_mixer::{self, DjMixerSettings};
+use crate::tracklist::REFERENCE;
+
+/// The decks' colours, as a new mixed set's.
+pub const DECK_COLORS: [u32; 4] = [0x5d8cc9, 0xff8a65, 0x81c784, 0xba68c8];
+/// The Reference track's.
+const REFERENCE_COLOR: u32 = 0x9e9e9e;
+/// The song's tempo when the log doesn't give one.
+const FALLBACK_TEMPO: f64 = 120.0;
+/// Log changes closer than this are thinned to one lane point.
+const THIN: f64 = 0.01;
+/// A change after a still stretch longer than this gets a point holding
+/// the old value just before it, so a jump stays a jump.
+const HOLD: f64 = 0.05;
+
+/// A recording opened as tracks.
+pub struct Opened {
+    pub tracks: Vec<Track>,
+    pub tempo: f64,
+    pub timeline: Timeline,
+    /// Opened from the cue sheet only (no control log): the mix on one
+    /// track.
+    pub cue_only: bool,
+}
+
+/// Opens the recording whose (first) audio file is `audio`. `scratches`
+/// keeps hard moves (scratches, backspins) as clips of the recording on
+/// their deck; without it they're left out.
+pub fn open(audio: &Path, scratches: bool, slots: usize) -> Opened {
+    match Recording::open(audio) {
+        Recording::Logged(t) => from_timeline(&t, audio, scratches, slots),
+        Recording::CueOnly(cue) => from_cue(&cue, audio, recording_seconds(audio), slots),
+    }
+}
+
+/// The recording's length, from the file, when it can be read.
+fn recording_seconds(audio: &Path) -> f64 {
+    opendj_engine::decode::Decoder::open(audio)
+        .ok()
+        .and_then(|d| d.frames())
+        .map_or(0.0, |(rate, len)| len as f64 / rate.max(1) as f64)
+}
+
+/// One stretch of a deck's playback, in recording seconds.
+#[derive(Clone, Debug)]
+struct Run {
+    track: usize,
+    start: f64,
+    end: f64,
+    /// Seconds into the track at `start`.
+    from: f64,
+    what: What,
+}
+
+#[derive(Clone, Debug)]
+enum What {
+    /// The track as played, following the pitch fader.
+    Play,
+    /// A loop round and round: its bounds in the track, and the speed.
+    Loop { start: f64, end: f64, speed: f64 },
+    /// A stretch of the recording itself (a scratch kept).
+    Recording,
+}
+
+/// Builds the tracks from a read log.
+pub fn from_timeline(t: &SetTimeline, audio: &Path, scratches: bool, slots: usize) -> Opened {
+    let tempo = t
+        .clips
+        .first()
+        .map(|c| t.tracks[c.track].bpm * t.speed_at(c.deck, c.start).abs())
+        .filter(|b| *b > 40.0 && *b < 300.0)
+        .map_or(FALLBACK_TEMPO, |b| (b * 100.0).round() / 100.0);
+    let beat = |s: f64| s * tempo / 60.0;
+    let length = t
+        .length
+        .max(t.clips.iter().map(|c| c.end).fold(0.0, f64::max));
+
+    let mut tracks = Vec::new();
+    for (k, &deck) in t.decks().iter().enumerate() {
+        let runs = runs(t, deck, scratches);
+        let mut track = Track::new(
+            &format!("Deck {}", deck + 1),
+            Sound::Audio,
+            vec![None; slots],
+        );
+        track.color = Some(DECK_COLORS[k % DECK_COLORS.len()]);
+        track.volume = Some(fader_position(1.0));
+        let mut mixer = DjMixerSettings::default();
+        let lanes = mixer_lanes(t, deck, &beat, &mut mixer);
+        track.devices.push(DeviceInfo {
+            name: "DJ Mixer".into(),
+            kind: "Built-in".into(),
+            on: true,
+            plugin: None,
+            builtin: Some(crate::devices::Settings::DjMixer(mixer)),
+        });
+        track.automation = lanes;
+        // The crossfader, through its curve, as the track's volume.
+        let xf = crossfader_lane(t, deck, &beat);
+        if let Some(first) = xf.points.first() {
+            track.volume = Some(first.value);
+        }
+        if xf.points.len() > 1 {
+            track.automation.push(xf);
+        }
+        for run in runs {
+            if let Some(p) = placed(t, deck, &run, audio, tempo) {
+                track.arrangement.push(p);
+            }
+        }
+        crate::arrangement::tidy(&mut track.arrangement);
+        tracks.push(track);
+    }
+    tracks.push(reference(audio, length, tempo, slots));
+
+    // A locator where each track first plays.
+    let mut locators: Vec<Locator> = Vec::new();
+    for (i, lt) in t.tracks.iter().enumerate() {
+        if let Some(c) = t.clips.iter().find(|c| c.track == i) {
+            locators.push(Locator {
+                name: track_name(&lt.artist, &lt.title),
+                beat: beat(c.start),
+            });
+        }
+    }
+    locators.sort_by(|a, b| a.beat.total_cmp(&b.beat));
+    Opened {
+        tracks,
+        tempo,
+        timeline: Timeline {
+            locators,
+            ..Default::default()
+        },
+        cue_only: false,
+    }
+}
+
+/// A recording with only a cue sheet: the mix on one track, a locator per
+/// track on the sheet.
+pub fn from_cue(cue: &[CueTrack], audio: &Path, length: f64, slots: usize) -> Opened {
+    let tempo = FALLBACK_TEMPO;
+    let beat = |s: f64| s * tempo / 60.0;
+    let mut mix = reference(audio, length.max(1.0), tempo, slots);
+    mix.name = "Mix".into();
+    mix.muted = false;
+    mix.color = Some(DECK_COLORS[0]);
+    let locators = cue
+        .iter()
+        .map(|c| Locator {
+            name: track_name(&c.performer, &c.title),
+            beat: beat(c.start),
+        })
+        .collect();
+    Opened {
+        tracks: vec![mix],
+        tempo,
+        timeline: Timeline {
+            locators,
+            ..Default::default()
+        },
+        cue_only: true,
+    }
+}
+
+fn track_name(artist: &str, title: &str) -> String {
+    match (artist.is_empty(), title.is_empty()) {
+        (false, false) => format!("{artist} – {title}"),
+        (true, false) => title.to_string(),
+        (false, true) => artist.to_string(),
+        (true, true) => "Untitled".to_string(),
+    }
+}
+
+/// The recording, muted, on the Reference track.
+fn reference(audio: &Path, length: f64, tempo: f64, slots: usize) -> Track {
+    let beats = length * tempo / 60.0;
+    let name = audio.file_stem().map_or("Recording".to_string(), |n| {
+        n.to_string_lossy().into_owned()
+    });
+    let mut clip = Clip::new(&format!("{name} (recording)"), beats, Vec::new());
+    clip.audio = Some(AudioClip {
+        path: audio.to_path_buf(),
+        data: None,
+        stream: None,
+        warp: vec![(0.0, 0.0), (beats, length)],
+        start: 0.0,
+        gain: 1.0,
+    });
+    let mut track = Track::new(REFERENCE, Sound::Audio, vec![None; slots]);
+    track.color = Some(REFERENCE_COLOR);
+    track.muted = true;
+    track.volume = Some(fader_position(1.0));
+    track.arrangement.push(Placed::new(0.0, beats, clip));
+    track
+}
+
+/// The fader position that gives `gain` (see [`crate::control::fader_gain`]).
+pub fn fader_position(gain: f64) -> f32 {
+    if gain <= 1e-4 {
+        return 0.0;
+    }
+    let db = 20.0 * gain.log10();
+    (1.0 - (6.0 - db) / 66.0).clamp(0.0, 1.0) as f32
+}
+
+/// The deck's playback as runs: its clips, a loop as one run, and hard
+/// moves as stretches of the recording (or left out).
+fn runs(t: &SetTimeline, deck: usize, scratches: bool) -> Vec<Run> {
+    let mut runs: Vec<Run> = t
+        .clips
+        .iter()
+        .filter(|c| c.deck == deck && c.end > c.start)
+        .map(|c| Run {
+            track: c.track,
+            start: c.start,
+            end: c.end,
+            from: c.track_start,
+            what: What::Play,
+        })
+        .collect();
+    // A loop: one run from loop on to loop off in place of its rounds.
+    for l in t.loops.iter().filter(|l| l.deck == deck && l.end > l.start) {
+        let at = place_at(t, deck, &runs, l.start).unwrap_or(l.loop_start);
+        let speed = t.speed_at(deck, l.start).abs().max(0.01);
+        cut(&mut runs, t, deck, l.start, l.end);
+        runs.push(Run {
+            track: l.track,
+            start: l.start,
+            end: l.end,
+            from: at,
+            what: What::Loop {
+                start: l.loop_start,
+                end: l.loop_end,
+                speed,
+            },
+        });
+    }
+    for m in t
+        .hard_moves
+        .iter()
+        .filter(|m| m.deck == deck && m.end > m.start)
+    {
+        cut(&mut runs, t, deck, m.start, m.end);
+        if scratches {
+            runs.push(Run {
+                track: m.track.unwrap_or(0),
+                start: m.start,
+                end: m.end,
+                from: m.start,
+                what: What::Recording,
+            });
+        }
+    }
+    runs.sort_by(|a, b| a.start.total_cmp(&b.start));
+    runs
+}
+
+/// Where the deck was in its track at `at`, from the run playing then.
+fn place_at(t: &SetTimeline, deck: usize, runs: &[Run], at: f64) -> Option<f64> {
+    let r = runs
+        .iter()
+        .find(|r| matches!(r.what, What::Play) && r.start <= at && at <= r.end)?;
+    Some(advance(t, deck, r.from, r.start, at))
+}
+
+/// The place in the track at `to`, from `place` at `from`, following the
+/// pitch fader between.
+fn advance(t: &SetTimeline, deck: usize, place: f64, from: f64, to: f64) -> f64 {
+    let mut p = place;
+    let mut at = from;
+    for c in speed_changes(t, deck, from, to) {
+        p += (c - at) * t.speed_at(deck, at);
+        at = c;
+    }
+    p + (to - at) * t.speed_at(deck, at)
+}
+
+/// When the deck's speed changed in `from..to`.
+fn speed_changes(t: &SetTimeline, deck: usize, from: f64, to: f64) -> Vec<f64> {
+    let g = opendj_engine::deck_group(deck);
+    let mut times: Vec<f64> = ["rate", "rateRange", "rate_dir", "reverse"]
+        .iter()
+        .flat_map(|item| t.points(&format!("{g},{item}")))
+        .map(|p| p.0)
+        .filter(|&s| s > from && s < to)
+        .collect();
+    times.sort_by(f64::total_cmp);
+    times.dedup_by(|a, b| (*a - *b).abs() < 1e-4);
+    times
+}
+
+/// Takes `from..to` out of the deck's playing runs, keeping what's either
+/// side (the later part starting where the deck is then).
+fn cut(runs: &mut Vec<Run>, t: &SetTimeline, deck: usize, from: f64, to: f64) {
+    let mut out = Vec::with_capacity(runs.len() + 1);
+    for r in runs.drain(..) {
+        if r.end <= from || r.start >= to || !matches!(r.what, What::Play) {
+            out.push(r);
+            continue;
+        }
+        if r.start < from {
+            out.push(Run {
+                end: from,
+                ..r.clone()
+            });
+        }
+        if r.end > to {
+            out.push(Run {
+                start: to,
+                from: advance(t, deck, r.from, r.start, to),
+                ..r
+            });
+        }
+    }
+    *runs = out;
+}
+
+/// A run as an Arrangement clip, warped so it plays where and as it was
+/// played.
+fn placed(t: &SetTimeline, deck: usize, run: &Run, audio: &Path, tempo: f64) -> Option<Placed> {
+    let lt = t.tracks.get(run.track);
+    let beat = |s: f64| s * tempo / 60.0;
+    let (start, length) = (beat(run.start), beat(run.end - run.start));
+    if length <= 1e-6 {
+        return None;
+    }
+    let name = lt.map_or("Untitled".to_string(), |l| track_name(&l.artist, &l.title));
+    let file = |path: &Path, warp: Vec<(f64, f64)>, loop_start: f64| AudioClip {
+        path: path.to_path_buf(),
+        data: None,
+        stream: None,
+        warp,
+        start: loop_start,
+        gain: 1.0,
+    };
+    match run.what {
+        What::Play => {
+            let path = lt.and_then(|l| l.path.clone())?;
+            // A marker where it starts, where the pitch fader moved, and
+            // where it ends.
+            let mut warp = vec![(0.0, run.from)];
+            let mut place = run.from;
+            let mut at = run.start;
+            for c in speed_changes(t, deck, run.start, run.end)
+                .into_iter()
+                .chain([run.end])
+            {
+                place += (c - at) * t.speed_at(deck, at);
+                at = c;
+                warp.push((beat(c - run.start), place));
+            }
+            // A deck played backwards can't be warped forwards: a stretch
+            // of it isn't kept.
+            if warp.windows(2).any(|w| w[1].1 < w[0].1) {
+                return None;
+            }
+            let mut clip = Clip::new(&name, length, Vec::new());
+            clip.audio = Some(file(&path, warp, 0.0));
+            Some(Placed::new(start, length, clip))
+        }
+        What::Loop {
+            start: ls,
+            end: le,
+            speed,
+        } => {
+            let path = lt.and_then(|l| l.path.clone())?;
+            let round = beat((le - ls) / speed);
+            if round <= 1e-6 {
+                return None;
+            }
+            // The clip from the loop's start: its loop is the whole clip.
+            let mut clip = Clip::new(&name, round, Vec::new());
+            clip.audio = Some(file(&path, vec![(0.0, ls), (round, le)], 0.0));
+            let mut p = Placed::new(start, length, clip);
+            p.looped = true;
+            p.offset = beat(((run.from - ls) / speed).max(0.0)) % round;
+            Some(p)
+        }
+        What::Recording => {
+            let mut clip = Clip::new(&format!("{name} (scratch)"), length, Vec::new());
+            clip.audio = Some(file(audio, vec![(0.0, run.start), (length, run.end)], 0.0));
+            Some(Placed::new(start, length, clip))
+        }
+    }
+}
+
+/// A lane's points from a series of `(seconds, value)`: thinned, with a
+/// point holding the old value before a jump after a still stretch.
+fn lane_points(series: &[(f64, f32)], beat: &dyn Fn(f64) -> f64) -> Vec<Point> {
+    let mut out: Vec<Point> = Vec::with_capacity(series.len());
+    let mut last: Option<(f64, f32)> = None;
+    for &(s, v) in series {
+        if let Some((ls, lv)) = last {
+            if (v - lv).abs() < 1e-6 {
+                continue;
+            }
+            if s - ls < THIN && out.len() > 1 {
+                // Close to the one before: that one takes this value.
+                if let Some(p) = out.last_mut() {
+                    p.value = v;
+                }
+                last = Some((ls, v));
+                continue;
+            }
+            if s - ls > HOLD {
+                out.push(Point::new(beat(s - 0.005), lv));
+            }
+        }
+        out.push(Point::new(beat(s), v));
+        last = Some((s, v));
+    }
+    out
+}
+
+/// The times any of `controls` changed, the start first.
+fn change_times(t: &SetTimeline, controls: &[String]) -> Vec<f64> {
+    let mut times: Vec<f64> = controls
+        .iter()
+        .flat_map(|c| t.points(c))
+        .map(|p| p.0)
+        .chain([0.0])
+        .collect();
+    times.sort_by(f64::total_cmp);
+    times.dedup_by(|a, b| (*a - *b).abs() < 1e-6);
+    times
+}
+
+/// A control's value at `s`: its last change up to then, None before the
+/// log first gives it.
+fn logged(t: &SetTimeline, name: &str, s: f64) -> Option<f64> {
+    let points = t.points(name);
+    let i = points.partition_point(|p| p.0 <= s);
+    (i > 0).then(|| points[i - 1].1)
+}
+
+/// The DJ Mixer's lanes for `deck` (only settings that moved), and its
+/// settings at the start in `mixer`.
+fn mixer_lanes(
+    t: &SetTimeline,
+    deck: usize,
+    beat: &dyn Fn(f64) -> f64,
+    mixer: &mut DjMixerSettings,
+) -> Vec<Lane> {
+    use opendj_engine::{deck_group, eq_group, quick_effect_group};
+    let (g, eq, qe) = (deck_group(deck), eq_group(deck), quick_effect_group(deck));
+    let value = |name: &str, s: f64, default: f64| logged(t, name, s).unwrap_or(default);
+    // Each setting: the controls that drive it, and its value at a time.
+    type Of<'a> = Box<dyn Fn(f64) -> f32 + 'a>;
+    let mut settings: Vec<(usize, Vec<String>, Of)> = Vec::new();
+    for (index, item) in [(dj_mixer::GAIN, "pregain"), (dj_mixer::FADER, "volume")] {
+        let name = format!("{g},{item}");
+        let g = g.clone();
+        settings.push((
+            index,
+            vec![name.clone()],
+            Box::new(move |s| {
+                DjMixerSettings::from_control(&g, item, value(&name, s, 1.0)).map_or(0.0, |x| x.1)
+            }),
+        ));
+    }
+    for (index, n) in [(dj_mixer::LOW, 1), (dj_mixer::MID, 2), (dj_mixer::HIGH, 3)] {
+        let knob = format!("{eq},parameter{n}");
+        let kill = format!("{eq},button_parameter{n}");
+        let eq = eq.clone();
+        settings.push((
+            index,
+            vec![knob.clone(), kill.clone()],
+            Box::new(move |s| {
+                let item = if value(&kill, s, 0.0) > 0.5 {
+                    format!("button_parameter{n}")
+                } else {
+                    format!("parameter{n}")
+                };
+                let v = if item.starts_with("button") {
+                    1.0
+                } else {
+                    value(&knob, s, 1.0)
+                };
+                DjMixerSettings::from_control(&eq, &item, v).map_or(0.0, |x| x.1)
+            }),
+        ));
+    }
+    {
+        let name = format!("{qe},super1");
+        let qe = qe.clone();
+        settings.push((
+            dj_mixer::FILTER,
+            vec![name.clone()],
+            Box::new(move |s| {
+                DjMixerSettings::from_control(&qe, "super1", value(&name, s, 0.5))
+                    .map_or(0.0, |x| x.1)
+            }),
+        ));
+    }
+    let mut lanes = Vec::new();
+    for (index, controls, of) in settings {
+        let series: Vec<(f64, f32)> = change_times(t, &controls)
+            .into_iter()
+            .map(|s| (s, of(s)))
+            .collect();
+        if let Some(first) = series.first() {
+            mixer.set(index, first.1);
+        }
+        let points = lane_points(&series, beat);
+        if points.len() > 1 {
+            lanes.push(Lane {
+                target: Target::Device { device: 0, index },
+                points,
+            });
+        }
+    }
+    lanes
+}
+
+/// The track's volume lane: the crossfader's gain for the deck, as fader
+/// positions.
+fn crossfader_lane(t: &SetTimeline, deck: usize, beat: &dyn Fn(f64) -> f64) -> Lane {
+    let g = opendj_engine::deck_group(deck);
+    let controls = [
+        "[Master],crossfader".to_string(),
+        "[Mixer],crossfader_enabled".to_string(),
+        "[Mixer Profile],xFaderReverse".to_string(),
+        "[Mixer Profile],xFaderShape".to_string(),
+        "[Mixer Profile],xFaderCutIn".to_string(),
+        format!("{g},orientation"),
+    ];
+    let series: Vec<(f64, f32)> = change_times(t, &controls)
+        .into_iter()
+        .map(|s| (s, fader_position(t.crossfader_gain(deck, s))))
+        .collect();
+    Lane {
+        target: Target::Volume,
+        points: lane_points(&series, beat),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// A log: two tracks on decks 1 and 2, a crossfade at 60 s, deck 1's
+    /// low killed at 50 s and its pitch up 4% at 30 s.
+    fn log() -> String {
+        let lines = [
+            r#"{"opendj_recording":1,"started":"2026-11-30T20:00:00Z","audio":"set.wav"}"#,
+            r#"{"t":0,"snapshot":{"[Master],crossfader":-1,"[Channel1],volume":1,"[Channel2],volume":1,"[Channel1],rateRange":0.08,"[Channel2],rateRange":0.08}}"#,
+            r#"{"t":0,"load":{"deck":1,"artist":"A","title":"One","path":"/music/one.flac","bpm":125,"key":"8A"}}"#,
+            r#"{"t":0,"c":"[Channel1],play","v":1}"#,
+            r#"{"t":0,"pos":{"deck":1,"s":10}}"#,
+            r#"{"t":30,"c":"[Channel1],rate","v":0.5}"#,
+            r#"{"t":40,"load":{"deck":2,"artist":"B","title":"Two","path":"/music/two.flac","bpm":124,"key":"9A"}}"#,
+            r#"{"t":50,"c":"[EqualizerRack1_[Channel1]_Effect1],button_parameter1","v":1}"#,
+            r#"{"t":55,"c":"[Channel2],play","v":1}"#,
+            r#"{"t":55,"pos":{"deck":2,"s":0}}"#,
+            r#"{"t":60,"c":"[Master],crossfader","v":0}"#,
+            r#"{"t":64,"c":"[Master],crossfader","v":1}"#,
+            r#"{"t":70,"c":"[Channel1],play","v":0}"#,
+            r#"{"t":100,"c":"[Channel2],play","v":0}"#,
+            r#"{"t":100,"end":true}"#,
+        ];
+        lines.join("\n")
+    }
+
+    #[test]
+    fn a_logged_set_opens_as_decks_and_a_reference() {
+        let t = SetTimeline::parse(&log()).expect("log reads");
+        let o = from_timeline(&t, Path::new("/rec/set.wav"), true, 8);
+        assert_eq!(o.tempo, 125.0);
+        let names: Vec<&str> = o.tracks.iter().map(|t| t.name.as_str()).collect();
+        assert_eq!(names, ["Deck 1", "Deck 2", REFERENCE]);
+        assert!(o.tracks[2].muted);
+        // Deck 1: one clip of "One" from 0 to 70 s, warped through the
+        // pitch move at 30 s (4% faster after).
+        let d1 = &o.tracks[0];
+        assert_eq!(d1.arrangement.len(), 1);
+        let p = &d1.arrangement[0];
+        assert_eq!(p.clip.name, "A – One");
+        assert!((p.length - 70.0 * 125.0 / 60.0).abs() < 1e-6);
+        let warp = &p.clip.audio.as_ref().unwrap().warp;
+        assert_eq!(warp.first(), Some(&(0.0, 10.0)));
+        let end = warp.last().unwrap();
+        assert!(
+            (end.1 - (10.0 + 30.0 + 40.0 * 1.04)).abs() < 1e-6,
+            "{warp:?}"
+        );
+        // Its low is killed at 50 s, on the DJ Mixer's lane.
+        let low = d1
+            .automation
+            .iter()
+            .find(|l| {
+                l.target
+                    == (Target::Device {
+                        device: 0,
+                        index: dj_mixer::LOW,
+                    })
+            })
+            .expect("a low lane");
+        assert_eq!(low.points.last().unwrap().value, dj_mixer::EQ_DB.0);
+        // Before that it was as the knob left it: flat, as the device
+        // starts.
+        assert_eq!(low.points.first().unwrap().value, 0.0);
+        let Some(crate::devices::Settings::DjMixer(m)) = &d1.devices[0].builtin else {
+            panic!("a DJ Mixer");
+        };
+        assert_eq!((m.low_db, m.filter, m.fader), (0.0, 0.0, 1.0));
+        // The crossfader on the left, then over to the right: deck 1's
+        // volume goes down to nothing.
+        let vol = d1
+            .automation
+            .iter()
+            .find(|l| l.target == Target::Volume)
+            .unwrap();
+        assert!(vol.points.first().unwrap().value > 0.85);
+        assert_eq!(vol.points.last().unwrap().value, 0.0);
+        // A locator per track, where each first plays.
+        let locs: Vec<(&str, f64)> = o
+            .timeline
+            .locators
+            .iter()
+            .map(|l| (l.name.as_str(), l.beat))
+            .collect();
+        assert_eq!(locs.len(), 2);
+        assert_eq!(locs[0].0, "A – One");
+        assert!((locs[1].1 - 55.0 * 125.0 / 60.0).abs() < 1e-6);
+    }
+
+    #[test]
+    fn a_cue_sheet_opens_as_the_mix_with_locators() {
+        let cue = [
+            CueTrack {
+                title: "One".into(),
+                performer: "A".into(),
+                start: 0.0,
+            },
+            CueTrack {
+                title: "Two".into(),
+                performer: "B".into(),
+                start: 120.0,
+            },
+        ];
+        let o = from_cue(&cue, Path::new("/rec/set.wav"), 300.0, 8);
+        assert!(o.cue_only);
+        assert_eq!(o.tracks.len(), 1);
+        assert!(!o.tracks[0].muted);
+        assert_eq!(o.timeline.locators[1].beat, 240.0);
+    }
+
+    #[test]
+    fn fader_position_inverts_the_fader() {
+        for pos in [0.2f32, 0.5, 0.909, 1.0] {
+            let g = crate::control::fader_gain(pos) as f64;
+            assert!((fader_position(g) - pos).abs() < 1e-3);
+        }
+        assert_eq!(fader_position(0.0), 0.0);
+    }
+}

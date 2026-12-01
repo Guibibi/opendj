@@ -29,7 +29,8 @@ use opendj_engine::Waveform;
 use opendj_library::pair_mixes::PairMix;
 use slint::{ComponentHandle, ModelRc, SharedString, VecModel};
 
-use super::{file_path, Browser, MIXED_SETS};
+use super::recordings::{recording_stem, PAIR_MIN_BARS};
+use super::{file_path, Browser};
 use crate::{
     files, AppWindow, FilesUi, MixedSetUi, SetBlock, SetFindingRow, SetFixRow, SetLane, SetSpan,
     SetSwapRow, SetTrackRow, SetTransitionRow,
@@ -45,14 +46,10 @@ const WAVE_PX_HIGH: usize = 240;
 const TRANSITION_LEAD_BARS: f64 = 4.0;
 /// A finding plays from this many bars before it.
 const FINDING_LEAD_BARS: f64 = 2.0;
-/// Transitions this long or longer are ticked to save as pair mixes.
-const PAIR_MIN_BARS: f64 = 4.0;
 /// Tick spacings for the ruler, in seconds.
 const TICK_STEPS: [f64; 9] = [5.0, 10.0, 30.0, 60.0, 120.0, 300.0, 600.0, 900.0, 1800.0];
 /// The ruler aims for about this many ticks across the view.
 const TICKS_IN_VIEW: f64 = 10.0;
-/// A session's recording may start up to an hour before its first play.
-const SESSION_LEAD: i64 = 3600;
 /// The deck rows' size limit in the view.
 const MIN_VIEW: f64 = 0.002;
 
@@ -304,18 +301,7 @@ impl Browser {
 
     /// Right-click › Open in Mixed Set Editor on a recording in Mixed Sets.
     fn open_mixed_set_row(&mut self, row: usize) {
-        let picked = (self.tree == MIXED_SETS)
-            .then(|| self.rows.get(row).copied().flatten())
-            .flatten()
-            .and_then(|i| {
-                let t = &self.library[i];
-                Some((
-                    file_path(t)?.to_path_buf(),
-                    t.title.clone(),
-                    t.artist.clone(),
-                ))
-            });
-        match picked {
+        match self.recording_row(row) {
             Some((path, title, artist)) => self.open_mixed_set(&path, &title, &artist),
             None => {
                 if let Some(app) = self.app.upgrade() {
@@ -325,51 +311,10 @@ impl Browser {
         }
     }
 
-    /// History › Sessions › Open in Mixed Set Editor: the recording that
-    /// started closest to the session's first play, from an hour before it
-    /// to its last.
+    /// History › Sessions › Open in Mixed Set Editor: the recording made
+    /// during the session.
     fn open_session_recording(&mut self, row: usize) {
-        let Some(&node) = self.visible_nodes.get(row) else {
-            return;
-        };
-        let super::Contents::Playlist(id) = self.nodes[node].contents else {
-            return;
-        };
-        let times: Vec<i64> = self
-            .db
-            .as_ref()
-            .and_then(|db| db.playlist_times(id).ok())
-            .unwrap_or_default()
-            .into_iter()
-            .flatten()
-            .collect();
-        let (Some(&first), Some(&last)) = (times.iter().min(), times.iter().max()) else {
-            return;
-        };
-        let found = self
-            .library
-            .iter()
-            .filter_map(|t| {
-                let path = file_path(t)?;
-                if let Some(dir) = &self.mixed_sets {
-                    if !path.starts_with(dir) {
-                        return None;
-                    }
-                }
-                let started = recording_started(path)?;
-                (first - SESSION_LEAD..=last)
-                    .contains(&started)
-                    .then(|| ((started - first).abs(), t))
-            })
-            .min_by_key(|(gap, _)| *gap)
-            .and_then(|(_, t)| {
-                Some((
-                    file_path(t)?.to_path_buf(),
-                    t.title.clone(),
-                    t.artist.clone(),
-                ))
-            });
-        match found {
+        match self.session_recording(row) {
             Some((path, title, artist)) => self.open_mixed_set(&path, &title, &artist),
             None => {
                 if let Some(app) = self.app.upgrade() {
@@ -2273,39 +2218,6 @@ fn write_edited_lists(dest: &Path, title: &str, chapters: &[Chapter]) -> Result<
 /// When a recording started, in Unix seconds: from its control log's
 /// header, else from its name ("openDJ 2026-11-15 22.14", local time).
 /// None for files that aren't openDJ recordings.
-fn recording_started(audio: &Path) -> Option<i64> {
-    use std::io::BufRead;
-    let (log, _) = opendj_engine::set_timeline::log_paths(audio);
-    if let Ok(f) = std::fs::File::open(&log) {
-        let mut line = String::new();
-        if std::io::BufReader::new(f).read_line(&mut line).is_ok() {
-            let header: serde_json::Value = serde_json::from_str(&line).unwrap_or_default();
-            if let Some(t) = header["started"]
-                .as_str()
-                .and_then(|s| chrono::DateTime::parse_from_rfc3339(s).ok())
-            {
-                return Some(t.timestamp());
-            }
-        }
-    }
-    let stem = recording_stem(audio);
-    let when = stem.strip_prefix("openDJ ")?.get(..16)?;
-    let naive = chrono::NaiveDateTime::parse_from_str(when, "%Y-%m-%d %H.%M").ok()?;
-    naive
-        .and_local_timezone(chrono::Local)
-        .earliest()
-        .map(|t| t.timestamp())
-}
-
-/// The recording's name without its extension or " (part N)".
-fn recording_stem(audio: &Path) -> String {
-    let (log, _) = opendj_engine::set_timeline::log_paths(audio);
-    let name = log.file_name().unwrap_or_default().to_string_lossy();
-    name.strip_suffix(".controls.jsonl")
-        .unwrap_or(&name)
-        .to_string()
-}
-
 fn with_name(beside: &Path, name: &str) -> PathBuf {
     beside.with_file_name(name)
 }
@@ -2333,6 +2245,7 @@ fn spawn(name: &str, f: impl FnOnce() + Send + 'static) {
 
 #[cfg(test)]
 mod tests {
+    use super::super::recordings::recording_started;
     use super::*;
 
     #[test]
