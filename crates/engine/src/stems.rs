@@ -1007,21 +1007,48 @@ pub fn separate(
     live: impl Fn() -> Vec<(Arc<crate::track::Audio>, usize)> + Send + 'static,
     done: impl FnOnce(Result<StemSource, String>) + Send + 'static,
 ) {
-    if matches!(
-        separation(path),
-        Some(Separation::Running | Separation::Waiting)
-    ) {
-        return;
+    queue(path, Box::new(live), Box::new(done), false);
+}
+
+/// As [`separate`], but ahead of every separation waiting (a track just
+/// loaded on a deck, wanted before a batch from Analyze); one already
+/// waiting moves to the front.
+pub fn separate_first(
+    path: &Path,
+    live: impl Fn() -> Vec<(Arc<crate::track::Audio>, usize)> + Send + 'static,
+    done: impl FnOnce(Result<StemSource, String>) + Send + 'static,
+) {
+    queue(path, Box::new(live), Box::new(done), true);
+}
+
+fn queue(path: &Path, live: Live, done: Done, first: bool) {
+    match separation(path) {
+        Some(Separation::Running) => return,
+        Some(Separation::Waiting) => {
+            if first {
+                let mut q = QUEUE.lock().unwrap();
+                if let Some(i) = q.iter().position(|(p, _, _)| p == path) {
+                    let job = q.remove(i).expect("found above");
+                    q.push_front(job);
+                }
+            }
+            return;
+        }
+        _ => {}
     }
     if let Err(e) = start_worker() {
         set_job(path, Separation::Failed(e.to_string()));
         return;
     }
     set_job(path, Separation::Waiting);
-    QUEUE
-        .lock()
-        .unwrap()
-        .push_back((path.to_owned(), Box::new(live), Box::new(done)));
+    let mut q = QUEUE.lock().unwrap();
+    let job = (path.to_owned(), live, done);
+    if first {
+        q.push_front(job);
+    } else {
+        q.push_back(job);
+    }
+    drop(q);
     ADDED.notify_one();
 }
 

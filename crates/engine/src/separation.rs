@@ -129,6 +129,33 @@ pub fn on_load() -> bool {
     ON_LOAD.load(std::sync::atomic::Ordering::Relaxed)
 }
 
+/// Whether Analyze Track and loading a track also make high-quality stems
+/// (Settings › Analysis › High quality stems); on unless the app turns it
+/// off.
+static HQ_AUTO: AtomicBool = AtomicBool::new(true);
+
+/// Sets whether analysing or loading a track makes its high-quality stems.
+pub fn set_hq_auto(on: bool) {
+    HQ_AUTO.store(on, Ordering::Relaxed);
+}
+
+/// Whether analysing or loading a track makes its high-quality stems: when
+/// the setting is on and they would run on a GPU. On the CPU alone HTDemucs
+/// takes minutes a track, too slow to start unasked.
+pub fn hq_auto() -> bool {
+    HQ_AUTO.load(Ordering::Relaxed) && !hq_cpu_only()
+}
+
+/// Whether high-quality stems can only run on the CPU now: the GPU failed
+/// (and, on Macs, Core ML too).
+fn hq_cpu_only() -> bool {
+    #[cfg(target_vendor = "apple")]
+    if !COREML_HQ_FAILED.load(Ordering::Relaxed) {
+        return false;
+    }
+    GPU_FAILED.load(Ordering::Relaxed)
+}
+
 /// Sets the most bytes of high-quality stems kept (0 for no limit); the
 /// cache is trimmed to it after each separation.
 pub fn set_cache_limit(bytes: u64) {

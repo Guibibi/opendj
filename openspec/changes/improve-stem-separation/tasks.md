@@ -32,6 +32,7 @@
 ## 4. App
 
 - [x] 4.1 Settings > Stems (under Analysis): Stems on load, Stems cache limit and usage, Clear, model download state. Background quality waits for a "Best" tier
+  - v0.9.7: High quality stems switch (on by default): Analyze Track and loading a track also queue HTDemucs (`Engine::prepare_hq_stems_auto`); a track loaded on a deck goes to the front of the queue (`stems::separate_first`). Skipped for mixed sets and when only the CPU could run it
 - [x] 4.2 (v0.4) STEMS pad page: VirtualDJ's 8 pads (Vocal, Instru, Bass, Acapella / Kick, HiHat, Stems FX, Instrumental), no level bars (levels on the stems knobs), right-click Prepare High Quality Stems; SEPARATE STEMS removed (2026-10-28)
 - [x] 4.2b Quality badge on the STEMS page: INSTANT, HQ… while preparing, HQ (top-right pad's corner)
 - [x] 4.3 Browser: stems mark for tracks with cached high-quality stems; Separate stems on a list, crate or set (v0.4 has Prepare High Quality Stems in the track menu, for one or several picked tracks)

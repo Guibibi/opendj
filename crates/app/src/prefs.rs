@@ -360,6 +360,7 @@ pub fn apply_saved(registry: &ControlRegistry) {
     beatthis::set_enabled(settings::flag("neural_beats", true));
     opendj_engine::gridfit::set_default_mode(grid_mode());
     separation::set_on_load(settings::flag("stems_on_load", true));
+    separation::set_hq_auto(settings::flag("hq_stems_auto", true));
     apply_stems_cache_limit();
     key::set_mixing(key_mixing());
     key::set_notation(settings::key_notation());
@@ -2681,6 +2682,15 @@ impl Prefs {
                  Prepare High Quality Stems still works.",
                 settings::flag("stems_on_load", true),
             ),
+            switch(
+                "hq_stems_auto",
+                "High quality stems",
+                "Analyze Track and loading a track also make high quality stems in the \
+                 background, a track on a deck first and from where it plays. Off: only \
+                 Prepare High Quality Stems makes them. Skipped when only the CPU can run \
+                 them, and for mixed sets.",
+                settings::flag("hq_stems_auto", true),
+            ),
             PrefItem {
                 choices: strings(&limits),
                 chosen: STEMS_CACHE_GB
@@ -3072,6 +3082,7 @@ impl Prefs {
             }
             "auto_gain" => self.set("[ReplayGain]", "ReplayGainEnabled", f(on)),
             "stems_on_load" => separation::set_on_load(on),
+            "hq_stems_auto" => separation::set_hq_auto(on),
             crate::wave_look::GAIN_KEY => crate::wave_look::set_follows_gain(on),
             "auto_reset_fx" | "auto_reset_eq" | "auto_reset_gain" | "auto_reset_tempo" => {
                 self.set("[Controls]", id, f(on))

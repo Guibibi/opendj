@@ -227,6 +227,13 @@ impl Browser {
             .cloned()
             .collect();
         self.analysis.add_fresh(&tracks);
+        // High-quality stems too, in the background tasks panel's queue
+        // (Settings › Analysis › High quality stems); not for mixed sets.
+        for t in &tracks {
+            if !self.is_mixed_set(t) {
+                self.engine.prepare_hq_stems_auto(t, false);
+            }
+        }
         self.show_analysis();
     }
 
