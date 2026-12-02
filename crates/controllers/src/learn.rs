@@ -154,6 +154,19 @@ pub fn learn(
             variables: Vec::new(),
         };
         only.inputs.insert(key, before.clone());
+        // Their releases too: the release row below takes the note-off over.
+        if let Some(off) = note_off(heard.midi) {
+            if let Some(list) = built.inputs.get(&(off.status, off.number)) {
+                let released: Vec<_> = list
+                    .iter()
+                    .filter(|i| i.layer.is_empty() && i.when == When::Press)
+                    .cloned()
+                    .collect();
+                if !released.is_empty() {
+                    only.inputs.insert((off.status, off.number), released);
+                }
+            }
+        }
         own.rows.extend(OpenDjMapping::from_mixxx(&only).rows);
     }
     let option_names: Vec<&str> = heard.options.iter().map(String::as_str).collect();
@@ -163,6 +176,24 @@ pub fn learn(
     };
     row.name = name.to_string();
     own.rows.push(row);
+    // A controller that lets go of a pad with a Note Off sends it on its
+    // own status. With no bundled mapping underneath, nothing else hears
+    // it, so CUE would stay in preview and bend stay on: the control gets
+    // that message too, as its release.
+    if let (Some(off), None) = (note_off(heard.midi), control.strip_prefix(SCRIPT)) {
+        let off_row = |r: &Row| {
+            (r.midi.status, r.midi.number) == (off.status, off.number)
+                && r.layer.is_empty()
+                && r.when == When::Press
+                && !r.off
+        };
+        if !keep {
+            own.rows.retain(|r| !off_row(r));
+        }
+        let mut release = Row::bind(off, control, &option_names);
+        release.name = format!("{name} (release)");
+        own.rows.push(release);
+    }
     let mut said: Vec<String> = Vec::new();
     for i in before {
         if format!("{},{}", i.group, i.key) == control
@@ -189,6 +220,12 @@ pub fn learn(
         }
     }
     said
+}
+
+/// The Note Off of a note's message, which some controllers send when a
+/// pad is let go.
+fn note_off(midi: Midi) -> Option<Midi> {
+    (midi.status & 0xF0 == 0x90).then(|| Midi::new(0x80 | (midi.status & 0x0F), midi.number))
 }
 
 /// The controls `mapping` binds a message to directly (`[Channel1],play`),
@@ -278,7 +315,7 @@ mod tests {
         assert_eq!(inputs.len(), 1);
         assert_eq!(inputs[0].key, "sync_enabled");
         assert!(bound_controls(&built).contains("[Channel1],sync_enabled"));
-        // Learning it again keeps one row.
+        // Learning it again keeps one row, and its release.
         learn(
             &mut own,
             Some(&base),
@@ -287,7 +324,11 @@ mod tests {
             "PLAY",
             false,
         );
-        assert_eq!(own.rows.len(), 1);
+        assert_eq!(own.rows.len(), 2);
+        let built = own.build(Some(&base), &dir);
+        let released = &built.inputs[&(0x80, 0x0B)];
+        assert_eq!(released.len(), 1);
+        assert_eq!(released[0].key, "cue_default");
 
         let mut both = OpenDjMapping::new("Both");
         learn(
@@ -301,6 +342,24 @@ mod tests {
         let built = both.build(Some(&base), &dir);
         let inputs = &built.inputs[&(0x90, 0x0B)];
         assert_eq!(inputs.len(), base.inputs[&(0x90, 0x0B)].len() + 1);
+    }
+
+    /// With no mapping underneath, a pad learned for CUE hears its Note Off
+    /// as the release; learning the pad again leaves one release row.
+    #[test]
+    fn a_learned_pad_hears_its_note_off_without_a_base() {
+        let pad = Heard {
+            midi: Midi::new(0x91, 0x20),
+            options: Vec::new(),
+        };
+        let mut own = OpenDjMapping::new("Mine");
+        learn(&mut own, None, &pad, "[Channel1],cue_default", "CUE", false);
+        learn(&mut own, None, &pad, "[Channel1],cue_default", "CUE", false);
+        let built = own.build(None, Path::new(""));
+        let off = &built.inputs[&(0x81, 0x20)];
+        assert_eq!(off.len(), 1);
+        assert_eq!(off[0].key, "cue_default");
+        assert_eq!(built.inputs[&(0x91, 0x20)].len(), 1);
     }
 
     #[test]
