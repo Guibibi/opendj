@@ -12,11 +12,12 @@ Comparison renders and the test file used to measure that app are in the project
 
 - **Shape** row in the Wave panel: **Mirrored** (today, the default) or **Real wave**. Real wave draws the large waveforms at every zoom from the track's own samples, each column from its lowest to its highest sample, above and below the centre line as the audio swings (a DC offset or slow drift shows as it is). From about half a millisecond a pixel down it is one thin line through the samples. Colour comes from the summary's 1 ms band slices, not smoothed, so each hit keeps its own colour. Works with RGB, Stems and Mono; 3-Band keeps its stacked bands (no Shape row). Half waveforms draw the larger swing up from the bottom edge, as add-waveform-detail does. Overviews and list waveforms stay mirrored. Saved under `waveform_shape` (0 Mirrored, 1 Real wave).
 - **Mono** style, beside RGB, 3-Band and Stems: one colour shaded from dim for lows to near white for highs, from the summary's band shares. Its Color row: **Accent** (the default, follows Settings › Appearance › Accent color), **White** (grey to white) and **Custom** (the accent picker's swatches and custom colour). Used by the large waveforms and the overviews. Saved as `waveform_color` 4, tint under `waveform_mono_tint`.
+- **Overview outline**: overviews draw each column's peak with the highs held to about 38% (fitted to the other app's overview of a sweep: full height to about 1.2 kHz, 38% from about 2.5 kHz), instead of today's band loudness with the highs lifted, so kicks keep their spikes, a DC offset its height, and noise no longer towers over bass. 3-Band splits that outline between its bands by their peaks on a square-root scale. All shapes get a subtle shade: lightest on the centre line, 15% darker at the edges.
 - **Trace texture** for Mono with Real wave: where many cycles fall in one column (zoomed out), the column is shaded by how often the wave passes each pixel, bright where it lingers, faint at rare peaks, like an oscilloscope's afterglow. Built last, behind a frame-time measurement with four decks.
 
 ## Out of Scope
 
-- Changing Mirrored or any existing style's colours.
+- Changing Mirrored or any existing style's colours (the overview outline changes height and shading, not colour).
 - Real wave on overviews and list waveforms (too short; they stay mirrored).
 - Live decks (no decoded track): they keep the summary.
 - A **Phrase** tint for Mono (each phrase's colour, e.g. Intro blue, Drop red, from phrase analysis): a later step; the tint is already one colour per column, so it slots in as another Color choice.
@@ -25,7 +26,7 @@ Comparison renders and the test file used to measure that app are in the project
 
 ### Modified Capabilities
 
-- `waveforms`: a Shape choice, the Mono style, the trace texture.
+- `waveforms`: a Shape choice, the Mono style, the overview outline, the trace texture.
 
 ## Difficulty
 

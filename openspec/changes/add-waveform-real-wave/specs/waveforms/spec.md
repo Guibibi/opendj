@@ -26,6 +26,17 @@ The Wave panel's Style choice SHALL include Mono: one tint shaded from dim for l
 - **WHEN** a sine sweep from 40 Hz to 8 kHz is shown in Mono
 - **THEN** it runs from the tint's dim shade at the start to near white at the end
 
+### Requirement: Overview outline
+The overviews (RGB, Stems, Mono and 3-Band) SHALL draw each column as tall as its peak, with the highs' share of that peak held to about 38%, so bass, mids and kicks set the height and hiss and hats stay low. 3-Band SHALL split that same outline between low, mid and high by each band's peak on a square-root scale. Every shape SHALL be lightest on its centre line and about 15% darker at its edges, on a smooth curve, on overviews and large waveforms alike.
+
+#### Scenario: Bass against hiss
+- **WHEN** one stretch of a track is bass and another is hiss at the same peak level
+- **THEN** the overview draws the bass well over twice as tall as the hiss
+
+#### Scenario: Kicks keep their spikes
+- **WHEN** a stretch is short kicks with silence between them
+- **THEN** the overview keeps each kick's full peak instead of averaging it away
+
 ### Requirement: Trace texture
 With Mono and Real wave, where many cycles fall in one pixel column, the column SHALL be shaded by how often the wave passes each pixel: bright where it lingers, faint at rare peaks.
 

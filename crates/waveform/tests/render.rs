@@ -847,7 +847,7 @@ fn draws_half_overview_from_the_bottom() {
     let renderer = WaveformRenderer::new(&device, &queue);
     // Quiet: about a third of the height.
     let base = (0..10_000)
-        .map(|_| [40, 40, 40, 40, 30, 30, 30, 30])
+        .map(|_| [150, 150, 150, 150, 90, 90, 90, 90])
         .collect();
     let track = Arc::new(GpuTrack::new(
         &device,
@@ -1272,6 +1272,81 @@ fn three_band_overview_follows_loudness() {
         "low at the base: {:?}",
         &px[i..i + 3]
     );
+}
+
+/// The overview's outline is the slice's peak with the highs held down:
+/// bass as loud as hiss stands well over twice as tall, and the shape is
+/// lightest on its centre line, a little darker towards the edges.
+#[test]
+fn overview_holds_the_highs_down() {
+    let Some((device, queue)) = gpu() else {
+        eprintln!("no GPU adapter; skipping");
+        return;
+    };
+    let renderer = WaveformRenderer::new(&device, &queue);
+    // Bass for the first half, hiss as loud for the second (stored as
+    // square roots, the highs with the analyser's lift of 2).
+    let base = (0..20_000)
+        .map(|i| {
+            if i < 10_000 {
+                [198, 20, 20, 198, 140, 14, 14, 140]
+            } else {
+                [20, 20, 255, 198, 14, 14, 180, 140]
+            }
+        })
+        .collect();
+    let track = Arc::new(GpuTrack::new(
+        &device,
+        &queue,
+        &renderer,
+        1,
+        &levels(base),
+        1000.0,
+    ));
+    let (w, h) = (256u32, 100u32);
+    for style in [Style::Rgb, Style::Bands] {
+        let mut view = WaveformView::new(&device, Mode::Overview, w, h);
+        view.set_style(style);
+        view.set_palette(Palette::bands(0));
+        view.set_track(&device, &renderer, Some(&track));
+        let frame = Frame {
+            play_seconds: 0.0,
+            visible_seconds: 8.0,
+            duration: 20.0,
+            first_bar_beat: 0.0,
+            grid: steady_grid(120.0, 0.0),
+            cue: None,
+            loop_range: None,
+            loop_marking: None,
+            hotcues: [None; 16],
+            slip: None,
+            gain: 1.0,
+            tempos: Vec::new(),
+            phrases: vec![],
+        };
+        view.render(&device, &queue, &renderer, Some(&frame), 1.0);
+        let px = read_back(&device, &queue, &view);
+        let light = |x: u32, y: u32| -> u32 {
+            let i = ((y * w + x) * 4) as usize;
+            px[i] as u32 + px[i + 1] as u32 + px[i + 2] as u32
+        };
+        // How many rows of column `x` are drawn.
+        let tall = |x: u32| (0..h).filter(|&y| light(x, y) > 120).count() as u32;
+        let (bass, hiss) = (tall(w / 4), tall(3 * w / 4));
+        assert!(bass > h / 3, "{style:?} bass is tall: {bass} of {h}");
+        assert!(
+            bass > hiss * 2,
+            "{style:?} hiss is held down: {bass} vs {hiss}"
+        );
+        if style == Style::Rgb {
+            let core = light(w / 4, h / 2) as f32;
+            let edge = light(w / 4, h / 2 - bass * 9 / 20) as f32;
+            assert!(
+                edge < core * 0.95 && edge > core * 0.75,
+                "edges a little darker: {edge} vs {core}"
+            );
+        }
+    }
 }
 
 /// Scrolling by part of a pixel draws, in every look, one of the frames a

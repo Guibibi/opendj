@@ -111,6 +111,10 @@ const MONO_GREY = vec3<f32>(0.40, 0.40, 0.44);
 // The analyser's lift of the low, mid and high levels (BAND_GAIN in
 // crates/engine/src/analysis.rs).
 const BAND_LIFT = vec3<f32>(1.0, 1.4, 2.0);
+// How much of the highs' peak the overview's outline keeps (overview_peak).
+const HIGH_SHELF: f32 = 0.38;
+// How dark a shape's edges are next to its centre line (shaded).
+const EDGE_SHADE: f32 = 0.85;
 // The lilac look of a live instrument deck: a violet body, lilac mids and
 // a near-white core; its scope a pale lilac line.
 const LOOK_VIOLET = vec3<f32>(0.431, 0.275, 0.745);
@@ -456,13 +460,20 @@ fn height(v: f32) -> f32 {
     return clamp(pow(v, 0.8) * 0.94 * p.gain, 0.0, 1.0);
 }
 
-// The overview's share of its height for the low, mid and high (each
-// band's RMS as stored, with the analyser's lift), stacked from the line
-// in that order. Fitted to rekordbox's 3-band overview of the same track:
-// the mids and highs at their true loudness, so quiet intros sit low and
-// the drops stand out, and the low evened out into a steady base.
-fn overview_bands(s: Slice) -> vec3<f32> {
-    return vec3<f32>(0.4 * pow(s.rms.x, 0.45), 1.13 * s.rms.y, 1.08 * s.rms.z);
+// Each band's peak in a slice, without the analyser's lift, 0 to 1.
+fn band_peaks(s: Slice) -> vec3<f32> {
+    return s.peak.xyz / BAND_LIFT;
+}
+
+// The overview's outline, 0 to 1: the slice's peak (so a kick keeps its
+// spike and a DC offset its height), with the highs' part of it held to
+// HIGH_SHELF, so bass and mids lead and hiss stays small. Fitted to
+// another DJ app's overview of a 40 Hz to 8 kHz sweep: full height to
+// about 1.2 kHz, then down to 38% by about 2.5 kHz and level after.
+fn overview_peak(s: Slice) -> f32 {
+    let b = band_peaks(s);
+    let shelf = (b.x + b.y + HIGH_SHELF * b.z) / max(b.x + b.y + b.z, 1e-5);
+    return overview_height(s.peak.w * shelf * 0.95);
 }
 
 // The overview's height for a level, 0 to 1: linear, so it keeps the
@@ -692,19 +703,24 @@ fn phrase_color(kind: u32) -> vec3<f32> {
 //
 // Scrolling: the louder of low and mid at the back in its own colour, the
 // part where both sound (the quieter one's height) in a darker mid, and the
-// highs on top. The overview stacks the bands instead, as rekordbox's
-// overview does (see overview_bands): low from the line, the mids on it and
-// the highs on top.
+// highs on top. The overview stacks the bands inside its usual outline
+// (see overview_peak): low from the line, the mids on it and the highs on
+// top.
 fn three_band(base: vec3<f32>, s: Slice, d: f32, span: f32) -> vec3<f32> {
     var color = base;
     if (p.mode == 1u) {
-        let b = overview_bands(s);
-        let lr = overview_height(b.x) * span;
-        let mr = overview_height(b.x + b.y) * span;
-        let hr = overview_height(b.x + b.y + b.z) * span;
-        color = over(color, p.high_color.rgb, fill(hr, d));
-        color = over(color, p.mid_color.rgb, fill(mr, d));
-        color = over(color, p.low_color.rgb, fill(lr, d));
+        // The outline as the other looks draw it, split between the bands
+        // by their peaks on a square-root scale, so the highs keep a
+        // readable white edge although the outline holds them down.
+        let hr = overview_peak(s) * span;
+        let b = sqrt(band_peaks(s));
+        let sum = max(b.x + b.y + b.z, 1e-5);
+        let lr = hr * b.x / sum;
+        let mr = hr * (b.x + b.y) / sum;
+        let k = edge_shade(d / max(hr, 1.0));
+        color = over(color, p.high_color.rgb * k, fill(hr, d));
+        color = over(color, p.mid_color.rgb * k, fill(mr, d));
+        color = over(color, p.low_color.rgb * k, fill(lr, d));
         return color;
     }
     let low = body(s.rms.x, s.peak.x);
@@ -726,12 +742,11 @@ fn three_band(base: vec3<f32>, s: Slice, d: f32, span: f32) -> vec3<f32> {
 // parts stay readable. Zoomed in, the shape moves towards the slice's true
 // loudness, so the gaps between hits and between bass cycles stay open
 // instead of filling in to a solid block.
-// The overview (but the Player's Mono scrubber) is as tall as its 3-Band
-// stack, at true loudness.
+// The overview (but the Player's Mono scrubber) draws the slice's peak with
+// the highs held down (overview_peak).
 fn shape(s: Slice) -> f32 {
     if (p.mode == 1u && p.style != 2u) {
-        let b = overview_bands(s);
-        return overview_height(b.x + b.y + b.z);
+        return overview_peak(s);
     }
     let squashed = height(body(s.rms.w, s.peak.w));
     let loud = clamp(pow(s.peak.w * s.peak.w, 0.85) * 0.94 * p.gain, 0.0, 1.0);
@@ -776,13 +791,20 @@ fn wave_ink(s: Slice, bin: f32) -> vec4<f32> {
     return vec4<f32>(band_color(s), 1.0);
 }
 
-// A bright core fading darker towards the edges; `t` is how far out the
-// pixel is, from 0 at the core to 1 on the edge.
+// A bright core fading a little darker towards the edges (edge_shade); `t`
+// is how far out the pixel is, from 0 at the core to 1 on the edge.
 fn shaded(ink: vec4<f32>, t: f32) -> vec3<f32> {
     if (ink.a < 0.5) {
         return ink.rgb;
     }
-    return ink.rgb * (0.6 + 0.4 * sqrt(clamp(1.0 - t, 0.0, 1.0)));
+    return ink.rgb * edge_shade(t);
+}
+
+// Lightest on the centre line, fading smoothly to EDGE_SHADE at the edge;
+// `t` is how far out the pixel is, 0 to 1.
+fn edge_shade(t: f32) -> f32 {
+    let c = 0.5 + 0.5 * cos(3.14159265 * clamp(t, 0.0, 1.0));
+    return EDGE_SHADE + (1.0 - EDGE_SHADE) * c;
 }
 
 // A live instrument deck's own looks, in three layers: the body dark, the

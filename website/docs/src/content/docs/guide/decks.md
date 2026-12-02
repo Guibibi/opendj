@@ -30,8 +30,9 @@ In 2-Deck each deck runs, from the outer edge in:
 
 Above them, the deck's header shows the cover, title and artist, the time
 left and the key, with the overview waveform of the whole
-track. Click the overview to jump; dragging it moves without playing what it
-passes.
+track. Its height is each moment's peak, with the highs drawn lower, so
+the bass and the kicks stand out and hiss and hats stay small. Click the
+overview to jump; dragging it moves without playing what it passes.
 
 To empty a deck, point at its cover and click the small **⏏** in the
 corner (the Mixer has it at the end of its title bar instead). It works on

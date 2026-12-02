@@ -16,9 +16,14 @@
 - [ ] 3.1 Per-column density (how often the wave passes each pixel) for Mono with Real wave, as a small texture per view, shaded bright where it lingers
 - [ ] 3.2 Frame time measured with four decks playing and zooming; ship only if it holds
 
-## 4. Check
+## 4. Overview outline
 
-- [ ] 4.1 Checked on a Mac with the waveform test file and a real track against the comparison screenshots
+- [x] 4.1 Overviews (RGB, Stems, Mono, 3-Band) draw each column's peak, the highs' part held to 38% (HIGH_SHELF), so bass and kicks lead and hiss stays low; 3-Band splits that outline between the bands by their peaks on a square-root scale, so the white edge stays readable
+- [x] 4.2 Subtle edge shading on overviews and large waveforms: full colour on the centre line, 15% darker at the edges on a smooth curve (EDGE_SHADE)
+
+## 5. Check
+
+- [ ] 5.1 Checked on a Mac with the waveform test file and a real track against the comparison screenshots
 
 ## Workflow follow-up
 
