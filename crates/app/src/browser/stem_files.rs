@@ -5,8 +5,12 @@
 
 use std::collections::HashSet;
 use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::mpsc::{self, Receiver, Sender};
+use std::sync::Arc;
+use std::time::{Duration, Instant};
 
+use opendj_engine::background::{self, Task};
 use opendj_engine::{stem_file, stems, Source};
 
 use super::Browser;
@@ -14,15 +18,26 @@ use crate::LibraryEdit;
 
 /// A track to write: its file and tags.
 struct Job {
+    id: usize,
     path: PathBuf,
     tags: stem_file::Tags,
 }
 
 enum Message {
-    /// How many are done, of how many.
-    Progress(usize, usize),
-    /// The files written, and the errors.
-    Done(Vec<PathBuf>, Vec<String>),
+    /// How many are done, of how many, and the track id being written now.
+    Progress(usize, usize, usize),
+    /// The files written, the errors, and whether the export was cancelled.
+    Done(Vec<PathBuf>, Vec<String>, bool),
+}
+
+struct RunningExport {
+    rx: Receiver<Message>,
+    missing: usize,
+    done: usize,
+    total: usize,
+    current_id: Option<usize>,
+    started: Instant,
+    cancel: Arc<AtomicBool>,
 }
 
 pub(super) struct State {
@@ -32,8 +47,8 @@ pub(super) struct State {
     /// how many tracks of the list have no high-quality stems yet.
     waiting: Option<(u64, Vec<Job>, usize)>,
     next: u64,
-    /// The export running, and how many tracks it skipped.
-    running: Option<(Receiver<Message>, usize)>,
+    /// The export running.
+    running: Option<RunningExport>,
 }
 
 impl Default for State {
@@ -77,6 +92,7 @@ impl Browser {
             };
             match stems::find(path) {
                 Some(stems::StemSource::Files(_)) => jobs.push(Job {
+                    id: track.id,
                     path: path.clone(),
                     tags: stem_file::Tags {
                         title: track.title.clone(),
@@ -117,43 +133,74 @@ impl Browser {
                 self.stem_files.waiting = Some((t, jobs, missing));
                 continue;
             }
+            let total = jobs.len();
+            let first_id = jobs.first().map(|j| j.id);
+            let cancel = Arc::new(AtomicBool::new(false));
+            let cancel_worker = cancel.clone();
             let (tx, rx) = mpsc::channel();
             let spawned = std::thread::Builder::new()
                 .name("stem-files".into())
-                .spawn(move || write_all(&dir, jobs, &tx));
+                .spawn(move || write_all(&dir, jobs, &tx, &cancel_worker));
             match spawned {
-                Ok(_) => self.stem_files.running = Some((rx, missing)),
+                Ok(_) => {
+                    self.stem_files.running = Some(RunningExport {
+                        rx,
+                        missing,
+                        done: 0,
+                        total,
+                        current_id: first_id,
+                        started: Instant::now(),
+                        cancel,
+                    });
+                    self.tasks_shown.at = None;
+                }
                 Err(e) => self.engine.alert(format!("Couldn't save stem files: {e}")),
             }
         }
-        let Some((rx, missing)) = &self.stem_files.running else {
+        let Some(run) = &mut self.stem_files.running else {
             return;
         };
-        let missing = *missing;
         let mut finished = None;
         let mut progress = None;
-        while let Ok(m) = rx.try_recv() {
+        while let Ok(m) = run.rx.try_recv() {
             match m {
-                Message::Progress(done, of) => progress = Some((done, of)),
-                Message::Done(files, errors) => finished = Some((files, errors)),
+                Message::Progress(done, of, id) => {
+                    run.done = done;
+                    run.total = of;
+                    run.current_id = Some(id);
+                    progress = Some((done, of));
+                }
+                Message::Done(files, errors, cancelled) => {
+                    finished = Some((files, errors, cancelled));
+                }
             }
         }
+        let missing = run.missing;
         if let Some((done, of)) = progress.filter(|_| finished.is_none()) {
             self.engine
                 .alert(format!("Saving stem files… {done} of {of}"));
         }
-        let Some((files, errors)) = finished else {
+        let Some((files, errors, cancelled)) = finished else {
             return;
         };
         self.stem_files.running = None;
+        self.tasks_shown.at = None;
         if let Some(first) = files.first() {
             crate::files::reveal(first);
         }
-        let mut note = match files.len() {
-            1 => "Saved 1 stem file.".to_string(),
-            n => format!("Saved {n} stem files."),
+        let mut note = if cancelled {
+            match files.len() {
+                0 => "Stem file export stopped.".to_string(),
+                1 => "Stem file export stopped (saved 1 stem file).".to_string(),
+                n => format!("Stem file export stopped (saved {n} stem files)."),
+            }
+        } else {
+            match files.len() {
+                1 => "Saved 1 stem file.".to_string(),
+                n => format!("Saved {n} stem files."),
+            }
         };
-        if missing > 0 {
+        if !cancelled && missing > 0 {
             note.push_str(&match missing {
                 1 => " 1 track has no HQ stems yet.".to_string(),
                 n => format!(" {n} tracks have no HQ stems yet."),
@@ -165,23 +212,62 @@ impl Browser {
         }
         self.engine.alert(note);
     }
+
+    /// `(done, total, current_track_id, eta)` while exporting stem files.
+    pub(super) fn stem_export_task(&self) -> Option<(usize, usize, Option<usize>, Option<Duration>)> {
+        let run = self.stem_files.running.as_ref()?;
+        let eta = if run.done > 0 && run.total > run.done {
+            let per = run.started.elapsed().as_secs_f64() / run.done as f64;
+            Some(Duration::from_secs_f64(per * (run.total - run.done) as f64))
+        } else {
+            None
+        };
+        Some((run.done, run.total.max(1), run.current_id, eta))
+    }
+
+    /// Cancels an active stem file export.
+    pub(super) fn cancel_stem_export(&mut self) {
+        if let Some(run) = &self.stem_files.running {
+            run.cancel.store(true, Ordering::Relaxed);
+        }
+    }
 }
 
 /// Writes each job's stem file into `dir`, telling `tx` how it goes.
-fn write_all(dir: &Path, jobs: Vec<Job>, tx: &Sender<Message>) {
+fn write_all(dir: &Path, jobs: Vec<Job>, tx: &Sender<Message>, cancel: &AtomicBool) {
+    background::lower_priority();
     let mut written = Vec::new();
     let mut errors = Vec::new();
     let mut names = HashSet::new();
     let of = jobs.len();
+    let mut cancelled = false;
     for (i, job) in jobs.into_iter().enumerate() {
-        let _ = tx.send(Message::Progress(i, of));
+        if cancel.load(Ordering::Relaxed) {
+            cancelled = true;
+            break;
+        }
+        background::wait_while_held(Task::StemExport, || !cancel.load(Ordering::Relaxed));
+        if cancel.load(Ordering::Relaxed) {
+            cancelled = true;
+            break;
+        }
+        let _ = tx.send(Message::Progress(i, of, job.id));
         let to = dir.join(unique(&stem_file::file_name(&job.path), &mut names));
-        match stem_file::write(&job.path, &to, &job.tags, &|| true) {
+        match stem_file::write(&job.path, &to, &job.tags, &|| {
+            !cancel.load(Ordering::Relaxed)
+        }) {
             Ok(()) => written.push(to),
-            Err(e) => errors.push(format!("{}: {e}", job.path.display())),
+            Err(e) => {
+                if cancel.load(Ordering::Relaxed) {
+                    let _ = std::fs::remove_file(&to);
+                    cancelled = true;
+                    break;
+                }
+                errors.push(format!("{}: {e}", job.path.display()));
+            }
         }
     }
-    let _ = tx.send(Message::Done(written, errors));
+    let _ = tx.send(Message::Done(written, errors, cancelled));
 }
 
 /// `name`, or with a number before `.stem.mp4` if this export already

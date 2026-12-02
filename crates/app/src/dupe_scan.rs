@@ -72,6 +72,8 @@ pub struct DupeScan {
     /// Groups sent and not yet back, by their paths in order.
     asked: RefCell<HashSet<Vec<PathBuf>>>,
     waiting: Cell<usize>,
+    batch_total: Cell<usize>,
+    batch_done: Cell<usize>,
     facts: HashMap<PathBuf, FileFacts>,
     same: HashMap<Pair, bool>,
     /// Answers taken in since the groups were last worked out again.
@@ -100,6 +102,8 @@ impl DupeScan {
             done,
             asked: RefCell::new(HashSet::new()),
             waiting: Cell::new(0),
+            batch_total: Cell::new(0),
+            batch_done: Cell::new(0),
             facts: HashMap::new(),
             same: HashMap::new(),
             fresh: false,
@@ -133,12 +137,19 @@ impl DupeScan {
         }
         if self.asked.borrow_mut().insert(paths.clone()) && self.requests.send(paths).is_ok() {
             self.waiting.set(self.waiting.get() + 1);
+            self.batch_total.set(self.batch_total.get() + 1);
         }
     }
 
     /// Whether some groups' files are still being read.
     pub fn busy(&self) -> bool {
         self.waiting.get() > 0
+    }
+
+    /// `(done, total)` groups while reading copies, for the Background panel.
+    pub fn progress(&self) -> Option<(usize, usize)> {
+        self.busy()
+            .then(|| (self.batch_done.get(), self.batch_total.get().max(1)))
     }
 
     /// Takes in what was read since last time. True when the copies should
@@ -148,7 +159,14 @@ impl DupeScan {
         for found in self.done.try_iter() {
             let paths: Vec<PathBuf> = found.facts.iter().map(|(p, _)| p.clone()).collect();
             self.asked.borrow_mut().remove(&paths);
-            self.waiting.set(self.waiting.get().saturating_sub(1));
+            let left = self.waiting.get().saturating_sub(1);
+            self.waiting.set(left);
+            if left == 0 {
+                self.batch_total.set(0);
+                self.batch_done.set(0);
+            } else {
+                self.batch_done.set(self.batch_done.get() + 1);
+            }
             self.facts.extend(found.facts);
             self.same.extend(found.same);
             self.fresh = true;

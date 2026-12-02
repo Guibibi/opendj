@@ -27,15 +27,24 @@ pub enum Task {
     SoundCheck = 3,
     /// Library Health's cover and bitrate scan.
     Covers = 4,
+    /// Batch online metadata look-up.
+    Lookup = 5,
+    /// Batch online cover art download.
+    FindCovers = 6,
+    /// Exporting NI STEM files.
+    StemExport = 7,
 }
 
 impl Task {
-    pub const ALL: [Task; 5] = [
+    pub const ALL: [Task; 8] = [
         Task::Analyze,
         Task::Stems,
         Task::Lyrics,
         Task::SoundCheck,
         Task::Covers,
+        Task::Lookup,
+        Task::FindCovers,
+        Task::StemExport,
     ];
 
     pub fn from_index(i: usize) -> Option<Task> {

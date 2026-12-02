@@ -4,9 +4,12 @@
 //! changes to tags, in the library and in the files.
 
 use std::collections::{BTreeMap, HashMap, HashSet};
+use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::sync::mpsc::{channel, Receiver};
 use std::sync::Arc;
+use std::time::{Duration, Instant};
 
+use opendj_engine::background::{self, Task};
 use opendj_engine::{tags, Track};
 use opendj_library::cleanup::{self, Change, Field, Logged};
 use opendj_library::health::{self, says_nothing, Check};
@@ -18,7 +21,7 @@ use super::info::{tag_fields, writable};
 use super::{file_path, is_browsed, Browser, Undo};
 use crate::coverart::{self, Wanted};
 use crate::lookup::{self, Found, Miss, Query};
-use crate::{cover_scan, settings, CleanupRow, CleanupUi, FixNamesUi};
+use crate::{cover_scan, settings, CleanupRow, CleanupUi, FixNamesUi, TrackInfo};
 use opendj_library::fix_names::{self, Ready, Tool};
 
 /// How many changes the Fix Names dialog shows before Review.
@@ -91,6 +94,11 @@ struct LookupBatch {
     /// Artist and title from each track's file name, by track id, for
     /// those whose tags lack them.
     names: HashMap<usize, (String, String)>,
+    /// Current track id being looked up (0 = none).
+    current: Arc<AtomicUsize>,
+    /// Set by Stop in the Background panel.
+    cancel: Arc<AtomicBool>,
+    started: Instant,
 }
 
 /// What the review table is of, which also names its undo line.
@@ -180,6 +188,11 @@ struct CoverBatch {
     total: usize,
     back: usize,
     found: usize,
+    /// Current track id being searched (0 = none).
+    current: Arc<AtomicUsize>,
+    /// Set by Stop in the Background panel.
+    cancel: Arc<AtomicBool>,
+    started: Instant,
 }
 
 #[derive(Default)]
@@ -750,13 +763,18 @@ impl Browser {
             .map(|&i| &self.library[i])
             .filter(|t| writable(t).is_some_and(|p| !cover_scan::offloaded(p)))
             .map(|t| {
+                let (artist, title) = if blank(&t.artist) {
+                    name_from_file(t).unwrap_or_else(|| (t.artist.clone(), t.title.clone()))
+                } else {
+                    (t.artist.clone(), t.title.clone())
+                };
                 (
                     t.id,
                     Wanted {
                         path: None,
-                        artist: t.artist.clone(),
+                        artist,
                         album: t.album.clone(),
-                        title: t.title.clone(),
+                        title,
                         discogs_token: token.clone(),
                     },
                 )
@@ -766,11 +784,23 @@ impl Browser {
             return "None of these files is on this computer.".into();
         }
         let total = jobs.len();
+        let current = Arc::new(AtomicUsize::new(jobs.first().map_or(0, |(id, _)| *id)));
+        let cancel = Arc::new(AtomicBool::new(false));
+        let (cur_w, can_w) = (current.clone(), cancel.clone());
         let (tx, done) = channel();
         std::thread::Builder::new()
             .name("cover-batch".into())
             .spawn(move || {
+                background::lower_priority();
                 for (id, w) in jobs {
+                    if can_w.load(Ordering::Relaxed) {
+                        break;
+                    }
+                    background::wait_while_held(Task::FindCovers, || !can_w.load(Ordering::Relaxed));
+                    if can_w.load(Ordering::Relaxed) {
+                        break;
+                    }
+                    cur_w.store(id, Ordering::Relaxed);
                     let found = if w.artist.trim().is_empty() {
                         None
                     } else {
@@ -787,7 +817,11 @@ impl Browser {
             total,
             back: 0,
             found: 0,
+            current,
+            cancel,
+            started: Instant::now(),
         });
+        self.tasks_shown.at = None;
         format!("Looking online for covers for {}…", tracks(total))
     }
 
@@ -834,11 +868,23 @@ impl Browser {
             };
         }
         let total = jobs.len();
+        let current = Arc::new(AtomicUsize::new(jobs.first().map_or(0, |(id, _)| *id)));
+        let cancel = Arc::new(AtomicBool::new(false));
+        let (cur_w, can_w) = (current.clone(), cancel.clone());
         let (tx, done) = channel();
         std::thread::Builder::new()
             .name("lookup-batch".into())
             .spawn(move || {
+                background::lower_priority();
                 for (id, q) in jobs {
+                    if can_w.load(Ordering::Relaxed) {
+                        break;
+                    }
+                    background::wait_while_held(Task::Lookup, || !can_w.load(Ordering::Relaxed));
+                    if can_w.load(Ordering::Relaxed) {
+                        break;
+                    }
+                    cur_w.store(id, Ordering::Relaxed);
                     if tx.send((id, lookup::look_up(&q))).is_err() {
                         break;
                     }
@@ -855,7 +901,11 @@ impl Browser {
             by_sound: 0,
             offloaded,
             names,
+            current,
+            cancel,
+            started: Instant::now(),
         });
+        self.tasks_shown.at = None;
         format!("Looking up {} online…", tracks(total))
     }
 
@@ -917,13 +967,26 @@ impl Browser {
         let (back, total) = (batch.back, batch.total);
         if back < total {
             let found = batch.found.len();
-            self.health_status = format!("Looking up: {back} of {total}, {found} found…");
+            let msg = format!("Looking up: {back} of {total}, {found} found…");
+            self.health_status = msg.clone();
+            if !self.info.many.is_empty() {
+                if let Some(app) = self.app.upgrade() {
+                    let ui = app.global::<TrackInfo>();
+                    ui.set_status(msg.into());
+                    ui.set_status_ok(true);
+                }
+            }
             self.refresh_health_ui();
             return;
         }
         let Some(batch) = self.cleanup.lookups.take() else {
             return;
         };
+        self.finish_lookups(batch, false);
+    }
+
+    fn finish_lookups(&mut self, batch: LookupBatch, stopped: bool) {
+        self.tasks_shown.at = None;
         let hand = self
             .db
             .as_ref()
@@ -960,31 +1023,123 @@ impl Browser {
                 note: "File name".into(),
             }));
         }
-        // Not found online: the file name is still worth offering.
-        for (id, (a, b)) in &batch.names {
-            if found_ids.contains(id) {
-                continue;
+        // Not found online: the file name is still worth offering (only when
+        // the whole batch ran to completion).
+        if !stopped {
+            for (id, (a, b)) in &batch.names {
+                if found_ids.contains(id) {
+                    continue;
+                }
+                let Some(&i) = self.index_of.get(id) else {
+                    continue;
+                };
+                let t = &self.library[i];
+                review.extend(
+                    name_proposals(t, a, b)
+                        .into_iter()
+                        .filter(|c| !hand.contains(&(*id, c.field)))
+                        .map(|change| Pending {
+                            index: i,
+                            change,
+                            on: true,
+                            note: "File name, not found online".into(),
+                        }),
+                );
             }
-            let Some(&i) = self.index_of.get(id) else {
-                continue;
-            };
-            let t = &self.library[i];
-            review.extend(
-                name_proposals(t, a, b)
-                    .into_iter()
-                    .filter(|c| !hand.contains(&(*id, c.field)))
-                    .map(|change| Pending {
-                        index: i,
-                        change,
-                        on: true,
-                        note: "File name, not found online".into(),
-                    }),
-            );
         }
-        self.health_status = lookup_summary(&batch, review.is_empty());
+        let summary = if stopped {
+            if review.is_empty() {
+                format!(
+                    "Look-up stopped after {} of {}.",
+                    batch.back,
+                    tracks(batch.total)
+                )
+            } else {
+                format!(
+                    "Look-up stopped after {} of {} (showing what was found).",
+                    batch.back,
+                    tracks(batch.total)
+                )
+            }
+        } else {
+            lookup_summary(&batch, review.is_empty())
+        };
+        self.health_status = summary.clone();
+        if !self.info.many.is_empty() {
+            if let Some(app) = self.app.upgrade() {
+                let ui = app.global::<TrackInfo>();
+                ui.set_status(summary.into());
+                ui.set_status_ok(true);
+            }
+        }
         self.cleanup.review = review;
         self.cleanup.kind = Review::LookUp;
         self.refresh_cleanup_ui();
+        self.refresh_health_ui();
+    }
+
+    /// `(done, total, current_track_id, eta)` while a batch look-up runs.
+    pub(super) fn lookup_task(&self) -> Option<(usize, usize, Option<usize>, Option<Duration>)> {
+        let batch = self.cleanup.lookups.as_ref()?;
+        let id = batch.current.load(Ordering::Relaxed);
+        let eta = if batch.back > 0 && batch.total > batch.back {
+            let per = batch.started.elapsed().as_secs_f64() / batch.back as f64;
+            Some(Duration::from_secs_f64(
+                per * (batch.total - batch.back) as f64,
+            ))
+        } else {
+            None
+        };
+        Some((
+            batch.back,
+            batch.total.max(1),
+            (id > 0).then_some(id),
+            eta,
+        ))
+    }
+
+    /// Stops an active batch look-up (showing whatever was found so far).
+    pub(super) fn cancel_lookup(&mut self) {
+        let Some(batch) = self.cleanup.lookups.take() else {
+            return;
+        };
+        batch.cancel.store(true, Ordering::Relaxed);
+        self.finish_lookups(batch, true);
+    }
+
+    /// `(done, total, current_track_id, eta)` while a batch cover download runs.
+    pub(super) fn covers_task(&self) -> Option<(usize, usize, Option<usize>, Option<Duration>)> {
+        let batch = self.cleanup.covers.as_ref()?;
+        let id = batch.current.load(Ordering::Relaxed);
+        let eta = if batch.back > 0 && batch.total > batch.back {
+            let per = batch.started.elapsed().as_secs_f64() / batch.back as f64;
+            Some(Duration::from_secs_f64(
+                per * (batch.total - batch.back) as f64,
+            ))
+        } else {
+            None
+        };
+        Some((
+            batch.back,
+            batch.total.max(1),
+            (id > 0).then_some(id),
+            eta,
+        ))
+    }
+
+    /// Stops an active batch cover download.
+    pub(super) fn cancel_covers(&mut self) {
+        let Some(batch) = self.cleanup.covers.take() else {
+            return;
+        };
+        batch.cancel.store(true, Ordering::Relaxed);
+        self.health_status = format!(
+            "Cover search stopped ({} found in {} of {}).",
+            batch.found,
+            batch.back,
+            tracks(batch.total)
+        );
+        self.tasks_shown.at = None;
         self.refresh_health_ui();
     }
 
@@ -1016,6 +1171,7 @@ impl Browser {
         let (found, back, total) = (batch.found, batch.back, batch.total);
         self.health_status = if back >= total {
             self.cleanup.covers = None;
+            self.tasks_shown.at = None;
             let mut s = format!("Found covers for {found} of {}.", tracks(total));
             if found < total {
                 s += " Search the rest one by one from the track's info panel.";

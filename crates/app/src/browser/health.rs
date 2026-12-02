@@ -675,6 +675,11 @@ impl Browser {
         }
     }
 
+    /// Whether a background folder scan for missing files is currently running.
+    pub(super) fn relinking(&self) -> bool {
+        matches!(*self.relink_files.borrow(), RelinkFiles::Reading(_))
+    }
+
     /// Takes the files read for relinking once they are in, and shows
     /// what was found for the missing tracks.
     pub fn poll_relink_files(&mut self) {

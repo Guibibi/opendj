@@ -31,7 +31,7 @@ const WHILE_PLAYING_KEY: &str = "background_while_playing";
 /// What the panel showed last, and the HQ stems batch it is following.
 #[derive(Default)]
 pub(super) struct Shown {
-    at: Option<Instant>,
+    pub(super) at: Option<Instant>,
     done_until: Option<Instant>,
     had_tasks: bool,
     rows: Vec<TaskRow>,
@@ -117,7 +117,7 @@ impl Browser {
         ui.set_while_playing(background::while_playing() as i32);
         let w = with.clone();
         ui.on_pause(move |kind, on| {
-            if let Some(t) = Task::from_index(kind as usize) {
+            if let Some(t) = usize::try_from(kind).ok().and_then(Task::from_index) {
                 set_paused(&[t], on);
             }
             w(&|b| b.tasks_shown.at = None);
@@ -136,6 +136,9 @@ impl Browser {
                         b.show_analysis();
                     }
                     Some(Task::Stems) => stems::stop_separations(),
+                    Some(Task::Lookup) => b.cancel_lookup(),
+                    Some(Task::FindCovers) => b.cancel_covers(),
+                    Some(Task::StemExport) => b.cancel_stem_export(),
                     _ => {}
                 }
                 b.tasks_shown.at = None;
@@ -201,7 +204,8 @@ impl Browser {
         } else {
             rows.iter().map(|r| r.progress).sum::<f32>() / rows.len() as f32
         };
-        let all_paused = !rows.is_empty() && rows.iter().all(|r| r.paused);
+        let all_paused = rows.iter().any(|r| r.kind >= 0)
+            && rows.iter().filter(|r| r.kind >= 0).all(|r| r.paused);
         ui.set_overall(overall);
         ui.set_all_paused(all_paused);
         if !same_rows(&rows, &shown.rows) {
@@ -266,10 +270,68 @@ impl Browser {
                 more: 0,
             });
         }
-        // Library Health's scans.
+        // Online metadata look-up batch.
+        if let Some((done, total, current_id, eta)) = self.lookup_task() {
+            rows.push(TaskRow {
+                kind: Task::Lookup as i32,
+                name: "Look up online".into(),
+                count: format!("{} of {total}", (done + 1).min(total)).into(),
+                progress: done as f32 / total.max(1) as f32,
+                left: time_left(eta).into(),
+                now: current_id
+                    .and_then(|id| track(self, id))
+                    .map(|t| label(&t))
+                    .unwrap_or_default()
+                    .into(),
+                paused: background::held(Task::Lookup),
+                can_stop: true,
+                next: Default::default(),
+                more: 0,
+            });
+        }
+        // Online cover art batch download.
+        if let Some((done, total, current_id, eta)) = self.covers_task() {
+            rows.push(TaskRow {
+                kind: Task::FindCovers as i32,
+                name: "Find covers".into(),
+                count: format!("{} of {total}", (done + 1).min(total)).into(),
+                progress: done as f32 / total.max(1) as f32,
+                left: time_left(eta).into(),
+                now: current_id
+                    .and_then(|id| track(self, id))
+                    .map(|t| label(&t))
+                    .unwrap_or_default()
+                    .into(),
+                paused: background::held(Task::FindCovers),
+                can_stop: true,
+                next: Default::default(),
+                more: 0,
+            });
+        }
+        // Exporting NI STEM files.
+        if let Some((done, total, current_id, eta)) = self.stem_export_task() {
+            rows.push(TaskRow {
+                kind: Task::StemExport as i32,
+                name: "Export stems".into(),
+                count: format!("{} of {total}", (done + 1).min(total)).into(),
+                progress: done as f32 / total.max(1) as f32,
+                left: time_left(eta).into(),
+                now: current_id
+                    .and_then(|id| track(self, id))
+                    .map(|t| label(&t))
+                    .unwrap_or_default()
+                    .into(),
+                paused: background::held(Task::StemExport),
+                can_stop: true,
+                next: Default::default(),
+                more: 0,
+            });
+        }
+        // Library Health's scans (fingerprints, covers, duplicates, missing-file relink).
         for (task, name, progress) in [
             (Task::SoundCheck, "Sound check", self.sound_scan.progress()),
             (Task::Covers, "Covers", self.cover_scan.progress()),
+            (Task::SoundCheck, "Duplicates", self.dupe_scan.progress()),
         ] {
             if let Some((done, total)) = progress {
                 rows.push(TaskRow {
@@ -285,6 +347,20 @@ impl Browser {
                     more: 0,
                 });
             }
+        }
+        if self.relinking() {
+            rows.push(TaskRow {
+                kind: -1,
+                name: "Find missing files".into(),
+                count: "Scanning folders…".into(),
+                progress: 0.25,
+                left: SharedString::new(),
+                now: SharedString::new(),
+                paused: false,
+                can_stop: false,
+                next: Default::default(),
+                more: 0,
+            });
         }
         rows
     }

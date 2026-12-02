@@ -181,7 +181,7 @@ export component TasksPanelBody inherits Rectangle {
                         vertical-alignment: center;
                         horizontal-stretch: 1;
                     }
-                    TaskButton {
+                    if task.kind >= 0: TaskButton {
                         glyph: task.paused ? 1 : 0;
                         clicked => { TasksUi.pause(task.kind, !task.paused); }
                     }
