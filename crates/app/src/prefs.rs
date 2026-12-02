@@ -72,9 +72,9 @@ const CONTROLLERS: i32 = 4;
 const CONTROLLER_TABS: [&str; 3] = ["Controllers", "MIDI clock", "OSC"];
 const KEYBOARD: i32 = 5;
 const LIBRARY: i32 = 6;
-/// Settings › Collection, for opening it from elsewhere.
+/// Settings › Library, for opening it from elsewhere.
 pub const LIBRARY_PAGE: i32 = LIBRARY;
-/// Settings › Collection's tabs.
+/// Settings › Library's tabs.
 const LIBRARY_TABS: [&str; 6] = ["General", "Stages", "Tags", "Import", "Health", "Storage"];
 /// The Stages tab's place in LIBRARY_TABS.
 pub const STAGES_TAB: usize = 1;
@@ -116,7 +116,7 @@ const PAGE_NAMES: [&str; 13] = [
     "Appearance",
     "Controllers",
     "Keyboard",
-    "Collection",
+    "Library",
     "Analysis",
     "Sources",
     "Player",
@@ -173,7 +173,7 @@ const FILTER_BAR: i32 = 16;
 /// grey, 1 green, 2 orange), what it's doing, and its In rail switch
 /// (`on`). `action` is its fold arrow, empty when there's nothing to open.
 const SOURCE_ROW: i32 = 17;
-/// A tag group on Settings › Collection › Tags: its name in `title`, how
+/// A tag group on Settings › Library › Tags: its name in `title`, how
 /// much it's used in `detail`, a text field to rename it (`value`; typing
 /// sends id), Several/One per track (`chosen`; picks send id) and ×
 /// (pressing id + "#remove").
@@ -1147,8 +1147,7 @@ impl Prefs {
             plugin.configure(&settings::plugin_config(id));
             (self.plugin_changed)(id);
         }
-        self.library_note =
-            "Updating… new tracks appear in your collection as they are found.".into();
+        self.library_note = "Updating… new tracks appear in your library as they are found.".into();
         self.refresh();
     }
 
@@ -1339,7 +1338,7 @@ impl Prefs {
                         "",
                         NOTE,
                         "",
-                        "No other DJ app found. Settings › Collection › Import has them later.",
+                        "No other DJ app found. Settings › Library › Import has them later.",
                     ));
                 }
                 if !self.library_note.is_empty() {
@@ -2383,12 +2382,12 @@ impl Prefs {
         items
     }
 
-    /// Settings › Collection: the music folders, as a list with + and −.
+    /// Settings › Library: the music folders, as a list with + and −.
     fn music_folder_items(&self) -> Vec<PrefItem> {
         let env = std::env::var_os("OPENDJ_MUSIC").is_some();
         vec![folder_list(
             MUSIC_FOLDERS_LIST,
-            "Music Collection",
+            "Music Folders",
             if env {
                 "Set by OPENDJ_MUSIC for now."
             } else {
@@ -2400,7 +2399,7 @@ impl Prefs {
         )]
     }
 
-    /// Settings › Collection › Stages: the inbox folders, the triage and
+    /// Settings › Library › Stages: the inbox folders, the triage and
     /// collection folders, and what happens to files between them.
     fn stage_items(&self) -> Vec<PrefItem> {
         let folders = settings::stage_folders();
@@ -2504,8 +2503,8 @@ impl Prefs {
         items
     }
 
-    /// Settings › Collection › Health: looking tracks up online, and what
-    /// Collection Health's clean-up looks for.
+    /// Settings › Library › Health: looking tracks up online, and what
+    /// Library Health's clean-up looks for.
     fn health_items(&self, searching: bool) -> Vec<PrefItem> {
         let mut items = vec![
             item("cover_art", HEADING, "ONLINE LOOKUP", ""),
@@ -2560,7 +2559,7 @@ impl Prefs {
             "",
             NOTE,
             "",
-            "What Collection Health's \"Junk in names\" looks for. Clean up shows every change before \
+            "What Library Health's \"Junk in names\" looks for. Clean up shows every change before \
              it is made.",
         ));
         for (key, name, about, default) in opendj_library::cleanup::Rules::ALL {
@@ -2583,7 +2582,7 @@ impl Prefs {
         tabs.iter().map(|t| t.to_string()).collect()
     }
 
-    /// Settings › Collection: General, Stages, Tags, Health and Import. `tab` None
+    /// Settings › Library: General, Stages, Tags, Health and Import. `tab` None
     /// is every tab, for a search.
     fn library_page(&mut self, tab: Option<usize>) -> Vec<PrefItem> {
         let shows = |t: usize| tab.is_none_or(|x| x == t);
@@ -2610,7 +2609,7 @@ impl Prefs {
         items
     }
 
-    /// Settings › Collection › Import: each DJ app openDJ can bring a library
+    /// Settings › Library › Import: each DJ app openDJ can bring a library
     /// in from. One not set up offers Set up…; once it's on, its own
     /// settings open up under its name. Apps still to come say so.
     fn import_items(&self) -> Vec<PrefItem> {
@@ -2618,7 +2617,7 @@ impl Prefs {
             "",
             NOTE,
             "",
-            "Bring in another DJ app's library: its tracks, cues, grids and lists join your collection. openDJ \
+            "Bring in another DJ app's library: its tracks, cues, grids and lists join your library. openDJ \
              keeps them up to date while you still use that app.",
         )];
         if !self.import_note.is_empty() {
@@ -2722,7 +2721,7 @@ impl Prefs {
         ]
     }
 
-    /// Settings › Collection › General: the music folders, the cache and
+    /// Settings › Library › General: the music folders, the cache and
     /// cover art.
     fn library_general(&self) -> Vec<PrefItem> {
         let mut items = self.music_folder_items();
@@ -2730,7 +2729,7 @@ impl Prefs {
             folder_list(
                 settings::ALBUMS_FOLDER,
                 "Albums",
-                "One folder per album, or Artist › Album folders. Albums are in your collection \
+                "One folder per album, or Artist › Album folders. Albums are in your library \
                  and under Albums in the rail, where they play gapless.",
                 &settings::albums_folder().into_iter().collect::<Vec<_>>(),
                 true,
@@ -2740,7 +2739,7 @@ impl Prefs {
                 settings::MIXED_SETS_FOLDER,
                 "Recordings",
                 &format!(
-                    "Whole DJ mixes, yours and others'. They stay out of your collection and show \
+                    "Whole DJ mixes, yours and others'. They stay out of your library and show \
                      under Recordings in the rail. Your recordings are saved in its \
                      \"{}\" folder.",
                     settings::RECORDINGS_SUBFOLDER
@@ -2951,7 +2950,7 @@ impl Prefs {
         self.show_tab(IMPORT_TAB);
         (self.rescan)();
         self.library_note = format!(
-            "Bringing in {}… tracks appear in your collection when it is done.",
+            "Bringing in {}… tracks appear in your library when it is done.",
             i.title()
         );
         self.import_note = self.library_note.clone();
@@ -3735,8 +3734,8 @@ impl Prefs {
             }
             settings::set_music_folders(&folders);
             self.music_folders_changed();
-            self.library_note = "Its tracks leave your collection on the next update, except ones \
-                                 you rated, played, staged or put in a list: Collection Health shows \
+            self.library_note = "Its tracks leave your library on the next update, except ones \
+                                 you rated, played, staged or put in a list: Library Health shows \
                                  those under Outside folders. The files stay."
                 .into();
             self.refresh();
@@ -3852,7 +3851,7 @@ impl Prefs {
             "rescan" => {
                 (self.rescan)();
                 self.library_note =
-                    "Updating… new tracks appear in your collection as they are found.".into();
+                    "Updating… new tracks appear in your library as they are found.".into();
             }
             "report_bug" => {
                 crate::spotify::open_in_browser(&crate::diagnostics::issue_url("bug_report.yml"));
@@ -4125,10 +4124,10 @@ fn item(id: &str, kind: i32, title: &str, detail: &str) -> PrefItem {
     }
 }
 
-/// The Clean-up heading on Settings › Collection › Health, which folds.
+/// The Clean-up heading on Settings › Library › Health, which folds.
 const CLEANUP_FOLD: &str = "cleanup#fold";
 
-/// The music folders' list on Settings › Collection.
+/// The music folders' list on Settings › Library.
 const MUSIC_FOLDERS_LIST: &str = "music_folders";
 /// The plugin folders' list on Settings › Plugins › Folders.
 const PLUGIN_FOLDERS_LIST: &str = "audio_plugin_folders";
@@ -4393,7 +4392,7 @@ fn wizard_rows(importer: &dyn LibraryImport, w: &WizardState) -> Vec<PrefItem> {
                 &format!(
                     "Grids and cues you edit in openDJ stay either way. Import brings it in \
                      now. openDJ checks {title}'s files each time it starts and brings in \
-                     what changed; you can change these choices in Settings › Collection."
+                     what changed; you can change these choices in Settings › Library."
                 ),
             ),
         ],

@@ -131,7 +131,7 @@ export global SourceUi {
     in property <int> finished-count;
     in property <int> failed-count;
     // The source shown is the DJ's own music server: files play from a
-    // cache, and Download keeps them there; Add to Collection keeps them.
+    // cache, and Download keeps them there; Add to Library keeps them.
     in property <bool> plays;
     // The source shown lets the DJ hear a file before downloading it.
     in property <bool> previews;
@@ -450,7 +450,7 @@ component RowButton inherits Rectangle {
                 border-color: r.state == 3 ? Theme.f-2d6a43 : r.state == 4 ? Theme.f-6a2d2d : Theme.n-48484c;
                 background: r.state == 0 ? (ta.has-hover ? Theme.accent.brighter(0.15) : Theme.accent) : transparent;
                 label := Text {
-                    text: r.state == 0 ? (SourceUi.plays ? (r.kind == 1 ? "+ Album" : "+ Collection") : r.kind == 1 ? "↓ Album" : "↓")
+                    text: r.state == 0 ? (SourceUi.plays ? (r.kind == 1 ? "+ Album" : "+ Library") : r.kind == 1 ? "↓ Album" : "↓")
                         : r.state == 1 ? (r.going != "" ? r.going : "Queued") : r.state == 3 ? (r.to-cache ? "✓ Cached" : "✓ Added") : "Retry";
                     color: r.state == 0 ? Theme.on-selection : r.state == 3 ? Theme.c-30d158 : r.state == 4 ? Theme.c-ff6b5e : Theme.text-dim;
                     font-size: 11px;
@@ -942,7 +942,7 @@ export component SourceResults inherits Rectangle {
                         width: dl.preferred-width + 28px;
                         border-radius: 14px;
                         background: dta.has-hover ? Theme.accent.brighter(0.15) : Theme.accent;
-                        dl := Text { text: SourceUi.plays ? "+ Add to Collection" : "↓ Download selected"; color: Theme.on-selection; font-size: 13px; font-weight: 700; }
+                        dl := Text { text: SourceUi.plays ? "+ Add to Library" : "↓ Download selected"; color: Theme.on-selection; font-size: 13px; font-weight: 700; }
                         dta := TouchArea { mouse-cursor: pointer; clicked => { SourceUi.download-selected(); } }
                     }
                 }

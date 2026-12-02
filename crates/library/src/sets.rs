@@ -1,7 +1,7 @@
 //! Crates: the DJ's long-lived lists for sorting music, a track in as many
 //! as it fits (Yoga, Journeys, Dance), each track once and in no order of
 //! their own, as against playlists, which keep an order. Also what
-//! Collection Health finds in the lists: entries for tracks taken out of the
+//! Library Health finds in the lists: entries for tracks taken out of the
 //! library, repeats, empty lists and names used twice.
 
 use std::collections::HashMap;
@@ -245,7 +245,7 @@ impl Library {
     }
 }
 
-/// What can be wrong with one of the DJ's lists, on Collection Health's
+/// What can be wrong with one of the DJ's lists, on Library Health's
 /// Lists page.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum ListIssueKind {
@@ -293,7 +293,7 @@ impl ListReport {
 }
 
 impl Library {
-    /// The lists and crates Collection Health looks at: the DJ's and
+    /// The lists and crates Library Health looks at: the DJ's and
     /// imported ones, not history, saved searches or the purchases Inbox.
     fn checked_lists(&self) -> Result<Vec<crate::Playlist>, Error> {
         let inbox = self.inbox_list_id();

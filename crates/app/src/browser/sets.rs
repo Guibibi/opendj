@@ -1,6 +1,6 @@
 //! Crates in the browser (see [`opendj_library::sets`]): the crates each
 //! track is in, for the Crates column and `crate:`, and tidying the lists
-//! from Collection Health.
+//! from Library Health.
 
 use opendj_library::sets::{ListIssue, ListIssueKind};
 use slint::{ComponentHandle, ModelRc, VecModel};
@@ -10,7 +10,7 @@ use super::{Browser, Contents};
 use crate::{ListIssueRow, ListsUi};
 
 impl Browser {
-    /// Reads again which crates each track is in, and what Collection Health
+    /// Reads again which crates each track is in, and what Library Health
     /// finds in the lists.
     pub(super) fn refresh_crates(&mut self) {
         let Some(db) = &self.db else { return };
@@ -37,7 +37,7 @@ impl Browser {
             .collect();
     }
 
-    /// What Collection Health says about the lists on the Overview; empty
+    /// What Library Health says about the lists on the Overview; empty
     /// when they're fine.
     pub(super) fn list_health_text(&self) -> String {
         let r = &self.list_report;
@@ -216,7 +216,7 @@ fn issue_text(i: &ListIssue) -> (String, &'static str) {
     match i.kind {
         ListIssueKind::Removed => (
             format!(
-                "{} for tracks taken out of your collection",
+                "{} for tracks taken out of your library",
                 if n == 1 {
                     "1 entry".into()
                 } else {

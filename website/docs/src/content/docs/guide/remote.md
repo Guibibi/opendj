@@ -70,7 +70,7 @@ then everything up next, each with its cover.
 
 ### Add tracks
 
-Tap **+** in the queue to see your whole collection, sorted by title; keep
+Tap **+** in the queue to see your whole library, sorted by title; keep
 scrolling and more tracks load. Type to search it, with the same search as
 the browser (try `bpm:120-124`, `key:8A` or `crate:Warm-up`). Tap **+** on
 a result to add it to the end of the queue, or **Next** to play it next.
@@ -108,7 +108,7 @@ used last.
   and beat, time left, tempo and key. **‹ ›** beside the key shift it a
   semitone, **MATCH** matches it to the other deck and **RESET** puts it
   back. The key turns green when it mixes with the deck playing.
-- **LOAD** lists your collection. Tap a track to load it onto the deck. If
+- **LOAD** lists your library. Tap a track to load it onto the deck. If
   the deck is playing with its fader up, tap it a second time to load it
   anyway. On an iPad the list shows tempo, key and time beside each title;
   keys that mix with the deck playing are green. The buttons over the list

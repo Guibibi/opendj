@@ -1,9 +1,9 @@
-//! Settings › Collection › Storage: the storage bar and its Manage menu.
+//! Settings › Library › Storage: the storage bar and its Manage menu.
 
 use super::*;
 
 impl Prefs {
-    /// Settings › Collection › Storage: fills StorageUi with the
+    /// Settings › Library › Storage: fills StorageUi with the
     /// disk's parts and returns the row that shows them.
     pub(super) fn storage_item(&self) -> PrefItem {
         let mut folders = settings::music_folders();
@@ -55,7 +55,7 @@ impl Prefs {
                 Some(0) => (
                     format!("Clear the analysis cache ({})?", size(analysis)),
                     "Every track is analyzed again when it next loads: its waveform, tempo \
-                     and key. Cues and tags stay in your collection.",
+                     and key. Cues and tags stay in your library.",
                     "Clear",
                 ),
                 Some(1) => (
@@ -67,13 +67,13 @@ impl Prefs {
                 Some(2) => (
                     format!("Clear played tracks ({})?", size(played)),
                     "Tracks played from your servers download again when next played. \
-                     Tracks you added to your collection stay.",
+                     Tracks you added to your library stay.",
                     "Clear",
                 ),
                 Some(3) => (
                     "Clear analyses of files gone?".to_string(),
-                    "Waveforms, tempo and key kept for files no longer in your collection, \
-                     deleted or changed, untouched for a month. Your collection's tracks keep \
+                    "Waveforms, tempo and key kept for files no longer in your library, \
+                     deleted or changed, untouched for a month. Your library's tracks keep \
                      theirs.",
                     "Clear",
                 ),

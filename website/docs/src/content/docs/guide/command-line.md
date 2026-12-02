@@ -81,7 +81,7 @@ In Claude Code: `claude mcp add opendj -- /Applications/openDJ.app/Contents/MacO
 
 The assistant can then search, read tracks, make lists and crates, add
 tracks to them, set ratings and tag tracks, analyse tracks and make stems,
-check the collection's health, put a list in mixing order, suggest what
+check the library's health, put a list in mixing order, suggest what
 to play next and look through what you played. Analysis and stems asked for by an assistant stop as soon as
 a deck plays and say how far they got, so ask again after the set. Ask it things like "make a crate
 of my 4- and 5-star house tracks between 120 and 124 BPM" or "which tracks

@@ -67,7 +67,7 @@ impl Plugin for Jellyfin {
                 SettingKind::Note,
                 "Your own Jellyfin or Emby server",
                 "Searches open the albums, artists and playlists in its music libraries; \
-                 tracks play from a cache or come into your collection as the original files.",
+                 tracks play from a cache or come into your library as the original files.",
             ),
             Setting::new(
                 "server",
@@ -304,7 +304,7 @@ impl Server for JellyfinServer {
         };
         vec![
             line,
-            "Plays from a cache; + Collection keeps the original files.".into(),
+            "Plays from a cache; + Library keeps the original files.".into(),
         ]
     }
 

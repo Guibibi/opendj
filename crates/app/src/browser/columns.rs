@@ -70,13 +70,13 @@ pub const GRID: i32 = 25;
 pub const CUES: i32 = 26;
 /// Genre and at least one of the DJ's tags.
 pub const TAGGED: i32 = 27;
-/// Whether the file has a cover, once Collection Health has looked.
+/// Whether the file has a cover, once Library Health has looked.
 pub const COVER: i32 = 28;
 /// How many Prep checklist lines are ticked, of how many.
 pub const READY: i32 = 29;
 /// The DJ's own score, from the Prep checklist.
 pub const SCORE: i32 = 30;
-/// In a Collection Health area: what the check found, and what its fix
+/// In a Library Health area: what the check found, and what its fix
 /// would do.
 pub const PROBLEM: i32 = 31;
 pub const FIX: i32 = 32;
@@ -175,7 +175,7 @@ pub const PREP_DEFAULT: [i32; 11] = [
     COLOR, RATING_ID, TITLE_ID, ARTIST, BPM, KEY_ID, GRID, CUES, TAGGED, COVER, GENRE,
 ];
 
-/// The columns a Collection Health area shows until the DJ changes them:
+/// The columns a Library Health area shows until the DJ changes them:
 /// what's wrong with each track and what the fix would do.
 pub const HEALTH_DEFAULT: [i32; 6] = [COLOR, TITLE_ID, ARTIST, PROBLEM, FIX, LENGTH];
 
@@ -477,12 +477,12 @@ pub fn prep_dots(t: &Track) -> String {
 /// What a row's Prep columns show that the track alone doesn't say.
 #[derive(Clone, Debug, Default)]
 pub struct PrepFacts {
-    /// Whether the file has a cover, once Collection Health has looked.
+    /// Whether the file has a cover, once Library Health has looked.
     pub cover: Option<bool>,
     pub score: Option<u8>,
     /// Checklist lines ticked, of how many.
     pub ready: Option<(usize, usize)>,
-    /// In a Collection Health area: what's wrong, and the fix.
+    /// In a Library Health area: what's wrong, and the fix.
     pub problem: String,
     pub fix: String,
     /// The Stems column's cell (see `Browser::stems_cell`).

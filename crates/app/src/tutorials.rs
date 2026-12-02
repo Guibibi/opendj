@@ -495,7 +495,7 @@ pub const FILTERING: Lesson = Lesson {
         Step {
             target: "ui,filter_clear",
             title: "Clear the filters",
-            body: "Back in your collection, Clear on the filter bar lets every track back in.",
+            body: "Back in your library, Clear on the filter bar lets every track back in.",
             wait: Wait::App(nothing_narrows),
             action: None,
         },

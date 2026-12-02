@@ -16,7 +16,7 @@ use serde_json::{json, Value};
 use crate::settings;
 
 pub const EXTENSION: &str = "opendjbackup";
-/// Settings › Collection › Storage › Back up: 0 off, 1 daily, 2 weekly.
+/// Settings › Library › Storage › Back up: 0 off, 1 daily, 2 weekly.
 pub const EVERY_KEY: &str = "backup_every";
 pub const DEFAULT_EVERY: usize = 1;
 pub const EVERY_CHOICES: [&str; 3] = ["Off", "Daily", "Weekly"];
@@ -111,7 +111,7 @@ impl Summary {
     pub fn describe(&self) -> String {
         let mut parts = Vec::new();
         if self.collection {
-            parts.push("the collection".to_string());
+            parts.push("the library".to_string());
         }
         if self.settings {
             parts.push("settings".to_string());
@@ -175,9 +175,9 @@ pub fn write(config: &Path, to: &Path) -> Result<Summary, String> {
             // A damaged collection (the very reason to restore) still goes
             // in, as it is.
             let _ = std::fs::remove_file(&snapshot);
-            eprintln!("backup: can't snapshot the collection ({e}), copying it as it is");
+            eprintln!("backup: can't snapshot the library ({e}), copying it as it is");
             std::fs::copy(&library, &snapshot)
-                .map_err(|e| format!("Couldn't copy the collection: {e}"))?;
+                .map_err(|e| format!("Couldn't copy the library: {e}"))?;
         }
     }
     let result = (|| -> Result<(), String> {
@@ -411,7 +411,7 @@ pub fn stage_restore(config: &Path, file: &Path) -> Result<Summary, String> {
                 .is_ok()
                 && &head == b"SQLite format 3\0";
             if !ok {
-                return Err(bad("its collection is damaged"));
+                return Err(bad("its library is damaged"));
             }
             summary.collection = true;
         }

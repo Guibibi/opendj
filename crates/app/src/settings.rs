@@ -105,14 +105,29 @@ pub fn set_key_notation(n: Notation) {
     save(|v| v["key_notation"] = json!(n.id()));
 }
 
-/// The rail's sources after Collection, by name, in the DJ's order;
+/// The rail's sources after Library, by name, in the DJ's order;
 /// `None` until one is dragged.
 pub fn rail_order() -> Option<Vec<String>> {
     load()["rail_order"].as_array().map(|a| {
         a.iter()
-            .filter_map(|v| v.as_str().map(str::to_string))
+            .filter_map(|v| v.as_str())
+            .map(renamed_source)
             .collect()
     })
+}
+
+/// A rail source's current name for one saved under an older name:
+/// Mixed Sets is Recordings, Instruments is Jam, Collection is Library and
+/// Collection Health is Library Health.
+fn renamed_source(name: &str) -> String {
+    match name {
+        "Mixed Sets" => "Recordings",
+        "Instruments" => "Jam",
+        "Collection" => "Library",
+        "Collection Health" => "Library Health",
+        n => n,
+    }
+    .to_string()
 }
 
 pub fn set_rail_order(names: &[String]) {
@@ -291,17 +306,12 @@ pub fn set_audio_setup(setup: &AudioSetup) {
 
 /// The sources hidden from the library rail, by name; `None` until the DJ
 /// (or openDJ, on first start) has saved a choice.
-/// Names saved before Mixed Sets was renamed Recordings, and Instruments
-/// Jam, read as the new names.
+/// Names saved before a source was renamed read as the new names.
 pub fn hidden_sources() -> Option<Vec<String>> {
     load()["hidden_sources"].as_array().map(|a| {
         a.iter()
             .filter_map(|v| v.as_str())
-            .map(|n| match n {
-                "Mixed Sets" => "Recordings".to_string(),
-                "Instruments" => "Jam".to_string(),
-                n => n.to_string(),
-            })
+            .map(renamed_source)
             .collect()
     })
 }
@@ -929,7 +939,7 @@ pub fn move_files() -> bool {
     flag(MOVE_FILES, false)
 }
 
-/// The clean-up rules turned on in Settings › Collection.
+/// The clean-up rules turned on in Settings › Library.
 pub fn cleanup_rules() -> opendj_library::cleanup::Rules {
     opendj_library::cleanup::Rules::from(flag)
 }
@@ -1253,7 +1263,7 @@ pub fn set_prep_columns(layout: &Layout) {
     set_columns_at("prep_columns", "hidden_prep_columns", layout);
 }
 
-/// The columns a Collection Health area shows.
+/// The columns a Library Health area shows.
 pub fn health_columns() -> Vec<(i32, f32)> {
     columns_at("health_columns")
 }
@@ -1485,7 +1495,7 @@ pub fn set_remote_devices(devices: &[opendj_remote::Device]) {
     save(|v| v["remote_devices"] = Value::Array(list));
 }
 
-/// The DJ's own Prep checklist lines (Settings › Collection › Stages), in
+/// The DJ's own Prep checklist lines (Settings › Library › Stages), in
 /// order; empty ones are left out.
 pub fn prep_lines() -> Vec<String> {
     load()["prep_lines"]
@@ -1570,5 +1580,19 @@ mod cache_tests {
         std::fs::remove_file(&path).unwrap();
         assert_eq!(cached(&path), json!({}));
         let _ = std::fs::remove_dir_all(&dir);
+    }
+}
+
+#[cfg(test)]
+mod rename_tests {
+    use super::renamed_source;
+
+    #[test]
+    fn sources_saved_under_old_names_read_as_the_new_ones() {
+        assert_eq!(renamed_source("Collection"), "Library");
+        assert_eq!(renamed_source("Collection Health"), "Library Health");
+        assert_eq!(renamed_source("Mixed Sets"), "Recordings");
+        assert_eq!(renamed_source("Instruments"), "Jam");
+        assert_eq!(renamed_source("Files"), "Files");
     }
 }

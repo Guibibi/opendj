@@ -1,6 +1,6 @@
 //! The Prep checklist: what makes a track ready to play, in the side
 //! panel's Checklist tab. The app ticks its own lines when the track has
-//! what they ask for (each can be turned off in Settings › Collection ›
+//! what they ask for (each can be turned off in Settings › Library ›
 //! Stages, and ticked by hand when the track is fine without); the DJ's own
 //! lines are ticked by hand, with a click or Option+1–9. A personal score
 //! (1 to 10) goes with it. Play Ready lights up when every line is ticked.
@@ -124,7 +124,7 @@ impl Browser {
                 _ => match self.health.has_cover(t.id) {
                     Some(true) => (true, String::new()),
                     Some(false) => (false, "No cover".into()),
-                    None => (false, "Not looked at yet (Collection Health)".into()),
+                    None => (false, "Not looked at yet (Library Health)".into()),
                 },
             };
             let hand_key = format!("app:{key}");
@@ -219,7 +219,7 @@ impl Browser {
         let weak = app.as_weak();
         ui.on_edit_lines(move || {
             if let Some(app) = weak.upgrade() {
-                // Settings › Collection, its Stages tab.
+                // Settings › Library, its Stages tab.
                 app.global::<crate::Preferences>()
                     .invoke_show_tab(crate::prefs::LIBRARY_PAGE, crate::prefs::STAGES_TAB as i32);
             }

@@ -28,7 +28,7 @@ const HELP: &str = "openDJ library commands (they never touch the decks)
   opendj tag add|remove <group> <tag> <ids…> | --where <search>
   opendj analyze <ids…> | --where <search> | --missing [--fresh]
   opendj stems <ids…> | --where <search> | --list <list>
-  opendj health                            what the collection is missing
+  opendj health                            what the library is missing
   opendj plan <list> [--order flow|harmonic|bpm_up|bpm_down] [--first <id>] [--save <name>]
   opendj next <id> [--where <search> | --from <list>] [--limit N]
   opendj history [--days N | --from <date> --to <date>]   sets played, by day

@@ -6,7 +6,7 @@ Stages take new music from where it lands to tracks ready to play: Inbox, In Pre
 ## Requirements
 
 ### Requirement: Stage folders
-Settings › Collection › Stages SHALL hold any number of Inbox folders, one In Prep folder and one Play Ready folder. Every track SHALL get the stage of the folder its file is in; tracks elsewhere have no stage.
+Settings › Library › Stages SHALL hold any number of Inbox folders, one In Prep folder and one Play Ready folder. Every track SHALL get the stage of the folder its file is in; tracks elsewhere have no stage.
 
 #### Scenario: Stage from folder
 - **WHEN** a file sits in the In Prep folder
