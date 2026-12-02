@@ -50,6 +50,15 @@ impl Count {
         }
     }
 
+    /// "↓ 6 DROP", as the 2-Deck header's phrase counter shows it.
+    pub fn next_text(&self) -> String {
+        match (self.bars_left, self.next) {
+            (0, _) => String::new(),
+            (n, Some(kind)) => format!("↓ {n} {}", kind_name(kind)),
+            (n, None) => format!("↓ {n}"),
+        }
+    }
+
     /// "↓ 6 › DROP": bars to the next phrase and what it is.
     pub fn countdown(&self) -> String {
         match (self.bars_left, self.next) {
@@ -109,6 +118,48 @@ pub fn kind_color(kind: PhraseKind) -> u32 {
         PhraseKind::Chorus => 0x48c5a1,
         PhraseKind::Verse => 0xd8bc62,
     }
+}
+
+/// The colour the overview draws a phrase in (the waveform shader's
+/// PHRASE_COLORS).
+pub fn bar_color(kind: PhraseKind) -> u32 {
+    match kind {
+        PhraseKind::Intro | PhraseKind::Outro => 0x245a78,
+        PhraseKind::Build => 0x9472d5,
+        PhraseKind::Drop => 0xca4b68,
+        PhraseKind::Breakdown => 0xe99b68,
+        PhraseKind::Chorus => 0x48c5a1,
+        PhraseKind::Verse => 0xc9a94e,
+    }
+}
+
+/// A track's phrases as the 2-Deck phrase bar shows them: start and end as
+/// fractions of the track, the kind, and whether `seconds` is in it or past
+/// it.
+pub fn bar_blocks(
+    phrases: &[(f64, PhraseKind)],
+    duration: f64,
+    seconds: f64,
+) -> Vec<(f64, f64, PhraseKind, bool, bool)> {
+    if duration <= 0.0 {
+        return Vec::new();
+    }
+    phrases
+        .iter()
+        .enumerate()
+        .map(|(i, &(start, kind))| {
+            let end = phrases.get(i + 1).map_or(duration, |p| p.0);
+            let current = seconds >= start && seconds < end;
+            let past = seconds >= end;
+            (
+                (start / duration).clamp(0.0, 1.0),
+                (end / duration).clamp(0.0, 1.0),
+                kind,
+                current,
+                past,
+            )
+        })
+        .collect()
 }
 
 /// The beat number of the track's first bar: the first bar line at or
@@ -307,6 +358,7 @@ mod tests {
         assert_eq!(c.next, Some(PhraseKind::Build));
         assert_eq!(c.kind, Some(PhraseKind::Intro));
         assert_eq!(c.countdown(), "↓ 6 › BUILD");
+        assert_eq!(c.next_text(), "↓ 6 BUILD");
         // The bar strip counts from the phrase's start.
         assert_eq!(c.bar_in_group, 2);
         let c = count(&t, 47.0, &phrases).unwrap();

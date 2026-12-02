@@ -370,6 +370,8 @@
 [Channel1],jog_scratch
 [Channel1],jog_search
 [Channel1],key
+[Channel1],key_match
+[Channel1],key_matched
 [Channel1],keyboard_1_activate
 [Channel1],keyboard_2_activate
 [Channel1],keyboard_3_activate
@@ -700,6 +702,8 @@
 [Channel2],jog_scratch
 [Channel2],jog_search
 [Channel2],key
+[Channel2],key_match
+[Channel2],key_matched
 [Channel2],keyboard_1_activate
 [Channel2],keyboard_2_activate
 [Channel2],keyboard_3_activate
@@ -1030,6 +1034,8 @@
 [Channel3],jog_scratch
 [Channel3],jog_search
 [Channel3],key
+[Channel3],key_match
+[Channel3],key_matched
 [Channel3],keyboard_1_activate
 [Channel3],keyboard_2_activate
 [Channel3],keyboard_3_activate
@@ -1360,6 +1366,8 @@
 [Channel4],jog_scratch
 [Channel4],jog_search
 [Channel4],key
+[Channel4],key_match
+[Channel4],key_matched
 [Channel4],keyboard_1_activate
 [Channel4],keyboard_2_activate
 [Channel4],keyboard_3_activate

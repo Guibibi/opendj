@@ -377,6 +377,7 @@ fn deck_function(key: &str, target: &str) -> Function {
         "pitch_down_small" => ("Key", "Key down a little"),
         "pitch_set_default" | "pitch_adjust_set_default" | "reset_key" => ("Key", "Reset key"),
         "sync_key" => ("Key", "Match key"),
+        "key_match" => ("Key", "KEY: mix with the other deck"),
         "volume" => ("Mixer", "Channel fader"),
         "volume_set_default" => ("Mixer", "Reset channel fader"),
         "pregain" => ("Mixer", "Gain"),

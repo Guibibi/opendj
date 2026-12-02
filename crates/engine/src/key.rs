@@ -204,6 +204,38 @@ impl Key {
             .find(|&n| self.transpose(n).mixes(target, mixing))
     }
 
+    /// How well `self` mixes with `other` on the Camelot wheel: 0 the same
+    /// key, 1 its relative or a neighbouring number with the same letter, 2
+    /// a neighbouring number with the other letter (a diagonal), None
+    /// otherwise.
+    pub fn mix_rank(self, other: Key) -> Option<u8> {
+        let (a, b) = (self.camelot_number(), other.camelot_number());
+        let neighbours = (a + 12 - b) % 12 == 1 || (b + 12 - a) % 12 == 1;
+        let same_letter = self.minor == other.minor;
+        match (a == b, neighbours, same_letter) {
+            (true, _, true) => Some(0),
+            (true, _, false) | (false, true, true) => Some(1),
+            (false, true, false) => Some(2),
+            _ => None,
+        }
+    }
+
+    /// The KEY button's shift, up to `max` semitones either way, for a deck
+    /// whose unshifted key is `self` to mix with `target`: 0 when it already
+    /// mixes (the same key, its relative or a neighbour); else the same key,
+    /// then a relative or neighbour, then a diagonal, the smallest shift
+    /// first and down before up.
+    pub fn shift_to_key_match(self, target: Key, max: i32) -> Option<i32> {
+        if self.mix_rank(target).is_some_and(|r| r <= 1) {
+            return Some(0);
+        }
+        (0..=max)
+            .flat_map(|n| [-n, n])
+            .filter_map(|n| Some((self.transpose(n).mix_rank(target)?, n)))
+            .min_by_key(|&(rank, n)| (rank, n.abs(), n > 0))
+            .map(|(_, n)| n)
+    }
+
     /// The key's number on the Camelot wheel, 1 to 12.
     pub fn camelot_number(self) -> u8 {
         let major_tonic = if self.minor {
@@ -540,6 +572,34 @@ fn correlate(data: &[f64; BINS_PER_OCTAVE], profile: &[f64; BINS_PER_OCTAVE], sh
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn key_button_prefers_the_same_key_then_neighbours_then_diagonals() {
+        let k = |s: &str| Key::parse(s).unwrap();
+        // Already mixing (a neighbour, the relative): left alone.
+        assert_eq!(k("Em").shift_to_key_match(k("Am"), 2), Some(0));
+        assert_eq!(k("C").shift_to_key_match(k("Am"), 2), Some(0));
+        // Bbm (3A) one down is Am itself.
+        assert_eq!(k("Bbm").shift_to_key_match(k("Am"), 2), Some(-1));
+        // Ab (4B) against Am (8A): nothing better than G (9B), a diagonal.
+        assert_eq!(k("Ab").shift_to_key_match(k("Am"), 2), Some(-1));
+        assert_eq!(k("G").mix_rank(k("Am")), Some(2));
+        // Within two semitones a minor key always reaches another minor.
+        for a in 12..24 {
+            for b in 12..24 {
+                let (a, b) = (Key::from_index(a).unwrap(), Key::from_index(b).unwrap());
+                let n = a.shift_to_key_match(b, 2).unwrap();
+                assert!(a.transpose(n).mix_rank(b).unwrap() <= 1, "{a:?} {b:?}");
+            }
+        }
+        // And with diagonals, every key reaches every other.
+        for a in 0..24 {
+            for b in 0..24 {
+                let (a, b) = (Key::from_index(a).unwrap(), Key::from_index(b).unwrap());
+                assert!(a.shift_to_key_match(b, 2).is_some(), "{a:?} {b:?}");
+            }
+        }
+    }
 
     /// Chords as organ-like tones (a few harmonics), two seconds each.
     fn chords(rate: f64, progression: &[[f32; 3]]) -> Vec<f32> {

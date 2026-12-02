@@ -1838,6 +1838,7 @@ fn run(graphics: Rc<graphics::Choice>) -> Result<(), Box<dyn std::error::Error>>
                         live_tracks: Default::default(),
                         moving: false,
                         images_set: false,
+                        phrase_blocks: Default::default(),
                         look: 0,
                     });
                 }
@@ -2917,23 +2918,19 @@ struct DeckHandles {
     beatloop_size: ControlHandle,
     /// The gain knob, which sizes the waveforms when Size follows gain is on.
     pregain: ControlHandle,
-    keylock: ControlHandle,
     /// Grid edit mode (the pencil) and the grid lock: an unlocked grid in
     /// edit mode is drawn louder.
     beats_edit: ControlHandle,
     bpmlock: ControlHandle,
-    /// Key shift in semitones, the key being played and the file's key.
+    /// Key shift in semitones and the key being played.
     pitch: ControlHandle,
     key: ControlHandle,
-    file_key: ControlHandle,
     hotcues: Vec<(ControlHandle, ControlHandle)>,
     /// loaded_effect of each slot of the effect unit shown under this deck.
     effects: Vec<ControlHandle>,
     /// The lists the deck shows, kept between frames: the UI rebuilds the
     /// rows of a replaced list, which would drop a click in progress.
     effect_names: Rc<VecModel<SharedString>>,
-    key_menu: Rc<VecModel<KeyItem>>,
-    key_menu_all: Rc<VecModel<KeyItem>>,
     stem_names: Rc<VecModel<SharedString>>,
     stem_colors: Rc<VecModel<slint::Color>>,
 }
@@ -2979,12 +2976,10 @@ impl Decks {
                 slip_position: c("slip_position"),
                 beatloop_size: c("beatloop_size"),
                 pregain: c("pregain"),
-                keylock: c("keylock"),
                 beats_edit: c("beats_edit"),
                 bpmlock: c("bpmlock"),
                 pitch: c("pitch"),
                 key: c("key"),
-                file_key: c("file_key"),
                 hotcues: (1..=8)
                     .map(|n| {
                         (
@@ -3000,38 +2995,10 @@ impl Decks {
                     })
                     .collect(),
                 effect_names: Default::default(),
-                key_menu: Default::default(),
-                key_menu_all: Default::default(),
                 stem_names: Default::default(),
                 stem_colors: Default::default(),
             }
         }))
-    }
-
-    /// The key menu's entries: the keys the deck can be shifted to, from
-    /// `range` semitones down to `range` up, marking the current shift and
-    /// the keys that mix with the other deck's.
-    fn key_menu(&self, deck: usize, range: i32, camelot: bool) -> Vec<KeyItem> {
-        let h = &self.0[deck];
-        let Some(file) = Key::from_mixxx_number(h.file_key.get()) else {
-            return Vec::new();
-        };
-        let speed = speed(&h.rate, &h.rate_range, &h.rate_dir);
-        let base = file.playing(0.0, speed, h.keylock.get_bool());
-        // The deck it pairs with: 1 with 2, 3 with 4.
-        let other = Key::from_mixxx_number(self.0[deck ^ 1].key.get());
-        let current = h.pitch.get().round() as i32;
-        (-range..=range)
-            .map(|shift| {
-                let key = base.transpose(shift);
-                KeyItem {
-                    shift,
-                    text: format!("{shift:+}  {}", key.label(camelot)).into(),
-                    compatible: other.is_some_and(|o| key.compatible(o)),
-                    current: shift == current,
-                }
-            })
-            .collect()
     }
 
     fn info(&self, deck: usize, track: Option<&Track>, camelot: bool) -> DeckInfo {
@@ -3170,8 +3137,6 @@ impl Decks {
                 n => format!("{n:+}"),
             }
             .into(),
-            key_menu: kept(&h.key_menu, self.key_menu(deck, 3, camelot)),
-            key_menu_all: kept(&h.key_menu_all, self.key_menu(deck, 6, camelot)),
             elapsed: fmt_clock(pos).into(),
             remaining: fmt_clock(t.duration - pos).into(),
             remaining_seconds: fmt_seconds(t.duration - pos, true).into(),
@@ -3276,9 +3241,7 @@ fn same_deck_info(old: &DeckInfo, new: &DeckInfo) -> bool {
     fn same<T: Clone + PartialEq + 'static>(a: &ModelRc<T>, b: &ModelRc<T>) -> bool {
         a.row_count() == b.row_count() && a.iter().eq(b.iter())
     }
-    let lists_same = same(&old.key_menu, &new.key_menu)
-        && same(&old.key_menu_all, &new.key_menu_all)
-        && same(&old.stem_names, &new.stem_names)
+    let lists_same = same(&old.stem_names, &new.stem_names)
         && same(&old.stem_colors, &new.stem_colors)
         && same(&old.effects, &new.effects);
     let no_cover = |i: &slint::Image| i.size() == Default::default();
@@ -3286,8 +3249,6 @@ fn same_deck_info(old: &DeckInfo, new: &DeckInfo) -> bool {
     // Everything else, with the lists and covers (compared above) the same.
     let blank = slint::Image::from_rgba8(slint::SharedPixelBuffer::new(1, 1));
     let rest = |i: &DeckInfo| DeckInfo {
-        key_menu: Default::default(),
-        key_menu_all: Default::default(),
         stem_names: Default::default(),
         stem_colors: Default::default(),
         effects: Default::default(),
@@ -3357,6 +3318,8 @@ struct Gpu {
     /// Whether a deck was moving in the last frame drawn.
     moving: bool,
     images_set: bool,
+    /// The 2-Deck phrase bars as last shown, per deck.
+    phrase_blocks: [Vec<PhraseBlock>; 2],
 }
 
 impl Gpu {
@@ -3487,6 +3450,7 @@ impl Gpu {
         // Phrase flags on the scrolling waveforms, live decks' included.
         let show_flags = app.global::<PhraseView>().get_waveform_visible();
         let player = app.get_layout() == PLAYER_LAYOUT;
+        let two_deck = app.get_layout() == 0;
         let overview_background = if app.get_layout() == PLAYER_LAYOUT {
             PLAYER_OVERVIEW_BACKGROUND
         } else {
@@ -3645,6 +3609,13 @@ impl Gpu {
                 Vec::new()
             };
             let phrases = if show_phrases { phrases } else { Vec::new() };
+            // 2-Deck draws its overviews' phrases as a labelled bar under
+            // them, not in the waveform.
+            let phrase_bar = two_deck && d < 2;
+            if phrase_bar {
+                self.phrase_bar(app, d, track, play_seconds, &phrases);
+            }
+            let phrases = if phrase_bar { Vec::new() } else { phrases };
             let frame = track.map(|t| decks.frame(d, t, play_seconds, phrases, zoom));
             // The jog marker turns with the same smoothed clock as the
             // waveform, set here as each frame is drawn rather than on the UI
@@ -3868,6 +3839,38 @@ impl PhaseMeter {
 }
 
 impl Gpu {
+    /// Deck `d`'s 2-Deck phrase bar: its phrases, the one playing and those
+    /// played, set in the UI when they change.
+    fn phrase_bar(
+        &mut self,
+        app: &AppWindow,
+        d: usize,
+        track: Option<&Arc<Track>>,
+        seconds: f64,
+        phrases: &Phrases,
+    ) {
+        let blocks: Vec<PhraseBlock> = track
+            .map(|t| beat_counter::bar_blocks(phrases, t.duration, seconds))
+            .unwrap_or_default()
+            .into_iter()
+            .map(|(start, end, kind, current, past)| PhraseBlock {
+                deck: d as i32,
+                start: start as f32,
+                end: end as f32,
+                name: beat_counter::kind_name(kind).into(),
+                color: slint::Color::from_argb_encoded(0xff00_0000 | beat_counter::bar_color(kind)),
+                current,
+                past,
+            })
+            .collect();
+        if self.phrase_blocks[d] != blocks {
+            self.phrase_blocks[d] = blocks;
+            let all: Vec<PhraseBlock> = self.phrase_blocks.concat();
+            app.global::<PhraseBars>()
+                .set_blocks(ModelRc::new(VecModel::from(all)));
+        }
+    }
+
     /// Updates deck `d`'s beat counter from the same smoothed position the
     /// waveforms are drawn at, so its squares change on the beat.
     #[allow(clippy::too_many_arguments)]
@@ -3907,6 +3910,7 @@ impl Gpu {
                 last_bar: c.bars_left == 1,
                 label: c.label().into(),
                 countdown: c.countdown().into(),
+                next_text: c.next_text().into(),
                 next_color: c
                     .next
                     .map_or(slint::Color::from_rgb_u8(0x9e, 0x9e, 0xa3), |k| {
