@@ -6,7 +6,7 @@
       <forums>http://www.mixxx.org/forums/viewtopic.php?f=7&amp;t=3907</forums>
       <manual>hercules_djcontrol_instinct</manual>
     </info>
-    <controller id="Hercules DJControl Instinct MID" port="">
+    <controller category="decks" id="Hercules DJControl Instinct MID" port="">
     <scriptfiles>
             <file functionprefix="HCInstinct" filename="Hercules-DJ-Control-Instinct-scripts.js"/>
         </scriptfiles>

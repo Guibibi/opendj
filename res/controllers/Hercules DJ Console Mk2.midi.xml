@@ -6,7 +6,7 @@
     <description>This is a complete mapping for a Hercules DJ Console Mk2.</description>
     <manual>hercules_dj_console_mk2</manual>
   </info>
-  <controller id="Hercules DJ Console Mk2 MIDI">
+  <controller category="decks" id="Hercules DJ Console Mk2 MIDI">
     <scriptfiles>
       <file filename="Hercules-DJ-Console-Mk2-scripts.js" functionprefix="HerculesMk2"/>
     </scriptfiles>

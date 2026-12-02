@@ -6,7 +6,7 @@
         <forums>http://www.mixxx.org/forums/viewtopic.php?f=7&amp;t=6547</forums>
         <manual>denon_dn_hs5500</manual>
     </info>
-    <controller id="DN-HS5500">
+    <controller category="decks" id="DN-HS5500">
         <scriptfiles>
             <file functionprefix="DNHS5500" filename="Denon-DN-HS5500-scripts.js"/>
         </scriptfiles>

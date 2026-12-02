@@ -7,7 +7,7 @@
     <forums>https://mixxx.discourse.group/t/vestax-typhoon-mapping-for-mixxx-2-0/12551/1#p14494</forums>
     <manual>vestax_typhoon</manual>
   </info>
-  <controller id="Vestax Typhoon">
+  <controller category="decks" id="Vestax Typhoon">
     <scriptfiles>
       <file filename="Vestax-Typhoon-scripts.js" functionprefix="VestaxTyphoon"/>
     </scriptfiles>

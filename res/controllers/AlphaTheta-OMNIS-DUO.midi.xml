@@ -6,7 +6,7 @@
         <description>openDJ mapping for the OMNIS-DUO all-in-one in PC control (MIDI) mode: four decks on two channels, the mixer, Beat FX and hot cue pads. Beta: written from AlphaTheta's OMNIS-DUO MIDI message list and rekordbox's OMNIS-DUO mapping, not yet tried on the hardware.</description>
         <manual>alphatheta_omnis_duo</manual>
     </info>
-    <controller id="OMNIS-DUO">
+    <controller category="standalone" id="OMNIS-DUO">
         <scriptfiles>
             <file functionprefix="" filename="Pioneer-all-in-one-script.js"/>
             <file functionprefix="AlphaThetaOMNISDUO" filename="AlphaTheta-OMNIS-DUO-script.js"/>

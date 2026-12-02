@@ -30,7 +30,7 @@ use opendj_engine::AudioEngine;
 use serde_json::{json, Map, Value};
 use slint::{ComponentHandle, ModelRc, SharedString, VecModel};
 
-use crate::{groove_box, settings, AppWindow, PresetItem, PresetUi};
+use crate::{groove_box, settings, AppWindow, PresetItem, PresetUi, TagGroup, TagLine};
 
 /// The instrument key of the Groove Box's presets.
 pub const GROOVE: &str = "groove";
@@ -46,18 +46,318 @@ const GROOVE_SKIPPED: [&str; 6] = [
     "duck_amount",
 ];
 
-/// Tags a preset can have: what kind of sound it is, then what it sounds
-/// like. The browser's chips narrow the list to presets with them.
-pub const TYPES: [&str; 10] = [
-    "Bass", "Lead", "Pad", "Keys", "Pluck", "Brass", "Strings", "Arp", "Drums", "FX",
+/// Tags a preset can have, as Arturia's library names them: what kind of
+/// sound it is (with a sub-type under each), its genres, its style and its
+/// character. The browser's menus narrow the list to presets with them.
+pub const TYPES: [&str; 15] = [
+    "Bass",
+    "Keys",
+    "Lead",
+    "Pad",
+    "Piano",
+    "Electric Piano",
+    "Organ",
+    "Strings",
+    "Brass & Winds",
+    "Drums",
+    "Sequence",
+    "Vocal",
+    "Sound Effects",
+    "Custom",
+    "Template",
 ];
-pub const CHARACTERS: [&str; 10] = [
-    "Warm", "Bright", "Dark", "Soft", "Hard", "Clean", "Dirty", "Evolving", "Vintage", "Wide",
+
+/// Each type's sub-types, in the types' order ("Custom" has the user's).
+pub const SUBTYPES: [(&str, &[&str]); 13] = [
+    (
+        "Bass",
+        &[
+            "Bass Line",
+            "Hard Bass",
+            "Plucked Bass",
+            "Soft Bass",
+            "Sub Bass",
+        ],
+    ),
+    (
+        "Keys",
+        &[
+            "Bells",
+            "Classic Synth Keys",
+            "Evolving Keys",
+            "Lofi Keys",
+            "Mallets",
+            "Percussive Keys",
+            "Plucked Keys",
+        ],
+    ),
+    (
+        "Lead",
+        &[
+            "Big Lead",
+            "Dirty Lead",
+            "Hard Lead",
+            "Percussive Lead",
+            "Plucked Lead",
+            "Poly Lead",
+            "Soft Lead",
+            "Solo Lead",
+            "Synced Lead",
+        ],
+    ),
+    (
+        "Pad",
+        &[
+            "Atmosphere",
+            "Bright Pad",
+            "Choir",
+            "Classic Synth Pad",
+            "Evolving Pad",
+            "Strings Pad",
+        ],
+    ),
+    (
+        "Piano",
+        &[
+            "Acoustic Grand",
+            "Acoustic Upright",
+            "Grand Piano",
+            "Hybrid",
+            "Percussive",
+        ],
+    ),
+    (
+        "Electric Piano",
+        &["Classic EP", "Clavinet", "Creative EP", "Digital Piano"],
+    ),
+    (
+        "Organ",
+        &[
+            "Combo Organ",
+            "Pipe Organ",
+            "Synth Organ",
+            "Tonewheel Organ",
+        ],
+    ),
+    (
+        "Strings",
+        &[
+            "Bowed Strings",
+            "Guitar",
+            "Plucked Strings",
+            "String Ensemble",
+        ],
+    ),
+    (
+        "Brass & Winds",
+        &[
+            "Brass Acoustic",
+            "Brass Hybrid",
+            "Brass Synth",
+            "Winds Acoustic",
+            "Winds Hybrid",
+            "Winds Synth",
+            "Woodwind",
+        ],
+    ),
+    (
+        "Drums",
+        &[
+            "Clap",
+            "Cowbell",
+            "Creative Drums",
+            "Cymbal",
+            "Drum Kit",
+            "Drum Loop",
+            "High Hat",
+            "Kick",
+            "Percussion",
+            "Snare",
+            "Tom",
+        ],
+    ),
+    (
+        "Sequence",
+        &[
+            "Arpeggio",
+            "Melodic Sequence",
+            "Noise Sequence",
+            "Rhythmic Sequence",
+        ],
+    ),
+    ("Vocal", &["Real Choir", "Synth Choir", "Vocoder"]),
+    (
+        "Sound Effects",
+        &[
+            "Ambient SFX",
+            "Creative SFX",
+            "Drone",
+            "Hit",
+            "Machines",
+            "Nature Sounds",
+            "Noise",
+            "Soundtrack",
+            "Sweeps",
+        ],
+    ),
+];
+
+/// Every sub-type, in [`SUBTYPES`]' order.
+pub fn subtypes() -> impl Iterator<Item = &'static str> {
+    SUBTYPES.iter().flat_map(|(_, s)| s.iter().copied())
+}
+
+pub const GENRES: [&str; 51] = [
+    "60s",
+    "70s",
+    "80s",
+    "90s",
+    "Ambient",
+    "Bass Music",
+    "Berlin",
+    "Breakbeat",
+    "Chiptune",
+    "Cinematic",
+    "Classical",
+    "Detroit",
+    "Disco",
+    "Downtempo",
+    "Drum & Bass",
+    "Dub / Reggae",
+    "Dubstep",
+    "Electro",
+    "Experimental",
+    "Footwork",
+    "Funk",
+    "Fusion",
+    "Future Bass",
+    "Game Audio",
+    "Grime",
+    "Hard Techno",
+    "Heavy Metal",
+    "Hip Hop / Trap",
+    "House",
+    "IDM",
+    "Indie Dance",
+    "Industrial",
+    "Jazz / Blues",
+    "Jungle",
+    "Latin",
+    "Lofi",
+    "Minimal",
+    "Modern",
+    "Pop",
+    "Psytrance",
+    "Reggaeton",
+    "Rock",
+    "Soul / R&B",
+    "Soundtrack",
+    "Synthwave",
+    "Techno",
+    "Trance",
+    "Trip Hop",
+    "Tropical House",
+    "UK Garage",
+    "World",
+];
+
+pub const STYLES: [&str; 25] = [
+    "Acid",
+    "Airy",
+    "Atmospheric",
+    "Bizarre",
+    "Bright",
+    "Classic",
+    "Clean",
+    "Complex",
+    "Dark",
+    "Deep",
+    "Dirty",
+    "Funky",
+    "Hard",
+    "Harsh",
+    "Huge",
+    "Mellow",
+    "Melodic",
+    "Punchy",
+    "Sad",
+    "Sharp",
+    "Simple",
+    "Soft",
+    "Soundscape",
+    "Thin",
+    "Warm",
+];
+
+/// Arturia's characteristics; ones it adds later are kept as it writes
+/// them, after these.
+pub const CHARACTERS: [&str; 40] = [
+    "Ad Libs",
+    "Acoustic",
+    "Additive",
+    "Amp",
+    "Analog",
+    "Arpeggiated",
+    "Chord",
+    "Delay",
+    "Digital",
+    "Distorted",
+    "Dry",
+    "Ensemble",
+    "Evolving",
+    "Filtered",
+    "FM",
+    "Gated",
+    "Glide",
+    "Glitch",
+    "Granular",
+    "Hoover",
+    "Hybrid",
+    "Layered",
+    "Leslie",
+    "Long",
+    "Multi / Split",
+    "Natural",
+    "Noise",
+    "Phrases",
+    "Processed",
+    "Random",
+    "Reese",
+    "Reverb",
+    "Reversed",
+    "Rise",
+    "Sample-based",
+    "Sequence / Loop",
+    "Short",
+    "Slow Attack",
+    "Solo",
+    "Stab",
+];
+
+/// The tag groups a preset can be tagged with by hand, as the tagger
+/// shows them.
+pub const TAG_GROUPS: [(&str, &[&str]); 4] = [
+    ("TYPE", &TYPES),
+    ("GENRE", &GENRES),
+    ("STYLE", &STYLES),
+    ("CHARACTER", &CHARACTERS),
 ];
 
 /// Every tag, types first, as the screens number them.
 pub fn tags() -> impl Iterator<Item = &'static str> {
-    TYPES.into_iter().chain(CHARACTERS)
+    TAG_GROUPS.iter().flat_map(|(_, t)| t.iter().copied())
+}
+
+/// An older tag (before the tags followed Arturia's) as it is named now;
+/// none for one that went.
+pub fn current_tag(tag: &str) -> Option<&str> {
+    match tag {
+        "Arp" => Some("Sequence"),
+        "FX" => Some("Sound Effects"),
+        "Brass" => Some("Brass & Winds"),
+        "Pluck" => None,
+        t => Some(t),
+    }
 }
 
 /// A preset as listed: what the browser and ‹ › need, without its sound.
@@ -69,7 +369,7 @@ pub struct Preset {
     /// The instrument's name when saved ("Jun-6 V", "Groove Box").
     pub instrument_name: String,
     pub path: PathBuf,
-    /// Its tags, from [`TYPES`] and [`CHARACTERS`] (others kept as written).
+    /// Its tags, from [`TAG_GROUPS`] (others kept as written).
     pub tags: Vec<String>,
     /// One of the plugin's own, not one of the user's: a `.vstpreset` or
     /// `.aupreset` file at `path`, or one a CLAP plugin listed.
@@ -157,9 +457,13 @@ fn list_in(root: &Path) -> Vec<Preset> {
                 tags: v["tags"]
                     .as_array()
                     .map(|a| {
-                        a.iter()
-                            .filter_map(|t| t.as_str().map(String::from))
-                            .collect()
+                        let mut tags: Vec<String> = Vec::new();
+                        for t in a.iter().filter_map(|t| t.as_str()).filter_map(current_tag) {
+                            if !tags.iter().any(|x| x == t) {
+                                tags.push(t.to_string());
+                            }
+                        }
+                        tags
                     })
                     .unwrap_or_default(),
                 from_plugin: false,
@@ -461,11 +765,12 @@ fn toggle_tag(path: &Path, tag: &str) -> Result<(), String> {
         .and_then(Value::as_array)
         .cloned()
         .unwrap_or_default();
-    match tags.iter().position(|t| t.as_str() == Some(tag)) {
-        Some(i) => {
-            tags.remove(i);
-        }
-        None => tags.push(json!(tag)),
+    // An older name for it counts as it (see [`current_tag`]).
+    let is = |t: &Value| t.as_str().and_then(current_tag) == Some(tag);
+    if tags.iter().any(is) {
+        tags.retain(|t| !is(t));
+    } else {
+        tags.push(json!(tag));
     }
     body.insert("tags".into(), Value::Array(tags));
     write(path, &body)
@@ -574,6 +879,8 @@ struct State {
     picker_search: String,
     /// The picker's groups as shown, by row.
     picker_groups: Vec<String>,
+    /// Where a controller's knob is in the presets (see [`browse`]).
+    cursor: Option<Cursor>,
     /// Each deck's knob values when its preset was loaded or saved, to
     /// tell when the sound changed (see [`Baseline`]).
     baselines: Vec<Option<Baseline>>,
@@ -590,6 +897,20 @@ struct Baseline {
 
 /// The Instrument input's control group.
 const INSTRUMENT: &str = "[Instrument1]";
+
+/// A controller's place in the instrument deck's presets while its knob
+/// turns: in the groups column or the presets column, and the preset it
+/// is on (an index in [`all`]). Only `enter` or `load` loads it.
+#[derive(Clone)]
+struct Cursor {
+    deck: usize,
+    on_groups: bool,
+    preset: Option<usize>,
+    since: Instant,
+}
+
+/// How long a cursor nobody moves stays shown.
+const CURSOR_IDLE: Duration = Duration::from_secs(6);
 
 /// How long after a preset is loaded or saved its knobs may still move to
 /// the loaded sound without counting as a change.
@@ -965,6 +1286,46 @@ fn show_picker(app: &AppWindow) {
     STATE.with_borrow_mut(|s| s.picker_groups = groups.into_iter().map(|(g, _)| g).collect());
 }
 
+/// How wide a line of the tagger's chips may run: its width less padding
+/// and scroll bar.
+const TAGGER_LINE: f32 = 276.0;
+
+/// The tagger's groups, each broken into lines of chips that fit it (11 px
+/// text, 8 px each side, 4 px apart; an estimate that breaks early).
+fn tag_groups() -> Vec<TagGroup> {
+    let mut index = 0;
+    TAG_GROUPS
+        .iter()
+        .map(|(name, tags)| {
+            let mut lines: Vec<Vec<i32>> = Vec::new();
+            let mut width = TAGGER_LINE;
+            for tag in tags.iter() {
+                let w = tag.chars().count() as f32 * 6.2 + 20.0;
+                if width + w > TAGGER_LINE {
+                    lines.push(Vec::new());
+                    width = 0.0;
+                }
+                width += w;
+                if let Some(line) = lines.last_mut() {
+                    line.push(index);
+                }
+                index += 1;
+            }
+            TagGroup {
+                name: (*name).into(),
+                lines: ModelRc::new(VecModel::from(
+                    lines
+                        .into_iter()
+                        .map(|tags| TagLine {
+                            tags: ModelRc::new(VecModel::from(tags)),
+                        })
+                        .collect::<Vec<_>>(),
+                )),
+            }
+        })
+        .collect()
+}
+
 thread_local! {
     static CTX: RefCell<Option<Rc<Ctx>>> = const { RefCell::new(None) };
 }
@@ -984,7 +1345,7 @@ pub fn install(
     let ui = app.global::<PresetUi>();
     let names: Vec<SharedString> = tags().map(SharedString::from).collect();
     ui.set_tag_names(ModelRc::new(VecModel::from(names)));
-    ui.set_type_count(TYPES.len() as i32);
+    ui.set_tag_groups(ModelRc::new(VecModel::from(tag_groups())));
     let weak = app.as_weak();
     let act = move |what: &dyn Fn(&Ctx) -> Result<(), String>| {
         let Some(ctx) = ctx() else {
@@ -1002,7 +1363,12 @@ pub fn install(
         }
     };
     let a = act.clone();
-    ui.on_step(move |deck, by| a(&|c| c.step(deck as usize, by)));
+    ui.on_step(move |deck, by| {
+        a(&|c| {
+            focus_presets(c);
+            c.step(deck as usize, by)
+        })
+    });
     let a = act.clone();
     ui.on_save(move |deck| a(&|c| c.save_over(deck as usize)));
     let a = act.clone();
@@ -1040,6 +1406,9 @@ pub fn install(
     });
     let weak = app.as_weak();
     ui.on_picker_open(move |deck| {
+        if let Some(ctx) = ctx() {
+            focus_presets(&ctx);
+        }
         STATE.with_borrow_mut(|s| {
             s.picker_deck = deck.max(0) as usize;
             s.picker_search.clear();
@@ -1098,6 +1467,211 @@ fn deck_for_instrument(ctx: &Ctx) -> Option<usize> {
     })
 }
 
+/// The presets of what `deck` plays in the picker's group (all of them
+/// when the group has none), as `(index in all(), preset)`: the order the
+/// controller's ‹ › and knob go through.
+fn group_presets(ctx: &Ctx, deck: usize) -> Vec<(usize, Preset)> {
+    let Some((key, _)) = ctx.instrument(deck) else {
+        return Vec::new();
+    };
+    let mine: Vec<(usize, Preset)> = all()
+        .into_iter()
+        .enumerate()
+        .filter(|(_, p)| p.instrument == key)
+        .collect();
+    let group = STATE.with_borrow(|s| s.picker_group.clone());
+    let starred = crate::instruments::starred_presets();
+    let grouped: Vec<(usize, Preset)> = mine
+        .iter()
+        .filter(|(_, p)| in_group(p, &group, &starred))
+        .cloned()
+        .collect();
+    if grouped.is_empty() {
+        mine
+    } else {
+        grouped
+    }
+}
+
+/// One browse target's actions, read and set back to 0.
+#[derive(Default, Debug, PartialEq)]
+struct BrowseInput {
+    moves: i64,
+    steps: i64,
+    columns: i64,
+    enter: bool,
+    back: bool,
+    load: bool,
+}
+
+impl BrowseInput {
+    fn take(ctx: &Ctx, group: &str) -> Self {
+        let take = |key: &str| {
+            let v = ctx.value(group, key).round();
+            if v != 0.0 {
+                ctx.set(group, key, 0.0);
+            }
+            v as i64
+        };
+        Self {
+            moves: take("move") + take("move_down") - take("move_up"),
+            steps: take("step") + take("step_next") - take("step_prev"),
+            columns: take("column") + take("column_next") - take("column_prev"),
+            enter: take("enter") > 0,
+            back: take("back") > 0,
+            load: take("load") > 0 || (1..=4).any(|d| take(&format!("load_deck{d}")) > 0),
+        }
+    }
+
+    fn is_empty(&self) -> bool {
+        *self == Self::default()
+    }
+}
+
+/// Acts on browse actions for the instrument deck's presets: `step` (the
+/// ‹ › buttons) loads the next or previous preset at once; turning
+/// (`move`) walks a cursor through the group's presets, showing names
+/// only, until `enter` or `load` loads the one it is on; `back` and the
+/// columns go between the groups and the presets. Returns whether
+/// anything changed.
+fn browse(ctx: &Ctx, app: &AppWindow, input: &BrowseInput) -> Result<bool, String> {
+    if input.is_empty() {
+        return Ok(false);
+    }
+    // A hardware synth steps its own presets, which load as they go.
+    if ctx.value(INSTRUMENT, "hardware") > 0.5 {
+        let by = input.steps + input.moves;
+        if by != 0 {
+            app.global::<crate::HardwareUi>()
+                .invoke_step_preset(by.signum() as i32);
+        }
+        return Ok(false);
+    }
+    let deck = instrument_deck(ctx).ok_or("no deck plays an instrument")?;
+    if input.steps != 0 {
+        STATE.with_borrow_mut(|s| s.cursor = None);
+        for _ in 0..input.steps.unsigned_abs() {
+            ctx.step(deck, input.steps.signum() as i32)?;
+        }
+        return Ok(true);
+    }
+    let mut cursor = STATE
+        .with_borrow(|s| s.cursor.clone())
+        .filter(|c| c.deck == deck)
+        .unwrap_or(Cursor {
+            deck,
+            on_groups: false,
+            preset: None,
+            since: Instant::now(),
+        });
+    cursor.since = Instant::now();
+    if input.back || input.columns < 0 {
+        cursor.on_groups = true;
+    } else if input.columns > 0 {
+        cursor.on_groups = false;
+    } else if (input.enter || input.load) && cursor.on_groups {
+        // A press on a group opens it, as clicking it does.
+        cursor.on_groups = false;
+        cursor.preset = None;
+    } else if input.enter || input.load {
+        let list = group_presets(ctx, deck);
+        let preset = cursor
+            .preset
+            .and_then(|i| list.iter().find(|(j, _)| *j == i))
+            .map(|(_, p)| p.clone());
+        STATE.with_borrow_mut(|s| s.cursor = None);
+        return match preset {
+            Some(p) => ctx.load(deck, &p).map(|_| true),
+            None => Ok(true),
+        };
+    }
+    if input.moves != 0 {
+        if cursor.on_groups {
+            STATE.with_borrow_mut(|s| {
+                let at = s
+                    .picker_groups
+                    .iter()
+                    .position(|g| *g == s.picker_group)
+                    .unwrap_or(0) as i64;
+                let last = s.picker_groups.len() as i64 - 1;
+                if last >= 0 {
+                    let row = (at + input.moves).clamp(0, last) as usize;
+                    s.picker_group = s.picker_groups[row].clone();
+                }
+            });
+            cursor.preset = None;
+        } else {
+            let list = group_presets(ctx, deck);
+            if !list.is_empty() {
+                let n = list.len() as i64;
+                let from = cursor
+                    .preset
+                    .and_then(|i| list.iter().position(|(j, _)| *j == i))
+                    .or_else(|| {
+                        let current = ctx.current(deck)?;
+                        list.iter().position(|(_, p)| *p == current)
+                    });
+                let at = match from {
+                    Some(i) => (i as i64 + input.moves).rem_euclid(n),
+                    None if input.moves > 0 => input.moves - 1,
+                    None => n + input.moves,
+                }
+                .clamp(0, n - 1);
+                cursor.preset = Some(list[at as usize].0);
+            }
+        }
+    }
+    STATE.with_borrow_mut(|s| s.cursor = Some(cursor));
+    Ok(true)
+}
+
+/// Set on `[BrowseFocus]` while the preset picker has the focus, so
+/// controllers following the focus browse presets (the browser clears it
+/// when the DJ goes back to the library).
+pub const FOCUS_ON_PRESETS: &str = "presets";
+
+/// Gives the focus to the presets, for controllers following it.
+fn focus_presets(ctx: &Ctx) {
+    use opendj_controllers::browse::Target;
+    ctx.registry
+        .free(Target::Focus.group(), FOCUS_ON_PRESETS)
+        .set(1.0);
+}
+
+/// Shows a controller's preset cursor in the deck's preset box and the
+/// picker.
+fn show_cursor(app: &AppWindow) {
+    let ui = app.global::<PresetUi>();
+    let (deck, on_groups, preset) = STATE.with_borrow(|s| match &s.cursor {
+        Some(c) => (
+            c.deck as i32,
+            c.on_groups,
+            c.preset.map_or(-1, |i| i as i32),
+        ),
+        None => (-1, false, -1),
+    });
+    let text = cursor_text().map(|(_, t)| t).unwrap_or_default();
+    ui.set_cursor_deck(deck);
+    ui.set_cursor_name(text.into());
+    ui.set_cursor_on_groups(on_groups);
+    ui.set_picker_cursor(if on_groups { -1 } else { preset });
+}
+
+/// What a controller's preset cursor is on, for screens and the deck's
+/// preset box: a group's name in the groups column, else a preset's.
+fn cursor_text() -> Option<(usize, String)> {
+    STATE.with_borrow(|s| {
+        let c = s.cursor.as_ref()?;
+        let text = if c.on_groups {
+            let g = s.picker_group.as_str();
+            if g.is_empty() { "All" } else { g }.to_string()
+        } else {
+            s.presets.get(c.preset?)?.name.clone()
+        };
+        Some((c.deck, text))
+    })
+}
+
 /// The instrument deck's presets, in the order PRESET ▲/▼ step through
 /// them.
 fn instrument_presets(ctx: &Ctx) -> Vec<Preset> {
@@ -1134,6 +1708,36 @@ pub fn follow_controllers(app: &AppWindow) -> slint::Timer {
             let (next, prev) = (take("preset_next"), take("preset_prev"));
             let (load, instrument) = (take("preset_load"), take("instrument_load"));
             let mut acted = false;
+            // Controllers browsing presets: those set to them, and those
+            // following the focus while the preset picker has it.
+            {
+                use opendj_controllers::browse::Target;
+                let mut input = BrowseInput::take(&ctx, Target::Instrument.group());
+                if ctx.value(Target::Focus.group(), FOCUS_ON_PRESETS) > 0.5 {
+                    let focus = BrowseInput::take(&ctx, Target::Focus.group());
+                    input.moves += focus.moves;
+                    input.steps += focus.steps;
+                    input.columns += focus.columns;
+                    input.enter |= focus.enter;
+                    input.back |= focus.back;
+                    input.load |= focus.load;
+                }
+                if let Some(app) = weak.upgrade() {
+                    match browse(&ctx, &app, &input) {
+                        Ok(changed) => acted |= changed,
+                        Err(e) => ctx.engine.alert(format!("Preset: {e}.")),
+                    }
+                }
+                let idle = STATE.with_borrow(|s| {
+                    s.cursor
+                        .as_ref()
+                        .is_some_and(|c| c.since.elapsed() > CURSOR_IDLE)
+                });
+                if idle {
+                    STATE.with_borrow_mut(|s| s.cursor = None);
+                    acted = true;
+                }
+            }
             // A hardware synth steps its own presets.
             let hardware = ctx.value(INSTRUMENT, "hardware") > 0.5;
             let result = if hardware && (next > 0 || prev > 0) {
@@ -1175,6 +1779,8 @@ pub fn follow_controllers(app: &AppWindow) -> slint::Timer {
             if acted {
                 if let Some(app) = weak.upgrade() {
                     show(&app);
+                    show_picker(&app);
+                    show_cursor(&app);
                     crate::instruments::presets_changed(&app);
                 }
             }
@@ -1204,7 +1810,7 @@ pub fn follow_controllers(app: &AppWindow) -> slint::Timer {
             };
             let mut texts = vec![
                 ("name".to_string(), name),
-                ("preset".to_string(), preset),
+                ("preset".to_string(), preset.clone()),
                 (
                     "instruments".to_string(),
                     STATE.with_borrow(|s| {
@@ -1224,6 +1830,11 @@ pub fn follow_controllers(app: &AppWindow) -> slint::Timer {
                         .join("\n"),
                 ),
             ];
+            // The item under the cursor of controllers browsing presets.
+            let item = cursor_text()
+                .map(|(_, t)| t)
+                .unwrap_or_else(|| preset.clone());
+            texts.push(("item".into(), item));
             let params = ctx.engine.instrument_parameters();
             for k in 0..opendj_engine::inputs::INSTRUMENT_PARAMETERS {
                 texts.push((
@@ -1232,8 +1843,16 @@ pub fn follow_controllers(app: &AppWindow) -> slint::Timer {
                 ));
             }
             if texts != shown {
+                use opendj_controllers::browse::Target;
                 for (key, text) in &texts {
-                    set_text(INSTRUMENT, key, text);
+                    if key == "item" {
+                        set_text(Target::Instrument.group(), key, text);
+                        if ctx.value(Target::Focus.group(), FOCUS_ON_PRESETS) > 0.5 {
+                            set_text(Target::Focus.group(), key, text);
+                        }
+                    } else {
+                        set_text(INSTRUMENT, key, text);
+                    }
                 }
                 shown = texts;
             }
@@ -1465,7 +2084,7 @@ mod tests {
             types: vec!["Bass".into()],
             genres: vec!["Techno".into()],
             styles: vec!["Warm".into()],
-            characters: vec!["Warm".into()],
+            characters: vec!["Analog".into()],
             liked: true,
             arturia_type: "Bass".into(),
             arturia_subtype: "Bass Line".into(),
@@ -1494,7 +2113,7 @@ mod tests {
         let kick = &listed[0];
         assert!(kick.from_plugin && kick.liked);
         assert_eq!(kick.arturia_subtype, "Bass Line");
-        assert_eq!(kick.tags, ["Bass", "Warm"]);
+        assert_eq!(kick.tags, ["Bass", "Analog"]);
         assert_eq!(
             (kick.genres.as_slice(), kick.styles.as_slice()),
             (&["Techno".to_string()][..], &["Warm".to_string()][..])
@@ -1566,7 +2185,17 @@ mod tests {
         assert_eq!(list_in(&root)[0].tags, ["Drums", "Dirty"]);
         toggle_tag(&path, "Drums").unwrap();
         assert_eq!(list_in(&root)[0].tags, ["Dirty"]);
-        assert_eq!(tags().count(), TYPES.len() + CHARACTERS.len());
+        // Older tags read as they are named now, and go as those.
+        let mut body = read(&path).unwrap();
+        body.insert("tags".into(), json!(["Arp", "Pluck", "Dirty"]));
+        write(&path, &body).unwrap();
+        assert_eq!(list_in(&root)[0].tags, ["Sequence", "Dirty"]);
+        toggle_tag(&path, "Sequence").unwrap();
+        assert_eq!(list_in(&root)[0].tags, ["Dirty"]);
+        assert_eq!(
+            tags().count(),
+            TYPES.len() + GENRES.len() + STYLES.len() + CHARACTERS.len()
+        );
         let _ = std::fs::remove_dir_all(&root);
     }
 

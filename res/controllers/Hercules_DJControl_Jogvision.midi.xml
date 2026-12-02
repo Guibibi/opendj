@@ -7,7 +7,7 @@
     <forums>https://www.mixxx.org/forums/viewtopic.php?f=7&amp;t=12580</forums>
     <manual>hercules_djcontrol_jogvision</manual>
   </info>
-  <controller id="Hercules DJControl Jogvision">
+  <controller category="decks" id="Hercules DJControl Jogvision">
     <scriptfiles>
       <file filename="lodash.mixxx.js" />
       <file filename="midi-components-0.0.js" />

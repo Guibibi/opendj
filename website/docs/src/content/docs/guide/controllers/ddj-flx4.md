@@ -47,7 +47,8 @@ what's in it. With **SHIFT**, each button picks the mode printed under it.
 | **BEAT JUMP** | Beat jump | Beat loop |
 | **SAMPLER** | Sampler | Key shift |
 
-Press **KEYBOARD** twice for the [stems pads](../stems.md#stems-pads).
+Press **HOT CUE** again to switch between hot cues 1–8 and 9–16 (banks A
+and B). Press **KEYBOARD** twice for the [stems pads](../stems.md#stems-pads).
 
 ## Effects
 

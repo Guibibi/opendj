@@ -8,7 +8,7 @@
       <product protocol="hid" vendor_id="0x17cc" product_id="0x1370" interface_number="0x5" />
     </devices>
   </info>
-  <controller id="Traktor">
+  <controller category="decks" id="Traktor">
     <scriptfiles>
       <file filename="Traktor-Kontrol-Deck-Section.js" functionprefix="" />
       <file filename="Traktor-Kontrol-S5-S8.js" functionprefix="" />

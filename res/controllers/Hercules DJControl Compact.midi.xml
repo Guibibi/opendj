@@ -9,7 +9,7 @@ wizard to remap it, or edit the controller XML file directly to change this
 setting.</description>
         <manual>hercules_djcontrol_compact</manual>
     </info>
-    <controller id="DJControl">
+    <controller category="decks" id="DJControl">
         <scriptfiles>
             <file functionprefix="HercDJCompact" filename="Hercules-DJControl-Compact-scripts.js"/>
         </scriptfiles>

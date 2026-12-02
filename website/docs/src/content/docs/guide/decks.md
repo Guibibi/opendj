@@ -66,6 +66,19 @@ Under them, each row's choices sit side by side, one click each:
     bass at the middle, vocals and hi-hats on the outside) or **Split**
     (three small waveforms on the large ones: drums, music and vocals; the
     overviews stay stacked). A track shows RGB until its stems are ready.
+  - **Mono**: one color, dim where the bass leads and near white where the
+    highs do, so you read the sound by brightness alone. A **Color** row
+    under it picks **Accent** (the default: your accent color, from
+    Settings › Appearance), **White** (grey to white) or **Custom** (one of
+    the accent swatches, picked in a row of dots under it).
+- **Shape**: **Mirrored** (the default) draws each moment's level the
+  same above and below the middle. **Real wave** draws the track's own
+  samples at every zoom, from the lowest to the highest in each pixel
+  column, so each kick and hat gets its own stripe and its own color, a
+  sound that leans to one side shows it, and zoomed right in you see a
+  thin line through the cycles. It applies to the large waveforms; the
+  overviews stay mirrored, and very wide zooms (about 32 bars and more)
+  show the mirrored look. Not with 3-Band.
 - **Needle**: where the play line sits on the large waveforms. **Center**
   (the default) shows as much of what has played as what is coming;
   **Left** puts it a quarter of the way in, so three quarters of the
@@ -154,20 +167,25 @@ Choose **Off**, **Beats** (squares only) or **Beats and phrases** under
 **Settings › Decks › Beat counter**. The 4-Deck strips show the squares
 only.
 
-In **2-Deck** the counter sits in a thin strip under each deck's overview,
-on the side next to the mixer: the bars left to the next phrase and what
-it is, in its color (for example ↓ 10 › DROP), then the beat as a big
-number with the phrase playing now (DROP, INTRO…) over four dots in its
-color. The dots turn lilac in the last bar before the next phrase. With
-the counter set to Beats, the name reads BEAT and the countdown is hidden.
-The counter shows and hides with the overview's phrases (**Show/Hide** on
-the phrase colors); with both it and the phase meter hidden, the strip
-goes away and the overview gets the room.
+In **2-Deck** the phrase counter sits in the header, between the time left
+and the key: the bars left to the next phrase and what it is, in its color
+(for example **↓ 10 DROP**), over four squares lit one beat at a time (the
+first beat of each bar white, the others in the color of the phrase playing
+now), with the beat number beside them. With the counter set to Beats, the
+countdown is hidden. The counter shows and hides with the overview's
+phrases (**Show/Hide** on the phrase colors).
+
+Under each 2-Deck overview, the phrase bar names each phrase (INTRO, DROP,
+BREAK…) in its color where the name fits; hover the overview for the
+others. The phrase playing now is filled, and the ones already played fade.
+Point at a phrase to light it up, and click it to jump to its start. On a
+paused deck, press and hold a phrase to hear it from its start: it plays
+until you let go, then goes back to the start, like holding a hot cue.
 
 ### Phase meter
 
 The phase meter is off by default: switch it on under **Settings › Decks ›
-Phase meter**. The same strip, on its outer side, then shows how well the deck's beats line up
+Phase meter**. A thin strip under the overview then shows how well the deck's beats line up
 with the master deck's (see **SYNC** below for which deck that is), like the phase meter on a club player:
 
 - The line runs from half a beat **EARLY** to half a beat **LATE**, with a
@@ -402,9 +420,16 @@ quantize starts on for every deck.
 **Key lock** is the padlock beside the tempo fader: while it's lilac, moving
 the fader keeps the track's key. It's on from the start; click the padlock
 (or right-click the tempo fader) to switch it off and on (**Settings › Decks › Key lock on at
-start** sets how decks start). The **+** and **−**
-beside the deck's key shift it a semitone at a time, and clicking the key
-lists every shift with the key it gives.
+start** sets how decks start). Under the deck's key,
+**‹** and **›** shift it a semitone at a time, and clicking the key itself
+switches every key in openDJ between Camelot numbers (8A) and notes (Am).
+
+**KEY**, between the arrows, shifts the deck up to two semitones so it mixes
+with the other deck, with key lock on: the same key if it can, else its
+relative or a next number with the same letter, else a next number with the
+other letter (8A with 9B), the smallest shift first. A track that already
+mixes stays as it is. KEY stays lilac while the shift holds; press it again
+to go back to the track's own key.
 
 The track list shows in lilac the keys that mix with the track playing now.
 **Settings › Decks › Key mixing** picks which ones count:
@@ -422,7 +447,6 @@ in grey.
 
 A deck playing in a shifted key shows a filled tag beside its key: orange
 **+1** or **+2** when shifted up, blue **−1** or **−2** when shifted down.
-The arrows either side of the key shift it a semitone at a time.
 
 ## Auto reset on load
 

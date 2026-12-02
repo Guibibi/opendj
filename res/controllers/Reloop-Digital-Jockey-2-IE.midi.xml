@@ -7,7 +7,7 @@
         <forums>https://mixxx.discourse.group/t/reloop-digital-jockey-2-mapping-by-dj-ak/23971</forums>
         <manual>reloop_digital_jockey_2_interface_edition</manual>
     </info>
-    <controller id="DIGITALJOCKEY2">
+    <controller category="decks" id="DIGITALJOCKEY2">
         <scriptfiles>
             <file functionprefix="" filename="lodash.mixxx.js"/>
             <file functionprefix="" filename="midi-components-0.0.js"/>

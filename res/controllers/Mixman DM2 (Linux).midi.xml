@@ -6,7 +6,7 @@
     <description>This is the DM2 mapping for the Linux driver (dm2linux.sourceforge.net)</description>
     <manual>mixman_dm2</manual>
   </info>
-  <controller id="Mixman DM2 (Linux)">
+  <controller category="decks" id="Mixman DM2 (Linux)">
     <scriptfiles>
       <file functionprefix="DM2" filename="Mixman DM2 (Linux).js"/>
     </scriptfiles>

@@ -6,7 +6,7 @@
     <description>Preliminary controller mapping for Vestax VCI-100 with scripts</description>
     <manual>vestax_vci_100mki</manual>
   </info>
-  <controller id="Vestax VCI-100">
+  <controller category="decks" id="Vestax VCI-100">
     <scriptfiles>
        <file filename="Vestax-VCI-100-scripts.js" functionprefix="VestaxVCI100"/>
     </scriptfiles>

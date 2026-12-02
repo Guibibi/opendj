@@ -120,7 +120,7 @@
             </option>
         </group>
     </settings>
-    <controller id="DENON MC7000">
+    <controller category="decks" id="DENON MC7000">
         <scriptfiles>
             <file filename="Denon-MC7000-scripts.js" functionprefix="MC7000"/>
         </scriptfiles>

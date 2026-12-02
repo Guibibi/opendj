@@ -6,7 +6,7 @@
         <description>openDJ mapping for the Pioneer DDJ-FLX6: four decks, four-channel mixer, pads that follow the screen. Beta: written from Pioneer's MIDI message list, not yet tried on the hardware.</description>
         <manual>pioneer_ddj_flx6</manual>
     </info>
-    <controller id="DDJ-FLX6">
+    <controller category="decks" id="DDJ-FLX6">
         <scriptfiles>
             <file functionprefix="PioneerDDJFLX6" filename="Pioneer-DDJ-FLX6-script.js"/>
         </scriptfiles>

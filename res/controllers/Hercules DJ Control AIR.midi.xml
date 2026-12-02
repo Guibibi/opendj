@@ -6,7 +6,7 @@
       <forums>http://www.mixxx.org/forums/viewtopic.php?f=7&amp;t=3263</forums>
         <manual>hercules_djcontrol_air</manual>
     </info>
-    <controller id="DJ Control Air">
+    <controller category="decks" id="DJ Control Air">
         <scriptfiles>
             <file functionprefix="HerculesAir" filename="Hercules-DJ-Control-AIR-scripts.js"/>
         </scriptfiles>

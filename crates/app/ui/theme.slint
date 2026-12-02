@@ -229,7 +229,8 @@ export global Theme {
 
     // Hotcue colors: blue, green, yellow, orange, red, pink, purple, teal.
     // Same order as the waveform shader.
-    out property <[color]> hotcues: [#0064c8, #04bc00, #dcb800, #c45800, #c0002c, #c42874, #7838c4, #10bcbc];
+    // Hot cues 1 to 16: bank B (9-16) repeats bank A's colors.
+    out property <[color]> hotcues: [#0064c8, #04bc00, #dcb800, #c45800, #c0002c, #c42874, #7838c4, #10bcbc, #0064c8, #04bc00, #dcb800, #c45800, #c0002c, #c42874, #7838c4, #10bcbc];
 
     // Neutral greys, whites and blacks as written across the UI, named by
     // their Dark value: `n-` tones turn a dark surface light and light text

@@ -6,7 +6,7 @@
         <description>openDJ mapping for the AlphaTheta DDJ-GRV6: four decks, four-channel mixer, pads that follow the screen, Groove Circuit on the drum stems. Beta: written from AlphaTheta's MIDI message list, not yet tried on the hardware.</description>
         <manual>pioneer_ddj_grv6</manual>
     </info>
-    <controller id="DDJ-GRV6">
+    <controller category="decks" id="DDJ-GRV6">
         <scriptfiles>
             <file functionprefix="PioneerDDJGRV6" filename="Pioneer-DDJ-GRV6-script.js"/>
         </scriptfiles>

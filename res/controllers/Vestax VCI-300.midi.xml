@@ -6,7 +6,7 @@
 		<forums>http://www.mixxx.org/forums/viewtopic.php?f=7&amp;t=4021</forums>
         <manual>vestax_vci_300</manual>
 	</info>
-	<controller id="Vestax VCI-300">
+	<controller category="decks" id="Vestax VCI-300">
 		<scriptfiles>
 			<file filename="Vestax-VCI-300-scripts.js" functionprefix="VestaxVCI300"/>
 		</scriptfiles>

@@ -7,7 +7,7 @@
         <wiki>https://www.mixxx.org/wiki/doku.php/hercules_djcontrol_inpulse_500</wiki>
         <forums>https://mixxx.discourse.group/t/hercules-djcontrol-inpulse-500/19739</forums>
     </info>
-    <controller id="DJControl Inpulse 500">
+    <controller category="decks" id="DJControl Inpulse 500">
         <scriptfiles>
             <file filename="midi-components-0.0.js" />
             <file functionprefix="DJCi500" filename="Hercules-DJControl-Inpulse-500-script.js" />

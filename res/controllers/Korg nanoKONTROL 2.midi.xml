@@ -9,7 +9,7 @@
         <forums>http://www.mixxx.org/forums/viewtopic.php?f=7&amp;t=4759</forums>
         <manual>korg_nanokontrol2</manual>
     </info>
-    <controller id="NK2">
+    <controller category="surfaces" id="NK2">
         <scriptfiles>
             <file functionprefix="NK2" filename="Korg-nanoKONTROL-2-scripts.js"/>
         </scriptfiles>

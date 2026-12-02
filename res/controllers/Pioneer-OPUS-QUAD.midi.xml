@@ -6,7 +6,7 @@
         <description>openDJ mapping for the Pioneer OPUS-QUAD in PC control (MIDI) mode: four decks, the mixer, Beat FX and Sound Color FX, hot cue pads, jog ring lights. Beta: written from AlphaTheta's MIDI message list, not yet tried on the hardware.</description>
         <manual>pioneer_opus_quad</manual>
     </info>
-    <controller id="OPUS-QUAD">
+    <controller category="standalone" id="OPUS-QUAD">
         <scriptfiles>
             <file functionprefix="PioneerOPUSQUAD" filename="Pioneer-OPUS-QUAD-script.js"/>
         </scriptfiles>

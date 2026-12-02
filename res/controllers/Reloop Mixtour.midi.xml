@@ -5,7 +5,7 @@
         <author>openDJ</author>
         <description>Reloop Mixtour, written for openDJ from the MIDI notes djay Pro's built-in mapping uses.</description>
     </info>
-    <controller id="MIXTOUR">
+    <controller category="decks" id="MIXTOUR">
         <scriptfiles>
             <file functionprefix="ReloopMixtour" filename="Reloop-Mixtour-scripts.js"/>
         </scriptfiles>

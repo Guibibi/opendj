@@ -7,7 +7,7 @@
                         <forums>http://www.mixxx.org/forums/viewtopic.php?f=7&amp;t=2732&amp;start=140&amp;sid=da4226f3f9a11932881d0e609ee7f2cc</forums>
             <manual>numark_dj2go</manual>
 		</info>
-		<controller id="Numark DJ2Go MIDI 1" port="">
+		<controller category="decks" id="Numark DJ2Go MIDI 1" port="">
 		<scriptfiles>
             		<file filename="Numark-DJ2Go-scripts.js" functionprefix="NumarkDJ2Go"/>
         	</scriptfiles>

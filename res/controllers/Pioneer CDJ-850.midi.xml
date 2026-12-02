@@ -6,7 +6,7 @@
     <description>Pioneer CDJ-850 configuration for 2 decks on midi channels 1 and 2</description>
     <manual>pioneer_cdj_850</manual>
   </info>
-  <controller id="PIONEER CDJ-850" port="">
+  <controller category="decks" id="PIONEER CDJ-850" port="">
     <scriptfiles>
       <file functionprefix="PioneerCDJ850" filename="Pioneer-CDJ-850-scripts.js"/>
     </scriptfiles>

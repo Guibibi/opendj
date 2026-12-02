@@ -7,7 +7,7 @@
     <forums>http://www.mixxx.org/forums/viewtopic.php?f=7&amp;t=3202</forums>
     <manual>american_audio_vms2</manual>
   </info>
-  <controller id="American Audio VMS2">
+  <controller category="decks" id="American Audio VMS2">
     <scriptfiles>
       <file filename="American-Audio-VMS2-scripts.js" functionprefix="VMS2"/>
     </scriptfiles>

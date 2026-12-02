@@ -5,7 +5,7 @@
         <description>MIDI Mapping for Behringer BCD3000</description>
         <forums>https://mixxx.discourse.group/t/behringer-bcd3000/10194</forums>
     </info>
-    <controller id="BCD3000 MIDI 1">
+    <controller category="decks" id="BCD3000 MIDI 1">
         <scriptfiles>
             <file functionprefix="BehringerBCD3000" filename="Behringer-BCD3000-scripts.js"/>
         </scriptfiles>

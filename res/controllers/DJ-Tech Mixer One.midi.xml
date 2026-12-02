@@ -7,7 +7,7 @@
         <forums>http://www.mixxx.org/forums/viewtopic.php?f=7&amp;t=4693</forums>
         <manual>dj_tech_mixer_one</manual>
     </info>
-    <controller id="MIXER1">
+    <controller category="mixers" id="MIXER1">
         <scriptfiles>
             <file functionprefix="MIXER1" filename="DJ-Tech-Mixer-One-scripts.js"/>
         </scriptfiles>

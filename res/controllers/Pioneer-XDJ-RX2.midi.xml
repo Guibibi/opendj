@@ -6,7 +6,7 @@
         <description>openDJ mapping for the XDJ-RX2 all-in-one in PC control (MIDI) mode: two decks, the mixer, Beat FX and Sound Color FX, hot cue, pad FX, beat jump and sampler pads. Beta: written from the XDJ-RX2's MIDI messages as rekordbox maps them, not yet tried on the hardware.</description>
         <manual>pioneer_xdj_rx2</manual>
     </info>
-    <controller id="XDJ-RX2">
+    <controller category="standalone" id="XDJ-RX2">
         <scriptfiles>
             <file functionprefix="" filename="Pioneer-all-in-one-script.js"/>
             <file functionprefix="PioneerXDJRX2" filename="Pioneer-XDJ-RX2-script.js"/>

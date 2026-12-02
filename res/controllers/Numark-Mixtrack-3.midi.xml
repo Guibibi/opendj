@@ -78,7 +78,7 @@
             </description>
         </option>
     </settings>
-    <controller id="Mixtrack3">
+    <controller category="decks" id="Mixtrack3">
         <scriptfiles>
             <file functionprefix="NumarkMixtrack3" filename="Numark-Mixtrack-3-scripts.js" />
         </scriptfiles>

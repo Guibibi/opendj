@@ -7,7 +7,7 @@
     <wiki/>
     <forums/>
   </info>
-  <controller id="Numark DJ2GO2 Touch">
+  <controller category="decks" id="Numark DJ2GO2 Touch">
     <scriptfiles>
       <file filename="lodash.mixxx.js"/>
       <file filename="midi-components-0.0.js"/>

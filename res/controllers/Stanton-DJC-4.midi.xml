@@ -6,7 +6,7 @@
     <description>The Stanton DJC.4 is a 4 deck controller with large, touch-sensitive jog wheels and a built-in audio interface (2 inputs, 2 outputs). It features 4 FX units and a master VU meter.</description>
     <manual>stanton_djc_4</manual>
   </info>
-  <controller id="DJC-4">
+  <controller category="decks" id="DJC-4">
     <scriptfiles>
       <file functionprefix="" filename="lodash.mixxx.js"/>
       <file functionprefix="" filename="midi-components-0.0.js"/>

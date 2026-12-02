@@ -8,7 +8,7 @@
             <product protocol="hid" vendor_id="0x17cc" product_id="0x1860" keys="midi" />
         </devices>
     </info>
-    <controller id="KompleteKontrolM32">
+    <controller category="keys" id="KompleteKontrolM32">
         <scriptfiles>
             <file filename="Keyboard-Instrument.js" functionprefix="" />
             <file filename="Native-Instruments-Komplete-Kontrol-M32.js" functionprefix="KompleteKontrolM32" />

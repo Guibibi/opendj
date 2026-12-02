@@ -7,7 +7,7 @@
         <forums>http://www.mixxx.org/forums/viewtopic.php?f=7&amp;t=1252</forums>
         <manual>numark_total_control</manual>
 	</info>
-	<controller id="TotalTrack Control">
+	<controller category="decks" id="TotalTrack Control">
 		<scriptfiles>
 			<file filename="Numark-Total-Control-scripts.js" functionprefix="NumarkTotalControl"/>
 		</scriptfiles>

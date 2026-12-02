@@ -3,7 +3,10 @@
   const $ = (s) => document.querySelector(s);
   const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
   const LABEL = { supported: "Supported", beta: "Beta", planned: "Coming soon", community: "Community" };
-  const TYPE = { controller: "DJ controller", mixer: "Mixer", keys: "Pads, keys, knobs" };
+  // The twelve categories (tools/gear.py CATEGORIES), in menu order.
+  const CAT = { decks: "Decks", mixers: "Mixers", standalone: "Standalone", keys: "Keys", pads: "Pads",
+    assignable: "Assignable", surfaces: "Surfaces", sequencers: "Sequencers", grooveboxes: "Grooveboxes",
+    synths: "Synths", pedals: "Pedals", wind: "Wind" };
   const norm = (s) => s.toLowerCase().replace(/[^a-z0-9]/g, "");
   const rank = (c) => (c.pic ? 2 : 0) + (c.status === "supported" ? 1 : 0);
   let D = [];
@@ -13,6 +16,7 @@
 
   const tags = (c) => {
     let t = `<span class="gtag ${c.status}">${LABEL[c.status]}</span>`;
+    t += `<span class="gtag cat">${CAT[c.type]}</span>`;
     if (c.guide) t += '<span class="gtag guide">Guide</span>';
     if (c.hid) t += '<span class="gtag hid">HID</span>';
     return t;
@@ -23,7 +27,7 @@
   const open = (c, cls) => c.page ? `<a class="${cls}" href="${esc(c.page)}">` : `<div class="${cls}">`;
   const close = (c) => (c.page ? "</a>" : "</div>");
   const card = (c) => `${open(c, "gcard")}${pic(c)}<div class="gmeta"><span class="v">${esc(c.brand)}</span><span class="n">${esc(c.name)}</span><div class="gtags">${tags(c)}</div>${c.status === "beta" ? '<span class="help-test">Own one? Help test it →</span>' : ""}</div>${close(c)}`;
-  const row = (c) => `${open(c, "grow")}${pic(c)}<span><span class="n">${esc(c.name)}</span><br><span class="v">${esc(c.brand)}</span></span><span class="v col">${TYPE[c.type]} · ${c.hid ? "USB HID" : "MIDI"}</span><div class="gtags">${tags(c)}</div>${close(c)}`;
+  const row = (c) => `${open(c, "grow")}${pic(c)}<span><span class="n">${esc(c.name)}</span><br><span class="v">${esc(c.brand)}</span></span><span class="v col">${CAT[c.type]} · ${c.hid ? "USB HID" : "MIDI"}</span><div class="gtags">${tags(c)}</div>${close(c)}`;
 
   function render() {
     const q = norm($("#q").value);
@@ -73,6 +77,10 @@
     const names = Object.keys(brands).sort((a, b) => a.localeCompare(b));
     $("#brand").innerHTML = `<option value="">All brands (${D.length})</option>`
       + names.map((b) => `<option value="${esc(b)}">${esc(b)} (${brands[b]})</option>`).join("");
+    const cats = {};
+    D.forEach((c) => (cats[c.type] = (cats[c.type] || 0) + 1));
+    $("#type").innerHTML = '<option value="">All categories</option>'
+      + Object.keys(CAT).filter((k) => cats[k]).map((k) => `<option value="${k}">${CAT[k]} (${cats[k]})</option>`).join("");
     $("#sTotal").textContent = D.length;
     $("#sBrands").textContent = names.length;
     $("#sSupported").textContent = D.filter((c) => c.status === "supported").length;

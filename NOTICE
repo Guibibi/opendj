@@ -8,6 +8,17 @@ distributed in the hope that it will be useful, but WITHOUT ANY WARRANTY;
 without even the implied warranty of MERCHANTABILITY or FITNESS FOR A
 PARTICULAR PURPOSE.
 
+As an additional permission, the copyright holders of openDJ allow builds
+of openDJ to be distributed through app stores, such as the Mac App Store,
+under those stores' terms, as long as the corresponding source code stays
+available under GPL-2.0-or-later. Every outside contributor whose code is
+in such a build agreed to this (issue #1227).
+
+openDJ Lite, the Mac App Store build (`--features lite`), leaves out the
+controller mappings copied from Mixxx and Ableton Link, whose authors gave
+no such permission, and uses Slint under the Slint Royalty-free License
+(credited in its About window) instead of the GPL.
+
 Its control names, controller mapping format and behaviour follow Mixxx, which is
 Copyright (C) 2001-2026 Mixxx Development Team and licensed under the
 GNU General Public License, version 2 or later. Files that port Mixxx

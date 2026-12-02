@@ -6,7 +6,7 @@
         <forums>http://www.mixxx.org/forums/viewtopic.php?f=7&amp;t=1226</forums>
         <manual>reloop_digital_jockey_2_controller_edition</manual>
     </info>
-   <controller id="DIGITAL JOCKEY">
+   <controller category="decks" id="DIGITAL JOCKEY">
         <scriptfiles>
             <file functionprefix="DigitalJockey2Controller" filename="Reloop-Digital-Jockey2-Controller-scripts.js"/>
         </scriptfiles>

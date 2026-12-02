@@ -28,6 +28,12 @@ Under the list of packs:
 - **Show Folder** opens the pack's folder (for the Default pack, the folder
   all packs live in).
 
+**Get more Packs** at the bottom of the list shows free packs to download:
+Drum Hits, DJ Tools, Loops and Beds, and Hand Percussion. Every sound in them
+is public domain (CC0), so you can play them anywhere, paid gigs included.
+**Get** downloads a pack (a few megabytes) and plays it; once it's in your
+list it works like any other pack, offline too.
+
 ## Your own sounds
 
 - **Drop an audio file** (WAV, AIFF, FLAC, MP3, M4A or OGG, up to a minute)

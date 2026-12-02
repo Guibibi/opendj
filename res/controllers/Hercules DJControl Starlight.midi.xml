@@ -7,7 +7,7 @@
         <forums>https://mixxx.discourse.group/t/hercules-djcontrol-starlight/17833</forums>
         <manual>hercules_djcontrol_starlight</manual>
     </info>
-    <controller id="DJControl Starlight">
+    <controller category="decks" id="DJControl Starlight">
         <scriptfiles>
             <file filename="lodash.mixxx.js"/>
             <file filename="midi-components-0.0.js"/>

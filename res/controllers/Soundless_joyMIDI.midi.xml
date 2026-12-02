@@ -7,7 +7,7 @@
         <forums>https://www.mixxx.org/forums/viewtopic.php?f=7&amp;t=13166</forums>
         <manual>soundless_studio_joymidi</manual>
     </info>
-    <controller id="Soundless">
+    <controller category="assignable" id="Soundless">
         <scriptfiles>
             <file functionprefix="joyMIDI" filename="Soundless_joyMIDI_scripts.js"/>
         </scriptfiles>

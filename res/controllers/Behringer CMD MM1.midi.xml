@@ -12,7 +12,7 @@
         <forums>https://www.mixxx.org/forums/viewtopic.php?f=7&amp;t=9276</forums>
         <manual>behringer_cmd_mm_1</manual>
     </info>
-    <controller id="CMD">
+    <controller category="mixers" id="CMD">
         <scriptfiles>
             <file filename="common-controller-scripts.js"/>
             <file filename="lodash.mixxx.js"/>

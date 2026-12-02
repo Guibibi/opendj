@@ -6,7 +6,7 @@
         <description>Placeholder openDJ mapping for the Klark Teknik Anima, a four-channel standalone DJ system that is not out yet: a copy of the Pioneer XDJ-AZ mapping, until the Anima's own MIDI messages are known. Coming soon.</description>
         
     </info>
-    <controller id="ANIMA">
+    <controller category="standalone" id="ANIMA">
         <scriptfiles>
             <file functionprefix="PioneerXDJAZ" filename="Pioneer-XDJ-AZ-script.js"/>
         </scriptfiles>

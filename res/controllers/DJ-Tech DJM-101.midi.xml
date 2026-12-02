@@ -7,7 +7,7 @@
         <forums>http://www.mixxx.org/forums/viewtopic.php?f=7&amp;t=3693</forums>
         <manual>dj_tech_djm_101</manual>
     </info>
-    <controller id="DJM-101">
+    <controller category="mixers" id="DJM-101">
         <scriptfiles>
             <file filename="DJ-Tech-DJM-101-scripts.js" functionprefix="DJTechDJM101"/>
         </scriptfiles>

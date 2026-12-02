@@ -5,7 +5,7 @@
         <author>Maximilian Beiersdorfer, DJMaxergy</author>
         <description>Pioneer DDJ-SZ: Mixxx's DDJ-SX mapping (Maximilian Beiersdorfer), which the SZ matches message for message apart from the browser, with BACK and LOAD PREPARE added, and the Sound Color FX buttons from the DDJ-RX script (JET is not mapped). The OSCILLATOR section, the USB A/B buttons and the velocity sampler are not mapped.</description>
     </info>
-    <controller id="DDJ-SZ">
+    <controller category="decks" id="DDJ-SZ">
         <scriptfiles>
             <file filename="lodash.mixxx.js" />
             <file filename="midi-components-0.0.js" />

@@ -61,6 +61,7 @@ pub struct Source {
     pub action: Option<String>,
     pub layer: Vec<(String, Option<f64>)>,
     pub when: When,
+    pub feel: crate::mapping::Feel,
 }
 
 impl Source {
@@ -74,6 +75,7 @@ impl Source {
             action: input.action.clone(),
             layer: input.layer.clone(),
             when: input.when,
+            feel: input.feel,
         }
     }
 
@@ -665,6 +667,7 @@ pub fn build_own(
                 action: None,
                 layer: r.layer_conditions(),
                 when: r.when,
+                feel: Default::default(),
             }],
             edited: true,
             off: false,

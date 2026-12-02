@@ -7,7 +7,7 @@
         <forums>https://mixxx.discourse.group/t/denon-mc4000-mapping/15311</forums>
         <manual>denon_mc4000</manual>
     </info>
-    <controller id="MC4000">
+    <controller category="decks" id="MC4000">
         <scriptfiles>
             <file functionprefix="MC4000" filename="Denon-MC4000-scripts.js"/>
         </scriptfiles>

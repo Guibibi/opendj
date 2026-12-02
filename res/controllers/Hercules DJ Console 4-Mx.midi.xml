@@ -7,7 +7,7 @@
         <forums>http://www.mixxx.org/forums/viewtopic.php?f=7&amp;t=3023</forums>
         <manual>hercules_dj_console_4_mx</manual>
     </info>
-    <controller id="DJ">
+    <controller category="decks" id="DJ">
         <scriptfiles>
             <file functionprefix="Hercules4Mx" filename="Hercules-DJ-Console-4-Mx-scripts.js"/>
         </scriptfiles>

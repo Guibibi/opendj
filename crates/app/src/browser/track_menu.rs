@@ -366,7 +366,7 @@ impl Browser {
             .filter(|&i| self.library.get(i).is_some_and(|t| t.bpm <= 0.0))
             .collect();
         if !unanalyzed.is_empty() {
-            self.analyze(&unanalyzed);
+            self.analyze(&unanalyzed, false);
         }
         self.show_info(first);
         if let Some(app) = self.app.upgrade() {

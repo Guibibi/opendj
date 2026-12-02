@@ -275,7 +275,7 @@ impl Browser {
                     }
                     // Downloaded without a deck to go to: analysed now,
                     // ready to play.
-                    None if u.play.deck.is_none() => self.analyze(&[i]),
+                    None if u.play.deck.is_none() => self.analyze(&[i], true),
                     None => {}
                 }
             }

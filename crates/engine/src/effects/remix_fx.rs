@@ -291,6 +291,7 @@ mod tests {
             sample_rate: SR,
             beat_seconds: 0.5,
             beat,
+            tonic: None,
         }
     }
 

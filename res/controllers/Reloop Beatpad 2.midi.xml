@@ -5,7 +5,7 @@
         <author>openDJ</author>
         <description>openDJ's own mapping, from the control list djay Pro's mapping uses.</description>
     </info>
-    <controller id="Reloop Beatpad2">
+    <controller category="decks" id="Reloop Beatpad2">
         <scriptfiles>
             <file functionprefix="" filename="Reloop-djay-scripts.js"/>
             <file functionprefix="ReloopBeatpad2" filename="Reloop-Beatpad-2-scripts.js"/>

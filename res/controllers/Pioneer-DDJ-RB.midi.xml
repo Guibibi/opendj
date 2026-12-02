@@ -5,7 +5,7 @@
         <author>openDJ (from the DDJ-400 mapping by Warker, nschloe, dj3730, jusko, Robert904)</author>
         <description>openDJ's mapping for the Pioneer DDJ-RB, written from AlphaTheta's MIDI message list on top of openDJ's DDJ-400 mapping: the DDJ-RB numbers its decks, mixer and browser as the DDJ-400 does, with its pads on MIDI channels 8 and 9 and a second FX unit on channel 6.</description>
     </info>
-    <controller id="DDJ-RB">
+    <controller category="decks" id="DDJ-RB">
         <scriptfiles>
             <file functionprefix="PioneerDDJ400" filename="Pioneer-DDJ-400-script.js" />
             <file functionprefix="PioneerDDJRB" filename="Pioneer-DDJ-RB-script.js" />

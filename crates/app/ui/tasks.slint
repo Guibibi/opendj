@@ -265,7 +265,7 @@ export component TasksPanelBody inherits Rectangle {
                     changed has-hover => {
                         if self.has-hover {
                             HoverTip.title = "While a deck plays";
-                            HoverTip.body = "Slow down: one core, resting between tracks. Pause: waits until the decks stop. Keep going: full speed.";
+                            HoverTip.body = "Slow down: one core, resting between tracks (and between parts of a track for HQ stems). Pause: waits until the decks stop. Keep going: full speed.";
                             HoverTip.right-aligned = false;
                             HoverTip.x = self.absolute-position.x;
                             HoverTip.y = self.absolute-position.y - 64px;

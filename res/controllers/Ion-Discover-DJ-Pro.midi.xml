@@ -7,7 +7,7 @@
         <wiki>https://mixxx.org/wiki/doku.php/ion_discover_dj_pro</wiki>
         <forums>https://mixxx.org/forums/viewtopic.php?f=7&amp;t=3343</forums>
     </info>
-    <controller id="DISCOVER DJ PRO MIDI 1">
+    <controller category="decks" id="DISCOVER DJ PRO MIDI 1">
         <scriptfiles>
             <file functionprefix="IonDiscoverDjPro" filename="Ion-Discover-DJ-Pro-scripts.js"/>
         </scriptfiles>

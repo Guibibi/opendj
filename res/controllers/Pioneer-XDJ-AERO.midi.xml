@@ -6,7 +6,7 @@
         <description>openDJ mapping for the XDJ-AERO all-in-one in PC control (MIDI) mode: two decks, the mixer, an effect unit on each deck and Sound Color FX knobs. Beta: written from the XDJ-AERO's MIDI messages as rekordbox maps them, not yet tried on the hardware.</description>
         <manual>pioneer_xdj_aero</manual>
     </info>
-    <controller id="XDJ-AERO">
+    <controller category="standalone" id="XDJ-AERO">
         <scriptfiles>
             <file functionprefix="" filename="Pioneer-all-in-one-script.js"/>
             <file functionprefix="PioneerXDJAERO" filename="Pioneer-XDJ-AERO-script.js"/>

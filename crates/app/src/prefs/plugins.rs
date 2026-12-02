@@ -12,6 +12,15 @@ pub(super) struct PluginView {
     pub(super) open: std::collections::HashSet<String>,
 }
 
+/// The formats Settings › Plugins › Instruments offers to prefer: AU only
+/// on a Mac.
+pub(super) fn offered_formats() -> Vec<&'static str> {
+    crate::instruments::FORMATS
+        .into_iter()
+        .filter(|f| cfg!(target_os = "macos") || *f != "AU")
+        .collect()
+}
+
 /// The formats in `list`, in the chips' order.
 pub(super) fn plugin_formats(list: &[Found]) -> Vec<String> {
     ["CLAP", "VST3", "AU", "Pd"]
@@ -168,6 +177,21 @@ impl Prefs {
         });
         if list.is_empty() {
             return items;
+        }
+        if instrument_tab {
+            let offered = offered_formats();
+            let preferred = crate::instruments::preferred_format();
+            items.push(PrefItem {
+                choices: strings(&offered),
+                chosen: offered.iter().position(|f| *f == preferred).unwrap_or(0) as i32,
+                ..item(
+                    crate::instruments::PREFERRED_FORMAT,
+                    SEGMENTED,
+                    "Preferred format",
+                    "An instrument ticked in more than one format shows once in the Jam list, \
+                     in this format. Pick another on its row.",
+                )
+            });
         }
         let v = &self.plugin_view;
         let formats = plugin_formats(list);

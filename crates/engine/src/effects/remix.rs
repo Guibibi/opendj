@@ -472,6 +472,7 @@ impl RemixDeck {
             sample_rate: self.sample_rate,
             beat_seconds: beat_seconds as f32,
             beat,
+            tonic: None,
         };
         self.insert = c.mode.get() >= 0.5;
         let iso_kind = isolate_kind(c.isolate_effect.get());

@@ -281,6 +281,18 @@ PioneerDDJFLX4.init = function() {
     PioneerDDJFLX4.setLoopButtonLights(0x90, 0x7F);
     PioneerDDJFLX4.setLoopButtonLights(0x91, 0x7F);
 
+    // openDJ: hot cue pads light by bank (`hotcue_page`), for the deck
+    // each side plays.
+    for (let deck = 1; deck <= 4; ++deck) {
+        const group = "[Channel" + deck + "]";
+        for (let n = 1; n <= 16; ++n) {
+            engine.makeConnection(group, "hotcue_" + n + "_status", PioneerDDJFLX4.hotcueLightsChanged);
+        }
+        engine.makeConnection(group, "hotcue_page", PioneerDDJFLX4.hotcueLightsChanged);
+    }
+    PioneerDDJFLX4.hotcueLights(true);
+    PioneerDDJFLX4.hotcueLights(false);
+
     // openDJ: the controller starts in HOT CUE mode; light its button.
     PioneerDDJFLX4.toggleLight(PioneerDDJFLX4.lights.deck1.hotcueMode, true);
     PioneerDDJFLX4.toggleLight(PioneerDDJFLX4.lights.deck2.hotcueMode, true);
@@ -290,8 +302,8 @@ PioneerDDJFLX4.init = function() {
         engine.makeConnection("[Channel1]", "pad_slot_" + tab, PioneerDDJFLX4.padSlotChanged);
         engine.makeConnection("[Channel2]", "pad_slot_" + tab, PioneerDDJFLX4.padSlotChanged);
     }
-    engine.makeConnection("[Controller]", "deck3", function() { PioneerDDJFLX4.routePads(true); });
-    engine.makeConnection("[Controller]", "deck4", function() { PioneerDDJFLX4.routePads(false); });
+    engine.makeConnection("[Controller]", "deck3", function() { PioneerDDJFLX4.routePads(true); PioneerDDJFLX4.hotcueLights(true); });
+    engine.makeConnection("[Controller]", "deck4", function() { PioneerDDJFLX4.routePads(false); PioneerDDJFLX4.hotcueLights(false); });
     PioneerDDJFLX4.routePads(true);
     PioneerDDJFLX4.routePads(false);
 
@@ -853,6 +865,11 @@ PioneerDDJFLX4.padModeKeyPressed = function(_channel, _control, value, _status, 
         if (_control === 0x69 && again && (panel === 7 || panel === 4)) {
             engine.setValue(group, slot, panel === 7 ? 4 : 7);
         }
+        // HOT CUE again flips the hot cue bank (1-8, 9-16).
+        if (_control === 0x1B && again && panel === 0) {
+            const shown = PioneerDDJFLX4.hotcueDeck(group === "[Channel1]");
+            engine.setValue(shown, "hotcue_page", 1 - engine.getValue(shown, "hotcue_page"));
+        }
         PioneerDDJFLX4.routePads(group === "[Channel1]");
     }
     // openDJ: only the chosen mode stays lit.
@@ -876,6 +893,57 @@ PioneerDDJFLX4.padModeKeyPressed = function(_channel, _control, value, _status, 
         PioneerDDJFLX4.toggleLight(deck.samplerMode, true);
     } else if (_control === 0x6F) {
         PioneerDDJFLX4.toggleLight(deck.keyShiftMode, true);
+    }
+};
+
+//
+// openDJ: HOT CUE mode, 16 hot cues in two banks
+//
+
+// The pads play the deck's bank of eight (`hotcue_page`: 0 hot cues 1-8,
+// 1 hot cues 9-16), the bank the screen shows. HOT CUE pressed again while
+// in hot cue mode flips the bank. A side switched to deck 3 or 4 plays and
+// lights that deck's hot cues.
+PioneerDDJFLX4.hotcueDeck = function(left) {
+    const layer = engine.getValue("[Controller]", left ? "deck3" : "deck4");
+    return "[Channel" + ((left ? 1 : 2) + (layer ? 2 : 0)) + "]";
+};
+
+PioneerDDJFLX4.hotcueControl = function(group, control, what) {
+    const deck = PioneerDDJFLX4.hotcueDeck(group === "[Channel1]");
+    const n = engine.getValue(deck, "hotcue_page") * 8 + (control & 0x07) + 1;
+    return [deck, "hotcue_" + n + "_" + what];
+};
+
+PioneerDDJFLX4.hotcuePad = function(_channel, control, value, _status, group) {
+    const c = PioneerDDJFLX4.hotcueControl(group, control, "activate");
+    engine.setValue(c[0], c[1], value ? 1 : 0);
+};
+
+// SHIFT + pad deletes the hot cue.
+PioneerDDJFLX4.hotcuePadShift = function(_channel, control, value, _status, group) {
+    const c = PioneerDDJFLX4.hotcueControl(group, control, "clear");
+    engine.setValue(c[0], c[1], value ? 1 : 0);
+};
+
+// Lights a side's hot cue pads for its deck's bank: on for a set cue. Sent
+// with and without SHIFT, so the lights stay while SHIFT is held.
+PioneerDDJFLX4.hotcueLights = function(left) {
+    const deck = PioneerDDJFLX4.hotcueDeck(left);
+    const channel = left ? 0x97 : 0x99;
+    const first = engine.getValue(deck, "hotcue_page") * 8;
+    for (let pad = 0; pad < 8; ++pad) {
+        const on = engine.getValue(deck, "hotcue_" + (first + pad + 1) + "_status") >= 0.5 ? 0x7F : 0x00;
+        midi.sendShortMsg(channel, pad, on);
+        midi.sendShortMsg(channel + 1, pad, on);
+    }
+};
+
+PioneerDDJFLX4.hotcueLightsChanged = function(_value, group, _control) {
+    const deck = parseInt(group.substring(8)) || 1;
+    const left = deck % 2 === 1;
+    if (PioneerDDJFLX4.hotcueDeck(left) === group) {
+        PioneerDDJFLX4.hotcueLights(left);
     }
 };
 

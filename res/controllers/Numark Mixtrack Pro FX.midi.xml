@@ -7,7 +7,7 @@
     <forums>https://mixxx.discourse.group/t/numark-mixtrack-pro-fx/19561</forums>
     <manual>numark_mixtrack_pro_fx</manual>
   </info>
-  <controller id="MixTrack">
+  <controller category="decks" id="MixTrack">
     <scriptfiles>
       <file functionprefix="" filename="lodash.mixxx.js"/>
       <file functionprefix="" filename="midi-components-0.0.js"/>

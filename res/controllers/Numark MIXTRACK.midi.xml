@@ -6,7 +6,7 @@
       <description>Numark MixTrack Mapping v1.0b</description>
       <manual>numark_mixtrack</manual>
     </info>
-    <controller id="Numark Mix Track MIDI 1">
+    <controller category="decks" id="Numark Mix Track MIDI 1">
         <scriptfiles>
             <file functionprefix="NumarkMixTrack" filename="Numark-MixTrack-scripts.js"/>
         </scriptfiles>

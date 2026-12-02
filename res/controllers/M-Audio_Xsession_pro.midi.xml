@@ -6,7 +6,7 @@
     <description>MIDI Mapping for M-Audio X-Session Pro</description>
     <manual>m_audio_x_session_pro</manual>
   </info>
-  <controller id="M-Audio Xsession pro" port="Port">
+  <controller category="assignable" id="M-Audio Xsession pro" port="Port">
     <controls>
       <control>
         <group>[Master]</group>

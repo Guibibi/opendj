@@ -17,6 +17,8 @@ use crate::{settings, AppWindow, TaskRow, TaskWaiting, TasksUi};
 
 /// How often the panel is worked out again.
 const EVERY: Duration = Duration::from_millis(250);
+/// How many tracks the list's HQ rings look up on disk each time.
+const HQ_LOOKS: usize = 12;
 /// How long the ring shows its check after the last task finishes.
 const DONE_FOR: Duration = Duration::from_secs(4);
 /// Waiting tracks listed under a task, for Do next.
@@ -180,6 +182,7 @@ impl Browser {
         self.tasks_shown.at = Some(now);
         let rows = self.task_rows(now);
         self.show_stem_cells();
+        self.show_hq_marks();
         let Some(app) = self.app.upgrade() else {
             return;
         };
@@ -412,6 +415,70 @@ impl Browser {
                     "Ready".into()
                 } else {
                     SharedString::new()
+                }
+            }
+        }
+    }
+
+    /// The HQ ring of `t`'s row: 0 none, 1 waiting or being made (with how
+    /// far, 0 to 1), 2 ready. Whether stems are on disk is looked up while
+    /// `budget` lasts (one taken per look) and remembered; otherwise
+    /// unknown counts as none for now.
+    pub(super) fn hq_mark(&self, t: &Track, budget: &mut usize) -> (i32, f32) {
+        let Source::File(path) = &t.source else {
+            return (0, 0.0);
+        };
+        match stems::separation(path) {
+            Some(stems::Separation::Waiting) => (1, 0.0),
+            Some(stems::Separation::Running) => (
+                1,
+                stems::separating()
+                    .filter(|(p, _)| p == path)
+                    .map_or(0.0, |(_, f)| f),
+            ),
+            Some(stems::Separation::Done) => (2, 1.0),
+            Some(stems::Separation::Failed(_)) => (0, 0.0),
+            None => {
+                let known = self.tasks_shown.ready.borrow().get(&t.id).copied();
+                let ready = match known {
+                    Some(r) => r,
+                    None if *budget > 0 => {
+                        *budget -= 1;
+                        let r = stems::find(path).is_some();
+                        self.tasks_shown.ready.borrow_mut().insert(t.id, r);
+                        r
+                    }
+                    None => false,
+                };
+                if ready {
+                    (2, 1.0)
+                } else {
+                    (0, 0.0)
+                }
+            }
+        }
+    }
+
+    /// Puts the HQ ring on the rows in view (and a screen either side),
+    /// touching only rows that change. Looks at the disk for a few tracks
+    /// at a time, so a long list scrolled fast doesn't hold up the UI.
+    fn show_hq_marks(&mut self) {
+        let (first, count) = self.shown_rows;
+        let count = count.max(1) as usize;
+        let from = (first.max(0) as usize).saturating_sub(count);
+        let to = (first.max(0) as usize + 2 * count).min(self.rows.len());
+        let mut budget = HQ_LOOKS;
+        for i in from..to {
+            let Some(id) = self.rows[i] else { continue };
+            let Some(t) = self.library.get(id) else {
+                continue;
+            };
+            let (state, hq) = self.hq_mark(t, &mut budget);
+            if let Some(mut row) = self.list.row_data(i) {
+                if row.hq_state != state || (row.hq - hq).abs() > 0.005 {
+                    row.hq_state = state;
+                    row.hq = hq;
+                    self.list.set_row_data(i, row);
                 }
             }
         }

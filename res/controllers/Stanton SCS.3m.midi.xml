@@ -6,7 +6,7 @@
     <description>Mapping for the Stanton SCS.3m controller. Supports four decks.</description>
     <manual>stanton_scs3m</manual>
   </info>
-  <controller id="SCS.3m">
+  <controller category="mixers" id="SCS.3m">
     <scriptfiles>
       <file functionprefix="SCS3M" filename="Stanton-SCS3m-scripts.js"/>
     </scriptfiles>

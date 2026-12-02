@@ -627,7 +627,7 @@ const OTHER: usize = KINDS.len() - 1;
 fn builtin_kind(name: &str) -> usize {
     match name {
         "Echo" | "Echo Out" | "Spiral" | "Filter Echo" | "Tape Echo" => 0,
-        "Reverb" | "Hall" | "Rev Roll" => 1,
+        "Reverb" | "Hall" | "Rev Roll" | "Resonator" => 1,
         "Filter" | "Ladder" | "Solo" => 2,
         "Flanger" | "Phaser" | "Chorus" => 3,
         "Bitcrusher" | "Drive" | "Noise" => 4,

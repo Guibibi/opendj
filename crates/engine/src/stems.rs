@@ -990,6 +990,20 @@ pub type Live = Box<dyn Fn() -> Vec<(Arc<crate::track::Audio>, usize)> + Send>;
 /// Separations waiting, in the order they will run.
 static QUEUE: Mutex<VecDeque<(PathBuf, Live, Done)>> = Mutex::new(VecDeque::new());
 static ADDED: Condvar = Condvar::new();
+/// Longest rest between two of the model's chunks while a deck plays.
+const MOST_CHUNK_REST: std::time::Duration = std::time::Duration::from_secs(5);
+
+/// While a deck plays (and the DJ hasn't chosen Keep going), rests as long
+/// as the last chunk took, up to [`MOST_CHUNK_REST`]: separating then takes
+/// about twice as long and leaves the GPU and the cores free half the
+/// time. Ends early when the deck stops or the separation is stopped.
+fn rest_between_chunks(worked: std::time::Duration, keep_going: impl Fn() -> bool) {
+    let until = std::time::Instant::now() + worked.min(MOST_CHUNK_REST);
+    while background::slow_down() && keep_going() && std::time::Instant::now() < until {
+        std::thread::sleep(std::time::Duration::from_millis(50));
+    }
+}
+
 /// The separation running and how far it is (0 to 1).
 static RUNNING: Mutex<Option<(PathBuf, f32)>> = Mutex::new(None);
 /// Moves on with each [`stop_separations`]; a separation started before
@@ -1084,8 +1098,13 @@ pub fn warm_up_when_idle() {
 }
 
 /// The separation thread: one file after another, pausing between the
-/// model's chunks while the DJ has HQ stems paused.
+/// model's chunks while the DJ has HQ stems paused. It runs at low
+/// priority, and while a deck plays (with While a deck plays on Slow
+/// down) it rests between chunks, so the decks, the waveforms and the
+/// rest of the UI get the GPU and the cores first; not while a deck waits
+/// for this track's stems.
 fn separate_queued() {
+    background::lower_priority();
     loop {
         let (path, live, done) = {
             let mut q = QUEUE.lock().unwrap_or_else(|e| e.into_inner());
@@ -1113,16 +1132,21 @@ fn separate_queued() {
         let _heavy = background::heavy_lock();
         set_job(&path, Separation::Running);
         *RUNNING.lock().unwrap() = Some((path.clone(), 0.0));
+        let mut chunk_started = std::time::Instant::now();
         let mut progress = |done: usize, total: usize| {
             if let Some((_, p)) = RUNNING.lock().unwrap().as_mut() {
                 *p = done as f32 / total.max(1) as f32;
             }
+            if live().is_empty() {
+                rest_between_chunks(chunk_started.elapsed(), keep_going);
+            }
             background::wait_while_held(Task::Stems, keep_going);
+            chunk_started = std::time::Instant::now();
         };
-        let live = live();
+        let on_decks = live();
         let result =
-            crate::separation::separate_hq_watched(&path, &live, &mut progress, &keep_going);
-        drop(live);
+            crate::separation::separate_hq_watched(&path, &on_decks, &mut progress, &keep_going);
+        drop(on_decks);
         *RUNNING.lock().unwrap() = None;
         if !keep_going() {
             forget_job(&path);

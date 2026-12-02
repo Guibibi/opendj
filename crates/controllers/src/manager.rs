@@ -467,14 +467,35 @@ fn bare_numbers(name: &str) -> Vec<String> {
 /// "Allen&Heath Xone K1/K2/K3"); among those, one whose model numbers are
 /// all in the port's name comes first ("DJControl Inpulse 300" → "Hercules
 /// DJControl Inpulse 300", not "… 200"), then the most specific name.
+///
+/// A mapping that lists its ports (`<info><ports>`, for a controller with
+/// two ports that look alike, one of them for keys) matches only those: a
+/// port whose words are the same as one listed, whatever their order or
+/// the numbers the system adds.
 pub fn match_mapping<'a>(port: &str, mappings: &'a [(String, PathBuf)]) -> Option<&'a Path> {
     let port_tokens = tokens(port);
     if port_tokens.is_empty() {
         return None;
     }
+    let same_words = |a: &[String], b: &[String]| {
+        a.iter().all(|t| b.contains(t)) && b.iter().all(|t| a.contains(t))
+    };
+    let listed: Vec<(&Path, Vec<String>)> = mappings
+        .iter()
+        .map(|(_, path)| (path.as_path(), Mapping::read_ports(path)))
+        .collect();
+    if let Some((path, _)) = listed
+        .iter()
+        .find(|(_, ports)| ports.iter().any(|p| same_words(&tokens(p), &port_tokens)))
+    {
+        return Some(path);
+    }
     let port_numbers = model_numbers(port);
     mappings
         .iter()
+        .zip(&listed)
+        .filter(|(_, (_, ports))| ports.is_empty())
+        .map(|(m, _)| m)
         .filter_map(|(name, path)| {
             let m = tokens(name);
             let missing = model_numbers(name)
@@ -1683,10 +1704,36 @@ mod tests {
             ("Reloop Beatpad", "Reloop Beatpad.midi.xml"),
             ("Terminal Mix 2", "Reloop Terminal Mix 2-4.midi.xml"),
             ("Terminal Mix 4", "Reloop Terminal Mix 2-4.midi.xml"),
+            // The APCs' Control ports on macOS, Linux and Windows.
+            ("APC Key 25 mk2 Control", "Akai APC Key 25 mk2.midi.xml"),
+            (
+                "APC Key 25 mk2:APC Key 25 mk2 APC Key 25 mk2 C 24:1",
+                "Akai APC Key 25 mk2.midi.xml",
+            ),
+            ("MIDIIN2 (APC Key 25 mk2)", "Akai APC Key 25 mk2.midi.xml"),
+            ("APC mini mk2 Control", "Akai APC mini mk2.midi.xml"),
+            (
+                "APC mini mk2:APC mini mk2 APC mini mk2 Contr 24:0",
+                "Akai APC mini mk2.midi.xml",
+            ),
+            ("MIDIIN2 (APC mini mk2)", "Akai APC mini mk2.midi.xml"),
         ] {
             assert_eq!(name(port).as_deref(), Some(file), "{port}");
         }
         assert_eq!(name("Generic USB MIDI 1"), None);
+        // Their Keys / Notes ports take no mapping: they play instruments.
+        // The APCs list their ports, so on Windows the first port (keys),
+        // named like the device, isn't taken by the name either.
+        for port in [
+            "APC Key 25 mk2 Keys",
+            "APC Key 25 mk2:APC Key 25 mk2 APC Key 25 mk2 K 24:0",
+            "APC Key 25 mk2",
+            "APC mini mk2",
+            "APC mini mk2 Notes",
+            "APC mini mk2:APC mini mk2 APC mini mk2 Notes 24:1",
+        ] {
+            assert_eq!(name(port), None, "{port}");
+        }
     }
 
     #[test]

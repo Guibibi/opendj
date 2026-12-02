@@ -59,7 +59,7 @@ a.gcard:hover { border-color: var(--lilac); transform: translateY(-2px); text-de
 .gtag.supported { background: rgba(127, 224, 168, 0.14); color: var(--green); }
 .gtag.beta { background: rgba(111, 216, 242, 0.14); color: var(--cyan); }
 .gtag.planned { border: 1px dashed var(--text-3); color: var(--text-2); padding: 1px 8px; }
-.gtag.community, .gtag.hid { border: 1px solid var(--line); color: var(--text-3); padding: 1px 8px; }
+.gtag.community, .gtag.hid, .gtag.cat { border: 1px solid var(--line); color: var(--text-3); padding: 1px 8px; }
 .gtag.guide { border: 1px solid rgba(182, 156, 255, 0.45); color: var(--lilac); padding: 1px 8px; }
 .help-test { font-size: 13px; color: var(--cyan); font-weight: 600; }
 

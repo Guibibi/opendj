@@ -7,7 +7,7 @@
         <manual>pioneer_ddj_400</manual>
         <forums>https://mixxx.discourse.group/t/pioneer-ddj-400/17476</forums>
     </info>
-    <controller id="DDJ-400">
+    <controller category="decks" id="DDJ-400">
         <scriptfiles>
             <file functionprefix="PioneerDDJ400" filename="Pioneer-DDJ-400-script.js"/>
         </scriptfiles>

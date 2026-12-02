@@ -7,7 +7,7 @@
         <forums>http://www.mixxx.org/forums/viewtopic.php?f=7&amp;t=939</forums>
         <manual>ion_discover_dj</manual>
     </info>
-    <controller id="Ion">
+    <controller category="decks" id="Ion">
         <scriptfiles>
             <file functionprefix="IonDiscoverDJ" filename="Ion-Discover-DJ-scripts.js"/>
         </scriptfiles>

@@ -8,7 +8,7 @@
         <description>This console's mapping comes with a script.</description>
         <manual>hercules_dj_console_rmx2</manual>
     </info>
-    <controller id="DJConsole">
+    <controller category="decks" id="DJConsole">
         <scriptfiles>
             <file functionprefix="DJCRMX2" filename="Hercules-DJ-Console-RMX-2-scripts.js"/>
         </scriptfiles>

@@ -155,6 +155,7 @@ fn install_accent(app: &AppWindow) {
 fn set_accent(app: &AppWindow, v: u32) {
     if ACCENT.swap(v, Ordering::Relaxed) != v {
         crate::waves::accent_changed();
+        crate::wave_look::accent_changed();
     }
     app.global::<Theme>().set_accent(rgb(v));
     app.global::<AccentUi>().set_hex(hex(v).into());

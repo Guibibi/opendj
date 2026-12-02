@@ -46,10 +46,23 @@ const PHRASE_BAR_KEY: &str = "phrases_visible";
 const PHRASE_FLAGS_KEY: &str = "phrase_flags_visible";
 
 /// The color schemes, in the drop-down's order.
-pub const COLOR_LABELS: [&str; 3] = ["RGB", "3-Band", "Stems"];
+pub const COLOR_LABELS: [&str; 4] = ["RGB", "3-Band", "Stems", "Mono"];
 /// What each scheme is saved as: Stems kept the 3 it had beside the Blue
 /// scheme (2), which is gone; a saved Blue comes back as RGB.
-const COLOR_SAVED: [u32; 3] = [0, 1, 3];
+const COLOR_SAVED: [u32; 4] = [0, 1, 3, 4];
+/// The Shape row: mirrored about the centre line (the summary), or the
+/// track's real wave at every zoom.
+pub const WAVE_SHAPE_LABELS: [&str; 2] = ["Mirrored", "Real wave"];
+/// The Shape: 0 Mirrored (at first), 1 Real wave.
+pub const WAVE_SHAPE_KEY: &str = "waveform_shape";
+/// Mono's tint: 0 the accent (at first), 1 white, 2 one of the accent
+/// swatches, [`MONO_SWATCH_KEY`].
+pub const MONO_TINT_KEY: &str = "waveform_mono_tint";
+pub const MONO_SWATCH_KEY: &str = "waveform_mono_swatch";
+pub const MONO_TINT_LABELS: [&str; 3] = ["Accent", "White", "Custom"];
+/// Mono's White: a light grey, so its dim end is grey and its bright end
+/// white.
+const MONO_WHITE: u32 = 0xE4E8EA;
 /// The stacked bands' palettes, in [`BAND_PALETTES`] order.
 pub const PALETTE_LABELS: [&str; BAND_PALETTES.len()] = ["Blue-Orange-White", "Lilac-Cyan-White"];
 /// The Stems look's layouts, in [`StemLayout`] order.
@@ -68,6 +81,9 @@ static NEEDLE: AtomicU32 = AtomicU32::new(0);
 static VERSION: AtomicU32 = AtomicU32::new(1);
 static GAIN: AtomicU32 = AtomicU32::new(1);
 static VOCALS: AtomicU32 = AtomicU32::new(VOCALS_LYRICS);
+static WAVE_SHAPE: AtomicU32 = AtomicU32::new(0);
+static MONO_TINT: AtomicU32 = AtomicU32::new(0);
+static MONO_SWATCH: AtomicU32 = AtomicU32::new(0);
 
 /// Reads the saved choices; called once at start.
 pub fn load() {
@@ -82,6 +98,18 @@ pub fn load() {
     );
     HALF.store(read(HALF_KEY, SHAPE_LABELS.len()), Ordering::Relaxed);
     NEEDLE.store(read(NEEDLE_KEY, NEEDLE_AT.len()), Ordering::Relaxed);
+    WAVE_SHAPE.store(
+        read(WAVE_SHAPE_KEY, WAVE_SHAPE_LABELS.len()),
+        Ordering::Relaxed,
+    );
+    MONO_TINT.store(
+        read(MONO_TINT_KEY, MONO_TINT_LABELS.len()),
+        Ordering::Relaxed,
+    );
+    MONO_SWATCH.store(
+        read(MONO_SWATCH_KEY, crate::appearance::SWATCHES.len()),
+        Ordering::Relaxed,
+    );
     GAIN.store(settings::flag(GAIN_KEY, true) as u32, Ordering::Relaxed);
     VOCALS.store(saved_vocals(), Ordering::Relaxed);
     crate::browser::set_wave_lyrics(vocals() == VOCALS_LYRICS as usize);
@@ -161,6 +189,45 @@ pub fn choose_half(index: usize) {
 
 pub fn choose_needle(index: usize) {
     pick(&NEEDLE, NEEDLE_KEY, index, NEEDLE_AT.len());
+}
+
+pub fn choose_wave_shape(index: usize) {
+    pick(&WAVE_SHAPE, WAVE_SHAPE_KEY, index, WAVE_SHAPE_LABELS.len());
+}
+
+/// Whether the large waveforms draw the real wave at every zoom. 3-Band
+/// keeps its stacked bands, so never with it.
+pub fn real_wave() -> bool {
+    WAVE_SHAPE.load(Ordering::Relaxed) == 1 && style() != Style::Bands
+}
+
+pub fn choose_mono_tint(index: usize) {
+    pick(&MONO_TINT, MONO_TINT_KEY, index, MONO_TINT_LABELS.len());
+}
+
+/// Mono's Custom tint: one of the accent swatches.
+pub fn choose_mono_swatch(index: usize) {
+    pick(
+        &MONO_SWATCH,
+        MONO_SWATCH_KEY,
+        index,
+        crate::appearance::SWATCHES.len(),
+    );
+}
+
+/// The accent changed: Mono following it is drawn again in it.
+pub fn accent_changed() {
+    VERSION.fetch_add(1, Ordering::Relaxed);
+}
+
+/// Mono's tint, `0xRRGGBB`.
+pub fn mono_tint() -> u32 {
+    let swatches = &crate::appearance::SWATCHES;
+    match MONO_TINT.load(Ordering::Relaxed) {
+        1 => MONO_WHITE,
+        2 => swatches[(MONO_SWATCH.load(Ordering::Relaxed) as usize).min(swatches.len() - 1)].1,
+        _ => crate::appearance::accent(),
+    }
 }
 
 /// Size follows gain was switched; saved by the caller.
@@ -262,6 +329,12 @@ pub fn install(app: &crate::AppWindow) {
     let a = after.clone();
     ui.on_pick_needle_left(move |left| a(&|| choose_needle(left as usize)));
     let a = after.clone();
+    ui.on_pick_wave_shape(move |i| a(&|| choose_wave_shape(i.max(0) as usize)));
+    let a = after.clone();
+    ui.on_pick_mono_tint(move |i| a(&|| choose_mono_tint(i.max(0) as usize)));
+    let a = after.clone();
+    ui.on_pick_mono_swatch(move |i| a(&|| choose_mono_swatch(i.max(0) as usize)));
+    let a = after.clone();
     ui.on_pick_vocals(move |i| a(&|| choose_vocals(i.max(0) as usize)));
     // Phrases: the overviews' bar and the large waveforms' flags.
     let phrases = app.global::<crate::PhraseView>();
@@ -292,6 +365,9 @@ fn show(ui: &crate::WaveLook) {
     ui.set_half(half());
     ui.set_needle(needle());
     ui.set_vocals(vocals() as i32);
+    ui.set_wave_shape(WAVE_SHAPE.load(Ordering::Relaxed) as i32);
+    ui.set_mono_tint(MONO_TINT.load(Ordering::Relaxed) as i32);
+    ui.set_mono_swatch(MONO_SWATCH.load(Ordering::Relaxed) as i32);
 }
 
 /// Changes whenever a choice does.
@@ -304,6 +380,7 @@ pub fn style() -> Style {
     match color() {
         1 => Style::Bands,
         2 => Style::Stems,
+        3 => Style::Tone,
         _ => Style::Rgb,
     }
 }
@@ -313,6 +390,14 @@ pub fn palette() -> Palette {
     match style() {
         Style::Bands => Palette::bands(palette_index()),
         Style::Rgb => Palette::rgb(RGB_PALETTE.load(Ordering::Relaxed) as usize),
+        Style::Tone => {
+            let v = mono_tint();
+            let c = |shift: u32| ((v >> shift) & 0xFF) as f32 / 255.0;
+            Palette {
+                low: [c(16), c(8), c(0), 1.0],
+                ..Palette::default()
+            }
+        }
         _ => Palette::default(),
     }
 }
@@ -343,10 +428,41 @@ mod tests {
         // The dropped Blue scheme comes back as RGB; Stems keeps its 3.
         assert_eq!(color_from_saved(2), 0);
         assert_eq!(color_from_saved(3), 2);
+        assert_eq!(color_from_saved(4), 3);
         assert_eq!(color_from_saved(9), 0);
         COLOR.store(2, Ordering::Relaxed);
         assert_eq!(style(), Style::Stems);
         COLOR.store(0, Ordering::Relaxed);
+    }
+
+    #[test]
+    fn mono_is_toned_in_its_tint() {
+        COLOR.store(3, Ordering::Relaxed);
+        assert_eq!(style(), Style::Tone);
+        MONO_TINT.store(1, Ordering::Relaxed);
+        assert_eq!(mono_tint(), MONO_WHITE);
+        let low = palette().low;
+        assert!((low[0] - 0xE4 as f32 / 255.0).abs() < 1e-6);
+        MONO_TINT.store(2, Ordering::Relaxed);
+        MONO_SWATCH.store(99, Ordering::Relaxed);
+        let last = crate::appearance::SWATCHES.len() - 1;
+        assert_eq!(mono_tint(), crate::appearance::SWATCHES[last].1);
+        MONO_TINT.store(0, Ordering::Relaxed);
+        assert_eq!(mono_tint(), crate::appearance::accent());
+        MONO_SWATCH.store(0, Ordering::Relaxed);
+        COLOR.store(0, Ordering::Relaxed);
+    }
+
+    #[test]
+    fn real_wave_never_with_three_band() {
+        WAVE_SHAPE.store(1, Ordering::Relaxed);
+        COLOR.store(0, Ordering::Relaxed);
+        assert!(real_wave());
+        COLOR.store(1, Ordering::Relaxed);
+        assert!(!real_wave());
+        COLOR.store(0, Ordering::Relaxed);
+        WAVE_SHAPE.store(0, Ordering::Relaxed);
+        assert!(!real_wave());
     }
 
     #[test]

@@ -5,7 +5,7 @@
       <forums>http://www.mixxx.org/forums/viewtopic.php?f=7&amp;t=1609</forums>
       <manual>kontrol_dj_kdj500</manual>
     </info>
-    <controller id="KDJ500">
+    <controller category="decks" id="KDJ500">
         <scriptfiles>
             <file filename="Kontrol-Dj-KDJ500-scripts.js" functionprefix="KDJ500"/>
         </scriptfiles>

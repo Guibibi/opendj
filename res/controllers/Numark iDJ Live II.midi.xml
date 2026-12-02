@@ -6,7 +6,7 @@
     <description>Complete mapping for iDJ Live II</description>
     <manual>numark_idj_live_ii</manual>
   </info>
-  <controller id="Numark">
+  <controller category="decks" id="Numark">
     <scriptfiles>
       <file functionprefix="Numark" filename="Numark-iDJ-Live-II-scripts.js"/>
     </scriptfiles>

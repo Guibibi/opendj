@@ -8,6 +8,7 @@ import { Theme } from "theme.slint";
 import { WaveLook } from "wave_look.slint";
 import { WaveZoom } from "zoom.slint";
 import { Switch } from "controls.slint";
+import { AccentUi } from "accent.slint";
 
 export global WaveHeight {
     // Each layout's step, by layout number (0 2-Deck, 1 Player,
@@ -185,6 +186,36 @@ component WaveSegments inherits Rectangle {
     }
 }
 
+// Mono's Custom tints: the accent swatches as small dots, the picked one
+// ringed.
+component TintDots inherits HorizontalLayout {
+    in property <int> chosen;
+    callback picked(index: int);
+    spacing: 2px;
+    alignment: space-between;
+    horizontal-stretch: 1;
+    for c[i] in AccentUi.swatches: Rectangle {
+        width: 26px;
+        height: 26px;
+        y: 4px;
+        Rectangle {
+            border-radius: 13px;
+            border-width: 2px;
+            border-color: i == root.chosen ? Theme.text : ta.has-hover ? Theme.border : transparent;
+        }
+        Rectangle {
+            width: 16px;
+            height: 16px;
+            border-radius: 8px;
+            background: c;
+        }
+        ta := TouchArea {
+            mouse-cursor: pointer;
+            clicked => { root.picked(i); }
+        }
+    }
+}
+
 // A row: its title at the left, its control filling the rest.
 component WaveRow inherits HorizontalLayout {
     in property <string> title;
@@ -262,7 +293,7 @@ export component WaveHeightList inherits VerticalLayout {
     WaveRow {
         title: "STYLE";
         WaveSegments {
-            choices: ["RGB", "3-Band", "Stems"];
+            choices: ["RGB", "3-Band", "Stems", "Mono"];
             chosen: WaveLook.color;
             picked(i) => {
                 WaveLook.pick-color(i);
@@ -292,6 +323,41 @@ export component WaveHeightList inherits VerticalLayout {
             chosen: WaveLook.palette;
             picked(i) => {
                 WaveLook.pick-palette(i);
+                root.picked();
+            }
+        }
+    }
+    // Mono's tint: the accent, white, or one of the accent swatches.
+    if WaveLook.color == 3: WaveRow {
+        title: "COLOR";
+        WaveSegments {
+            choices: ["Accent", "White", "Custom"];
+            chosen: WaveLook.mono-tint;
+            picked(i) => {
+                WaveLook.pick-mono-tint(i);
+                root.picked();
+            }
+        }
+    }
+    if WaveLook.color == 3 && WaveLook.mono-tint == 2: WaveRow {
+        title: "";
+        TintDots {
+            chosen: WaveLook.mono-swatch;
+            picked(i) => {
+                WaveLook.pick-mono-swatch(i);
+                root.picked();
+            }
+        }
+    }
+    // Mirrored about the centre line, or the track's real wave at every
+    // zoom; 3-Band keeps its stacked bands.
+    if WaveLook.color != 1: WaveRow {
+        title: "SHAPE";
+        WaveSegments {
+            choices: ["Mirrored", "Real wave"];
+            chosen: WaveLook.wave-shape;
+            picked(i) => {
+                WaveLook.pick-wave-shape(i);
                 root.picked();
             }
         }

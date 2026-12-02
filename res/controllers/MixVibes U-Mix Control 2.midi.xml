@@ -6,7 +6,7 @@
       <forums>http://www.mixxx.org/forums/viewtopic.php?f=7&amp;t=4469</forums>
       <manual>mixvibes_u_mix_control_2</manual>
     </info>
-    <controller id="MixVibes U-MIX CONTROL 2 MIDI 1">
+    <controller category="decks" id="MixVibes U-MIX CONTROL 2 MIDI 1">
         <scriptfiles/>
         <controls>
             <control>

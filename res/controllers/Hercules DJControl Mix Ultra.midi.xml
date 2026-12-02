@@ -5,7 +5,7 @@
         <author>openDJ</author>
         <description>Hercules DJControl Mix Ultra, written for openDJ from the controller's user manual and the MIDI notes djay Pro's built-in mapping uses. Works over USB or Bluetooth MIDI.</description>
     </info>
-    <controller id="DJControl Mix Ultra">
+    <controller category="decks" id="DJControl Mix Ultra">
         <scriptfiles>
             <file functionprefix="DJCMixUltra" filename="Hercules-DJControl-Mix-Ultra-scripts.js"/>
         </scriptfiles>

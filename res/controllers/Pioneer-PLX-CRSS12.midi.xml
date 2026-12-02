@@ -5,7 +5,7 @@
         <author>openDJ</author>
         <description>openDJ mapping for the Pioneer DJ PLX-CRSS12's performance pads and pad modes. The platter isn't mapped: it needs the turntable's own protocol. Beta: written from its MIDI messages, not yet tried on the hardware.</description>
     </info>
-    <controller id="PLX-CRSS12">
+    <controller category="decks" id="PLX-CRSS12">
         <scriptfiles>
             <file functionprefix="PioneerDJM" filename="Pioneer-DJM-script.js"/>
         </scriptfiles>

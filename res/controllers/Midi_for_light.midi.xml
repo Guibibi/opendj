@@ -275,7 +275,7 @@
             </row>
         </group>
     </settings>
-    <controller id="midi_for_light Control">
+    <controller category="assignable" id="midi_for_light Control">
         <scriptfiles>
             <file filename="Midi_for_light-scripts.js" functionprefix="midi_for_light"/>
         </scriptfiles>

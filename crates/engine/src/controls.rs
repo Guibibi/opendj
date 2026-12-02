@@ -5,7 +5,8 @@ use crate::beats::GridEdit;
 use opendj_control::{Behavior, ConfigKey, ControlHandle, ControlRegistry};
 
 pub const NUM_DECKS: usize = 4;
-pub const NUM_HOTCUES: usize = 8;
+/// Hot cues per deck, in two banks of eight (`hotcue_page`): 1-8 and 9-16.
+pub const NUM_HOTCUES: usize = 16;
 /// Units 1 to 4 are the decks' effects, 5 the Beat FX (see
 /// [`BEAT_FX_UNIT`]), 6 to 9 the decks' pad FX (see [`pad_fx_unit`]) and 10
 /// the microphone's (see [`MIC_FX_UNIT`]).
@@ -300,6 +301,12 @@ pub(crate) struct DeckControls {
     pub(crate) file_key: ControlHandle,
     pub(crate) sync_key: ControlHandle,
     pub(crate) sync_key_edge: Edge,
+    /// The deck's KEY button (openDJ's own): shifts the key, up to two
+    /// semitones, to mix with the other deck's; pressed again, back to the
+    /// track's own key. `key_matched` is 1 while that shift holds.
+    pub(crate) key_match: ControlHandle,
+    pub(crate) key_match_edge: Edge,
+    pub(crate) key_matched: ControlHandle,
 }
 
 impl DeckControls {
@@ -345,6 +352,9 @@ impl DeckControls {
         // Which 8 sampler slots the deck's SAMPLER pads play: 0 slots 1-8,
         // 1 slots 9-16.
         reg.create(g, "sampler_page", 0.0, 0.0, 1.0, Behavior::Free);
+        // Which bank of hot cues the deck's HOT CUES pads show and play: 0
+        // hot cues 1-8, 1 hot cues 9-16.
+        reg.create(g, "hotcue_page", 0.0, 0.0, 1.0, Behavior::Free);
         alias(reg, g, "pitch_adjust", g, "pitch");
         // Mixxx's old name for reloop_toggle, which many mappings still use.
         alias(reg, g, "reloop_exit", g, "reloop_toggle");
@@ -582,6 +592,9 @@ impl DeckControls {
             file_key: reg.indicator(g, "file_key", 24.0),
             sync_key: reg.push(g, "sync_key"),
             sync_key_edge: Edge::default(),
+            key_match: reg.push(g, "key_match"),
+            key_match_edge: Edge::default(),
+            key_matched: reg.indicator(g, "key_matched", 1.0),
         }
     }
 }

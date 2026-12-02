@@ -7,7 +7,7 @@
         <forums>http://www.mixxx.org/forums/viewtopic.php?f=7&amp;t=3693</forums>
         <manual>dj_tech_cdj_101</manual>
     </info>
-    <controller id="DJ-Tech CDJ-101">
+    <controller category="decks" id="DJ-Tech CDJ-101">
         <scriptfiles>
             <file filename="DJ-Tech-CDJ-101-scripts.js" functionprefix="DJTechCDJ101"/>
         </scriptfiles>

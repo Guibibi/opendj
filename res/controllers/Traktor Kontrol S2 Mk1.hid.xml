@@ -9,7 +9,7 @@
             <product protocol="hid" vendor_id="0x17cc" product_id="0x1101"/>
         </devices>
     </info>
-    <controller>
+    <controller category="decks">
         <scriptfiles>
             <file functionprefix="" filename="common-hid-packet-parser.js"/>
             <file functionprefix="TraktorS2MK1" filename="Traktor-Kontrol-S2-MK1-hid-scripts.js"/>

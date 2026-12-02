@@ -97,7 +97,7 @@
       </row>
   </group>
   </settings>
-  <controller id="Numark-Scratch">
+  <controller category="decks" id="Numark-Scratch">
     <scriptfiles>
       <file functionprefix="" filename="lodash.mixxx.js"/>
       <file functionprefix="" filename="midi-components-0.0.js"/>

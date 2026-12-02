@@ -76,6 +76,8 @@ pub enum Action {
     CheckForUpdates,
     /// Opens the phone remote's panel.
     Remote,
+    /// Starts or ends Map mode, with the table of what is mapped.
+    MidiMap,
     /// Plays a Live set's clips on the Session channel.
     OpenLiveSet,
     /// Opens the interactive scored DJ Coach picker.
@@ -124,7 +126,7 @@ pub const UPDATE_CHECK: &str = "update_check";
 const USER_GUIDE: &str = "https://opendj.app/docs";
 
 impl Action {
-    const ALL: [Action; 54] = [
+    const ALL: [Action; 55] = [
         Action::Settings,
         Action::Quit,
         Action::Undo,
@@ -164,6 +166,7 @@ impl Action {
         Action::OpenLiveSet,
         Action::WaveformLook,
         Action::ExportYoutubeChapters,
+        Action::MidiMap,
         Action::DjCoach,
         Action::Tutorial5,
         Action::Tutorial6,
@@ -235,6 +238,7 @@ impl Action {
                 | Action::ControllerSheet
                 | Action::RecordMix
                 | Action::Remote
+                | Action::MidiMap
                 | Action::MiniPlayer
                 | Action::KaraokeScreen
                 | Action::ZoomIn
@@ -291,6 +295,13 @@ pub const MENUS: &[Menu] = &[
                 action: Action::Remote,
                 title: "Remote…",
                 key: None,
+            },
+            // Map mode, with the table of what the controller has mapped;
+            // also in the MASTER panel.
+            Entry::Item {
+                action: Action::MidiMap,
+                title: "MIDI Map",
+                key: Some("l"),
             },
             Entry::Separator,
             Entry::Submenu {
@@ -814,6 +825,14 @@ pub fn run(app: &AppWindow, action: Action) {
             .invoke_export_youtube_chapters(app.get_current_folder(), app.get_current_track()),
         // [Recording],toggle_recording, as the REC button and controllers.
         Action::MiniPlayer => app.invoke_mini_player(),
+        Action::MidiMap => {
+            let map = app.global::<crate::MapMode>();
+            if map.get_active() {
+                map.invoke_done();
+            } else {
+                map.invoke_start();
+            }
+        }
         Action::KaraokeScreen => {
             let lyrics = app.global::<crate::LyricsUi>();
             lyrics.invoke_set_karaoke(!lyrics.get_karaoke());

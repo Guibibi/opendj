@@ -5,6 +5,35 @@
 // mode is on and takes the click.
 import { Theme } from "theme.slint";
 
+// One line of the Map mode table: a hardware control and what it does.
+export struct MapEntry {
+    // MIDI channel, 1-16.
+    ch: int,
+    // "D#2", "CC 21", "Pitch bend".
+    control: string,
+    // "SHIFT", "Hot cue"; empty for the plain press.
+    layer: string,
+    // "button", "pad", "knob", "encoder", "fader", "jog" or "switch".
+    kind: string,
+    // "Deck 1", "Mixer".
+    target: string,
+    // "Play / pause".
+    action: string,
+    // The control on screen it moves ("[Channel1],play"), for lighting
+    // it; empty for a script.
+    key: string,
+    // Learned just now: it flashes.
+    fresh: bool,
+    // The control's light follows something.
+    light: bool,
+}
+
+// A target chip over the table, with how many rows it has.
+export struct MapChip {
+    name: string,
+    count: int,
+}
+
 export global MapMode {
     in property <bool> active;
     // The control picked on screen, waiting for a hardware control.
@@ -17,6 +46,31 @@ export global MapMode {
     // What the last control did before, now replaced; "" for nothing.
     in property <string> replaced;
     in property <bool> can-undo;
+    // Learn: the overlay shows and a click on screen picks a control to
+    // learn. Off, the table can be read and changed without it.
+    in-out property <bool> learning: true;
+    // The table column shows (› folds it away).
+    in-out property <bool> column-open: true;
+    // The table, filtered by the chips, the layer switch and the search.
+    in property <[MapEntry]> entries;
+    // All rows, before filtering.
+    in property <int> total;
+    in property <[MapChip]> chips;
+    // The chip picked ("" for All), the layer shown (0 everything but
+    // SHIFT, 1 SHIFT) and the search.
+    in-out property <string> chip;
+    in-out property <int> layer;
+    in-out property <string> search;
+    // The control under the pointer, on screen or in the table: both
+    // light it.
+    in-out property <string> hovered;
+    // The controller and the mapping it runs, for the column and the
+    // MASTER panel; `connected` is false with no controller.
+    in property <string> device;
+    in property <string> mapping;
+    in property <bool> connected;
+    // When the mapping was backed up as Map mode started; "" for none.
+    in property <string> backup-time;
     // The mapping wizard (Quick map in the code): a walk through the usual
     // controls, one after another. First it asks which controller (one of
     // `devices`, or a press on it), then whether it's used with two decks
@@ -31,6 +85,28 @@ export global MapMode {
     callback done();
     callback pick(key: string);
     callback undo();
+    // Takes the mapping away from the row at `index` of `entries`.
+    callback remove(index: int);
+    // Show Advanced: the row editor under the table, for the row chosen.
+    in-out property <bool> advanced;
+    // The row chosen, in `entries`; -1 for none.
+    in property <int> selected: -1;
+    callback select(index: int);
+    // Opens the light popover for the row at `index`; and what it asks
+    // for: 0 apply, 1 turn off, 2 back to the mapping.
+    callback light-menu(index: int);
+    callback light-action(kind: int);
+    // The chips, the layer switch or the search changed.
+    callback filter();
+    // Learn turned on or off.
+    callback set-learning(on: bool);
+    // Puts back the mapping as it was when Map mode started.
+    callback restore-backup();
+    // Reads the controller plugged in and its mapping again (for the
+    // MASTER panel's Controller row).
+    callback refresh-device();
+    // Opens the Controller Editor on the controller in use.
+    callback open-editor();
     // The last control does what it did before too.
     callback keep-both();
     // Starts Quick map for the controller on `port` ("" for the one
@@ -43,17 +119,53 @@ export global MapMode {
 
 export component MapMark inherits Rectangle {
     in property <string> key;
-    if MapMode.active: Rectangle {
+    // While learning: a dashed-looking thin outline for a control that can
+    // be mapped, a lilac fill for one that is, brighter under the pointer
+    // or when its row in the table is.
+    if MapMode.active && MapMode.learning: Rectangle {
         property <bool> armed: MapMode.armed == root.key;
         property <bool> mapped: MapMode.mapped(root.key, MapMode.tick);
+        // Its row in the table is under the pointer.
+        property <bool> spotted: MapMode.hovered == root.key && !ta.has-hover;
         border-radius: 4px;
         background: armed ? Theme.lilac.with-alpha(0.5)
+            : spotted ? Theme.lilac.with-alpha(0.7)
             : ta.has-hover ? Theme.lilac.with-alpha(0.35)
-            : mapped ? Theme.lilac.with-alpha(0.24) : Theme.lilac.with-alpha(0.08);
-        border-width: armed ? 2px : 1px;
-        border-color: armed ? Theme.lilac : Theme.lilac.with-alpha(mapped ? 0.7 : 0.35);
+            : mapped ? Theme.lilac.with-alpha(0.38) : Theme.lilac.with-alpha(0.04);
+        border-width: armed || spotted ? 2px : mapped ? 1.5px : 1px;
+        border-color: spotted ? Theme.n-ffffff : armed || mapped ? Theme.lilac : Theme.lilac.with-alpha(0.5);
+        drop-shadow-blur: spotted ? 14px : 0px;
+        drop-shadow-color: Theme.lilac;
+        animate background, drop-shadow-blur { duration: 120ms; }
+        // The free controls' outline, dashed: short gaps cut into the
+        // border on each side.
+        if !mapped && !armed && !spotted: Rectangle {
+            for i in floor(parent.width / 8px): Rectangle {
+                x: i * 8px + 5px;
+                y: 0;
+                width: 3px;
+                height: parent.height;
+                Rectangle { y: 0; height: 1px; background: Theme.n-000000.with-alpha(0.75); }
+                Rectangle { y: parent.height - 1px; height: 1px; background: Theme.n-000000.with-alpha(0.75); }
+            }
+            for i in floor(parent.height / 8px): Rectangle {
+                y: i * 8px + 5px;
+                x: 0;
+                height: 3px;
+                width: parent.width;
+                Rectangle { x: 0; width: 1px; background: Theme.n-000000.with-alpha(0.75); }
+                Rectangle { x: parent.width - 1px; width: 1px; background: Theme.n-000000.with-alpha(0.75); }
+            }
+        }
         ta := TouchArea {
             mouse-cursor: pointer;
+            changed has-hover => {
+                if self.has-hover {
+                    MapMode.hovered = root.key;
+                } else if MapMode.hovered == root.key {
+                    MapMode.hovered = "";
+                }
+            }
             clicked => { MapMode.pick(root.key); }
         }
     }

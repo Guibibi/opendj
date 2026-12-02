@@ -109,7 +109,12 @@ fn renders_scrolling_and_overview() {
                 cue: Some(10.0),
                 loop_range: Some((28.0, 32.0)),
                 loop_marking: None,
-                hotcues: [Some(5.0), None, None, None, None, None, None, Some(60.0)],
+                hotcues: {
+                    let mut h = [None; 16];
+                    h[0] = Some(5.0);
+                    h[7] = Some(60.0);
+                    h
+                },
                 slip: None,
                 gain: 1.0,
                 tempos: Vec::new(),
@@ -162,7 +167,7 @@ fn long_tracks_fall_back_to_a_coarser_level() {
         cue: None,
         loop_range: None,
         loop_marking: None,
-        hotcues: [None; 8],
+        hotcues: [None; 16],
         slip: None,
         gain: 1.0,
         tempos: Vec::new(),
@@ -212,7 +217,7 @@ fn draws_beat_grid() {
         cue: None,
         loop_range: None,
         loop_marking: None,
-        hotcues: [None; 8],
+        hotcues: [None; 16],
         slip: None,
         gain: 1.0,
         tempos: Vec::new(),
@@ -268,7 +273,7 @@ fn draws_bar_numbers() {
         cue: None,
         loop_range: None,
         loop_marking: None,
-        hotcues: [None; 8],
+        hotcues: [None; 16],
         slip: None,
         gain: 1.0,
         tempos: Vec::new(),
@@ -329,7 +334,7 @@ fn draws_phrase_bars() {
         cue: None,
         loop_range: None,
         loop_marking: None,
-        hotcues: [None; 8],
+        hotcues: [None; 16],
         slip: None,
         gain: 1.0,
         tempos: Vec::new(),
@@ -399,7 +404,7 @@ fn short_overview_draws_no_phrase_bar() {
         cue: None,
         loop_range: None,
         loop_marking: None,
-        hotcues: [None; 8],
+        hotcues: [None; 16],
         slip: None,
         gain: 1.0,
         tempos: Vec::new(),
@@ -449,7 +454,7 @@ fn draws_mono_played_rest_and_mix() {
         cue: Some(10.0),
         loop_range: None,
         loop_marking: None,
-        hotcues: [None; 8],
+        hotcues: [None; 16],
         slip: None,
         gain: 1.0,
         tempos: Vec::new(),
@@ -549,7 +554,7 @@ fn draws_live_lanes() {
         cue: None,
         loop_range: None,
         loop_marking: None,
-        hotcues: [None; 8],
+        hotcues: [None; 16],
         slip: None,
         gain: 1.0,
         tempos: Vec::new(),
@@ -634,7 +639,7 @@ fn draws_knob_levels() {
         cue: None,
         loop_range: None,
         loop_marking: None,
-        hotcues: [None; 8],
+        hotcues: [None; 16],
         slip: None,
         gain: 1.0,
         tempos: Vec::new(),
@@ -702,7 +707,7 @@ fn draws_phrase_flags() {
         cue: None,
         loop_range: None,
         loop_marking: None,
-        hotcues: [None; 8],
+        hotcues: [None; 16],
         slip: None,
         gain: 1.0,
         // The drop starts at x = 768 (2 s right of the middle, 128 px a second).
@@ -800,7 +805,7 @@ fn peaks_keep_their_height_between_pixels() {
             cue: None,
             loop_range: None,
             loop_marking: None,
-            hotcues: [None; 8],
+            hotcues: [None; 16],
             slip: None,
             gain: 1.0,
             tempos: Vec::new(),
@@ -938,7 +943,7 @@ fn tints_the_sung_parts() {
             cue: None,
             loop_range: None,
             loop_marking: None,
-            hotcues: [None; 8],
+            hotcues: [None; 16],
             slip: None,
             gain: 1.0,
             tempos: Vec::new(),
@@ -996,7 +1001,7 @@ fn draws_each_stem_in_its_color() {
         cue: None,
         loop_range: None,
         loop_marking: None,
-        hotcues: [None; 8],
+        hotcues: [None; 16],
         slip: None,
         gain: 1.0,
         tempos: Vec::new(),
@@ -1095,7 +1100,7 @@ fn lays_stems_out_in_lanes_or_stacked() {
         cue: None,
         loop_range: None,
         loop_marking: None,
-        hotcues: [None; 8],
+        hotcues: [None; 16],
         slip: None,
         gain: 1.0,
         tempos: Vec::new(),
@@ -1164,7 +1169,7 @@ fn three_band_keeps_the_highs_small() {
         cue: None,
         loop_range: None,
         loop_marking: None,
-        hotcues: [None; 8],
+        hotcues: [None; 16],
         slip: None,
         gain: 1.0,
         tempos: Vec::new(),
@@ -1240,7 +1245,7 @@ fn three_band_overview_follows_loudness() {
         cue: None,
         loop_range: None,
         loop_marking: None,
-        hotcues: [None; 8],
+        hotcues: [None; 16],
         slip: None,
         gain: 1.0,
         tempos: Vec::new(),
@@ -1345,7 +1350,7 @@ fn scrolling_stays_crisp_in_every_look() {
                 cue: None,
                 loop_range: None,
                 loop_marking: None,
-                hotcues: [None; 8],
+                hotcues: [None; 16],
                 slip: None,
                 gain: 1.0,
                 tempos: Vec::new(),
@@ -1422,7 +1427,7 @@ fn draws_tempo_labels_alone_and_in_phrase_flags() {
         cue: None,
         loop_range: None,
         loop_marking: None,
-        hotcues: [None; 8],
+        hotcues: [None; 16],
         slip: None,
         gain: 1.0,
         phrases: vec![(0.0, PhraseKind::Intro), (32.0, PhraseKind::Drop)],
@@ -1540,7 +1545,7 @@ fn draws_the_real_wave_zoomed_right_in() {
         cue: None,
         loop_range: None,
         loop_marking: None,
-        hotcues: [None; 8],
+        hotcues: [None; 16],
         slip: None,
         gain: 1.0,
         tempos: Vec::new(),
@@ -1603,6 +1608,115 @@ fn draws_the_real_wave_zoomed_right_in() {
     }
 }
 
+/// A 50 Hz tone riding on a DC offset: from -0.1 to +0.9.
+struct Offset;
+
+impl opendj_waveform::Samples for Offset {
+    fn sample_rate(&self) -> f64 {
+        48_000.0
+    }
+    fn len(&self) -> usize {
+        48_000 * 60
+    }
+    fn ready(&self) -> usize {
+        self.len()
+    }
+    fn min_max(&self, from: usize, to: usize) -> [f32; 2] {
+        (from..to)
+            .map(|i| 0.4 + 0.5 * (i as f64 * std::f64::consts::TAU * 50.0 / 48_000.0).sin() as f32)
+            .fold([f32::MAX, f32::MIN], |[lo, hi], v| [lo.min(v), hi.max(v)])
+    }
+    fn top(&self) -> Option<f32> {
+        Some(1.0)
+    }
+}
+
+/// Real wave draws the samples zoomed out too, so a DC offset sits off
+/// the centre line; Mirrored keeps the summary there. Mono draws in its
+/// tint.
+#[test]
+fn draws_the_real_wave_at_every_zoom() {
+    let Some((device, queue)) = gpu() else {
+        eprintln!("no GPU adapter; skipping");
+        return;
+    };
+    let renderer = WaveformRenderer::new(&device, &queue);
+    let track = Arc::new(GpuTrack::new(
+        &device,
+        &queue,
+        &renderer,
+        1,
+        &levels(vec![[200, 120, 60, 255, 140, 80, 40, 180]; 60_000]),
+        1000.0,
+    ));
+    let (w, h) = (1024u32, 120u32);
+    let ink = |px: &[u8], x: u32, y: u32| -> f64 {
+        let i = ((y * w + x) * 4) as usize;
+        (0..3).map(|c| px[i + c].abs_diff(px[c]) as f64).sum()
+    };
+    let halves = |px: &[u8], x: u32| -> (f64, f64) {
+        let above = (2..h / 2 - 3).map(|y| ink(px, x, y)).sum();
+        let below = (h / 2 + 3..h - 2).map(|y| ink(px, x, y)).sum();
+        (above, below)
+    };
+    let frame = Frame {
+        play_seconds: 30.0,
+        // About 10 ms a pixel: well past where the real wave fades out
+        // when mirrored.
+        visible_seconds: 10.0,
+        duration: 60.0,
+        first_bar_beat: 0.0,
+        grid: steady_grid(0.0, 0.0),
+        cue: None,
+        loop_range: None,
+        loop_marking: None,
+        hotcues: [None; 16],
+        slip: None,
+        gain: 1.0,
+        tempos: Vec::new(),
+        phrases: Vec::new(),
+    };
+    for style in [Style::Rgb, Style::Tone] {
+        let mut view = WaveformView::new(&device, Mode::Scrolling, w, h);
+        view.set_style(style);
+        view.set_palette(Palette {
+            low: [0.2, 0.9, 0.4, 1.0],
+            ..Palette::default()
+        });
+        view.set_track(&device, &renderer, Some(&track));
+        view.set_samples(Some(Arc::new(Offset)));
+        view.render(&device, &queue, &renderer, Some(&frame), 1.0);
+        let px = read_back(&device, &queue, &view);
+        for x in (0..w).step_by(37) {
+            let (a, b) = halves(&px, x);
+            assert!(
+                (a - b).abs() <= 0.05 * a.max(b),
+                "{style:?} mirrored at {x}: {a} {b}"
+            );
+        }
+        view.set_real_wave(true);
+        view.render(&device, &queue, &renderer, Some(&frame), 1.0);
+        let px = read_back(&device, &queue, &view);
+        for x in (0..w).step_by(37) {
+            let (a, b) = halves(&px, x);
+            assert!(
+                a > 3.0 * b.max(1.0),
+                "{style:?} real wave at {x}: {a} above, {b} below"
+            );
+        }
+        if style == Style::Tone {
+            // Green leads: the tint, not RGB's band colours.
+            let (x, y) = (w / 3, h / 2 - 12);
+            let i = ((y * w + x) * 4) as usize;
+            assert!(
+                px[i + 1] > px[i] && px[i + 1] > px[i + 2],
+                "Mono at ({x}, {y}): {:?}",
+                &px[i..i + 3]
+            );
+        }
+    }
+}
+
 fn live_frame() -> Frame {
     Frame {
         play_seconds: 8.192,
@@ -1613,7 +1727,7 @@ fn live_frame() -> Frame {
         cue: None,
         loop_range: None,
         loop_marking: None,
-        hotcues: [None; 8],
+        hotcues: [None; 16],
         slip: None,
         gain: 1.0,
         tempos: Vec::new(),

@@ -12,6 +12,10 @@
 //!   line, in the order `[Instrument1],instrument` counts them (1 = first)
 //! - `[Instrument1],presets`: the instrument's presets, one a line, in the
 //!   order `[Instrument1],preset_load` counts them (1 = first)
+//! - `[BrowseLibrary],item`, `[BrowseInstrument],item`, `[BrowseFocus],item`:
+//!   what each browse target's cursor is on (a track, folder, group or
+//!   preset). Scripts read `engine.getText("[Browse]", "item")` for their
+//!   own target, and `engine.getText("[Browse]", "target")` for its name.
 
 use std::collections::HashMap;
 use std::sync::Mutex;

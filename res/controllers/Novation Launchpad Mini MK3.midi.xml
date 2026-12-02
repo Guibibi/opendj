@@ -16,7 +16,7 @@
         <description>Novation Launchpad Mini MK3 mapping for Mixxx</description>
         <forums>https://github.com/dszakallas/mixxx-launchpad</forums>
     </info>
-    <controller id="Novation Launchpad Mini MK3">
+    <controller category="pads" id="Novation Launchpad Mini MK3">
         <scriptfiles>
             <file functionprefix="NLMMK3" filename="Novation-Launchpad Mini MK3-scripts.js"/>
         </scriptfiles>

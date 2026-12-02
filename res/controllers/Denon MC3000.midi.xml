@@ -6,7 +6,7 @@
         <description>Optimized for Denon MC3000 - Default Midi Channel</description>
         <manual>denon_mc3000</manual>
     </info>
-    <controller id="MC3000 MIDI 1">
+    <controller category="decks" id="MC3000 MIDI 1">
     <scriptfiles>
         <file filename="Denon-MC3000-scripts.js" functionprefix="mc3000"/>
     </scriptfiles>

@@ -6,7 +6,7 @@
 		<description>iPad wireless midi controller application (http://wirelessdjapp.com)</description>
                 <forums>http://www.mixxx.org/forums/viewtopic.php?f=7&amp;t=2767</forums>
 	</info>
-    <controller id="Network Wireless DJ">
+    <controller category="decks" id="Network Wireless DJ">
         <scriptfiles>
             <file filename="Wireless-DJ-scripts.js" functionprefix="WirelessDJ"/>
         </scriptfiles>

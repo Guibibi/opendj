@@ -6,7 +6,7 @@
     <description>Mapping for DJ TechTools MIDI Fighter Classic Controller</description>
     <manual>dj_techtools_midi_figher_classic</manual>
   </info>
-  <controller id="DJTechTools MIDIFighter" port="">
+  <controller category="pads" id="DJTechTools MIDIFighter" port="">
     <scriptfiles>
       <file filename="DJTechTools-MIDIFighter-scripts.js" functionprefix="MIDIFighter"/>
     </scriptfiles>

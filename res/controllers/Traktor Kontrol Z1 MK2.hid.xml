@@ -8,7 +8,7 @@
       <product protocol="hid" vendor_id="0x17cc" product_id="0x2400" />
     </devices>
   </info>
-  <controller id="Traktor">
+  <controller category="mixers" id="Traktor">
     <scriptfiles>
       <file filename="Traktor-Kontrol-Z1-MK2.js" functionprefix="TraktorZ1MK2" />
     </scriptfiles>

@@ -6,7 +6,7 @@
         <description>openDJ mapping for the XDJ-R1 all-in-one in PC control (MIDI) mode: two decks, the mixer, an effect unit on each deck and Sound Color FX. Beta: written from the XDJ-R1's MIDI messages as rekordbox maps them, not yet tried on the hardware.</description>
         <manual>pioneer_xdj_r1</manual>
     </info>
-    <controller id="XDJ-R1">
+    <controller category="standalone" id="XDJ-R1">
         <scriptfiles>
             <file functionprefix="" filename="Pioneer-all-in-one-script.js"/>
             <file functionprefix="PioneerXDJR1" filename="Pioneer-XDJ-R1-script.js"/>
