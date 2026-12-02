@@ -679,6 +679,19 @@ impl Host {
         }
     }
 
+    /// `engine.getText("[Browse]", key)`: `target` names what this device
+    /// browses ("Library", "Presets", "Focus"); other keys (`item`, the
+    /// name under the cursor) come from its target's group.
+    pub(crate) fn browse_text(&self, key: &str) -> String {
+        let own = crate::browse::device_group(&self.name);
+        let target = crate::browse::Target::from_value(self.registry.free(&own, "target").get())
+            .unwrap_or(crate::browse::Target::Library);
+        if key == "target" {
+            return target.label().to_string();
+        }
+        crate::texts::text(target.group(), key)
+    }
+
     /// Acts on presses of this device's `[Browse],target_next`.
     pub(crate) fn step_browse_target(&self) {
         let own = crate::browse::device_group(&self.name);
@@ -1545,6 +1558,10 @@ mod tests {
         assert_eq!(reg.free("[BrowseInstrument]", "column").get(), 1.0);
         assert_eq!(reg.free("[BrowseLibrary]", "column").get(), 0.0);
         assert_eq!(m32.resolve("[Browse]", "target").get(), 2.0);
+        crate::texts::set_text("[BrowseInstrument]", "item", "Warm Pad");
+        assert_eq!(m32.browse_text("item"), "Warm Pad");
+        assert_eq!(m32.browse_text("target"), "Presets");
+        crate::texts::set_text("[BrowseInstrument]", "item", "");
         // Plugged in again, a device keeps its target.
         Host::new(reg.clone(), "DDJ-FLX4".into()).start_browsing(Category::Decks);
         assert_eq!(flx4.resolve("[Browse]", "target").get(), 2.0);

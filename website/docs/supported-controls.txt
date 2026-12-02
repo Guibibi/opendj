@@ -190,6 +190,7 @@
 [BrowseFocus],move
 [BrowseFocus],move_down
 [BrowseFocus],move_up
+[BrowseFocus],presets
 [BrowseFocus],step
 [BrowseFocus],step_next
 [BrowseFocus],step_prev

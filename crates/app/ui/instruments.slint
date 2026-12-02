@@ -186,6 +186,14 @@ export global PresetUi {
     in property <[PresetItem]> picker-list;
     in property <string> picker-search;
     in property <int> picker-current: -1;
+    // A controller's knob walking the presets (see presets.rs `browse`):
+    // the deck, the group or preset it is on, whether it is in the groups
+    // column, and the preset's index (-1 in the groups). Shown until it
+    // loads one or rests a few seconds.
+    in property <int> cursor-deck: -1;
+    in property <string> cursor-name;
+    in property <bool> cursor-on-groups;
+    in property <int> picker-cursor: -1;
     callback picker-open(deck: int);
     callback picker-set-group(row: int);
     callback picker-set-search(text: string);

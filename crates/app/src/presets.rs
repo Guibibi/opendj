@@ -879,6 +879,8 @@ struct State {
     picker_search: String,
     /// The picker's groups as shown, by row.
     picker_groups: Vec<String>,
+    /// Where a controller's knob is in the presets (see [`browse`]).
+    cursor: Option<Cursor>,
     /// Each deck's knob values when its preset was loaded or saved, to
     /// tell when the sound changed (see [`Baseline`]).
     baselines: Vec<Option<Baseline>>,
@@ -895,6 +897,20 @@ struct Baseline {
 
 /// The Instrument input's control group.
 const INSTRUMENT: &str = "[Instrument1]";
+
+/// A controller's place in the instrument deck's presets while its knob
+/// turns: in the groups column or the presets column, and the preset it
+/// is on (an index in [`all`]). Only `enter` or `load` loads it.
+#[derive(Clone)]
+struct Cursor {
+    deck: usize,
+    on_groups: bool,
+    preset: Option<usize>,
+    since: Instant,
+}
+
+/// How long a cursor nobody moves stays shown.
+const CURSOR_IDLE: Duration = Duration::from_secs(6);
 
 /// How long after a preset is loaded or saved its knobs may still move to
 /// the loaded sound without counting as a change.
@@ -1347,7 +1363,12 @@ pub fn install(
         }
     };
     let a = act.clone();
-    ui.on_step(move |deck, by| a(&|c| c.step(deck as usize, by)));
+    ui.on_step(move |deck, by| {
+        a(&|c| {
+            focus_presets(c);
+            c.step(deck as usize, by)
+        })
+    });
     let a = act.clone();
     ui.on_save(move |deck| a(&|c| c.save_over(deck as usize)));
     let a = act.clone();
@@ -1385,6 +1406,9 @@ pub fn install(
     });
     let weak = app.as_weak();
     ui.on_picker_open(move |deck| {
+        if let Some(ctx) = ctx() {
+            focus_presets(&ctx);
+        }
         STATE.with_borrow_mut(|s| {
             s.picker_deck = deck.max(0) as usize;
             s.picker_search.clear();
@@ -1443,6 +1467,211 @@ fn deck_for_instrument(ctx: &Ctx) -> Option<usize> {
     })
 }
 
+/// The presets of what `deck` plays in the picker's group (all of them
+/// when the group has none), as `(index in all(), preset)`: the order the
+/// controller's ‹ › and knob go through.
+fn group_presets(ctx: &Ctx, deck: usize) -> Vec<(usize, Preset)> {
+    let Some((key, _)) = ctx.instrument(deck) else {
+        return Vec::new();
+    };
+    let mine: Vec<(usize, Preset)> = all()
+        .into_iter()
+        .enumerate()
+        .filter(|(_, p)| p.instrument == key)
+        .collect();
+    let group = STATE.with_borrow(|s| s.picker_group.clone());
+    let starred = crate::instruments::starred_presets();
+    let grouped: Vec<(usize, Preset)> = mine
+        .iter()
+        .filter(|(_, p)| in_group(p, &group, &starred))
+        .cloned()
+        .collect();
+    if grouped.is_empty() {
+        mine
+    } else {
+        grouped
+    }
+}
+
+/// One browse target's actions, read and set back to 0.
+#[derive(Default, Debug, PartialEq)]
+struct BrowseInput {
+    moves: i64,
+    steps: i64,
+    columns: i64,
+    enter: bool,
+    back: bool,
+    load: bool,
+}
+
+impl BrowseInput {
+    fn take(ctx: &Ctx, group: &str) -> Self {
+        let take = |key: &str| {
+            let v = ctx.value(group, key).round();
+            if v != 0.0 {
+                ctx.set(group, key, 0.0);
+            }
+            v as i64
+        };
+        Self {
+            moves: take("move") + take("move_down") - take("move_up"),
+            steps: take("step") + take("step_next") - take("step_prev"),
+            columns: take("column") + take("column_next") - take("column_prev"),
+            enter: take("enter") > 0,
+            back: take("back") > 0,
+            load: take("load") > 0 || (1..=4).any(|d| take(&format!("load_deck{d}")) > 0),
+        }
+    }
+
+    fn is_empty(&self) -> bool {
+        *self == Self::default()
+    }
+}
+
+/// Acts on browse actions for the instrument deck's presets: `step` (the
+/// ‹ › buttons) loads the next or previous preset at once; turning
+/// (`move`) walks a cursor through the group's presets, showing names
+/// only, until `enter` or `load` loads the one it is on; `back` and the
+/// columns go between the groups and the presets. Returns whether
+/// anything changed.
+fn browse(ctx: &Ctx, app: &AppWindow, input: &BrowseInput) -> Result<bool, String> {
+    if input.is_empty() {
+        return Ok(false);
+    }
+    // A hardware synth steps its own presets, which load as they go.
+    if ctx.value(INSTRUMENT, "hardware") > 0.5 {
+        let by = input.steps + input.moves;
+        if by != 0 {
+            app.global::<crate::HardwareUi>()
+                .invoke_step_preset(by.signum() as i32);
+        }
+        return Ok(false);
+    }
+    let deck = instrument_deck(ctx).ok_or("no deck plays an instrument")?;
+    if input.steps != 0 {
+        STATE.with_borrow_mut(|s| s.cursor = None);
+        for _ in 0..input.steps.unsigned_abs() {
+            ctx.step(deck, input.steps.signum() as i32)?;
+        }
+        return Ok(true);
+    }
+    let mut cursor = STATE
+        .with_borrow(|s| s.cursor.clone())
+        .filter(|c| c.deck == deck)
+        .unwrap_or(Cursor {
+            deck,
+            on_groups: false,
+            preset: None,
+            since: Instant::now(),
+        });
+    cursor.since = Instant::now();
+    if input.back || input.columns < 0 {
+        cursor.on_groups = true;
+    } else if input.columns > 0 {
+        cursor.on_groups = false;
+    } else if (input.enter || input.load) && cursor.on_groups {
+        // A press on a group opens it, as clicking it does.
+        cursor.on_groups = false;
+        cursor.preset = None;
+    } else if input.enter || input.load {
+        let list = group_presets(ctx, deck);
+        let preset = cursor
+            .preset
+            .and_then(|i| list.iter().find(|(j, _)| *j == i))
+            .map(|(_, p)| p.clone());
+        STATE.with_borrow_mut(|s| s.cursor = None);
+        return match preset {
+            Some(p) => ctx.load(deck, &p).map(|_| true),
+            None => Ok(true),
+        };
+    }
+    if input.moves != 0 {
+        if cursor.on_groups {
+            STATE.with_borrow_mut(|s| {
+                let at = s
+                    .picker_groups
+                    .iter()
+                    .position(|g| *g == s.picker_group)
+                    .unwrap_or(0) as i64;
+                let last = s.picker_groups.len() as i64 - 1;
+                if last >= 0 {
+                    let row = (at + input.moves).clamp(0, last) as usize;
+                    s.picker_group = s.picker_groups[row].clone();
+                }
+            });
+            cursor.preset = None;
+        } else {
+            let list = group_presets(ctx, deck);
+            if !list.is_empty() {
+                let n = list.len() as i64;
+                let from = cursor
+                    .preset
+                    .and_then(|i| list.iter().position(|(j, _)| *j == i))
+                    .or_else(|| {
+                        let current = ctx.current(deck)?;
+                        list.iter().position(|(_, p)| *p == current)
+                    });
+                let at = match from {
+                    Some(i) => (i as i64 + input.moves).rem_euclid(n),
+                    None if input.moves > 0 => input.moves - 1,
+                    None => n + input.moves,
+                }
+                .clamp(0, n - 1);
+                cursor.preset = Some(list[at as usize].0);
+            }
+        }
+    }
+    STATE.with_borrow_mut(|s| s.cursor = Some(cursor));
+    Ok(true)
+}
+
+/// Set on `[BrowseFocus]` while the preset picker has the focus, so
+/// controllers following the focus browse presets (the browser clears it
+/// when the DJ goes back to the library).
+pub const FOCUS_ON_PRESETS: &str = "presets";
+
+/// Gives the focus to the presets, for controllers following it.
+fn focus_presets(ctx: &Ctx) {
+    use opendj_controllers::browse::Target;
+    ctx.registry
+        .free(Target::Focus.group(), FOCUS_ON_PRESETS)
+        .set(1.0);
+}
+
+/// Shows a controller's preset cursor in the deck's preset box and the
+/// picker.
+fn show_cursor(app: &AppWindow) {
+    let ui = app.global::<PresetUi>();
+    let (deck, on_groups, preset) = STATE.with_borrow(|s| match &s.cursor {
+        Some(c) => (
+            c.deck as i32,
+            c.on_groups,
+            c.preset.map_or(-1, |i| i as i32),
+        ),
+        None => (-1, false, -1),
+    });
+    let text = cursor_text().map(|(_, t)| t).unwrap_or_default();
+    ui.set_cursor_deck(deck);
+    ui.set_cursor_name(text.into());
+    ui.set_cursor_on_groups(on_groups);
+    ui.set_picker_cursor(if on_groups { -1 } else { preset });
+}
+
+/// What a controller's preset cursor is on, for screens and the deck's
+/// preset box: a group's name in the groups column, else a preset's.
+fn cursor_text() -> Option<(usize, String)> {
+    STATE.with_borrow(|s| {
+        let c = s.cursor.as_ref()?;
+        let text = if c.on_groups {
+            let g = s.picker_group.as_str();
+            if g.is_empty() { "All" } else { g }.to_string()
+        } else {
+            s.presets.get(c.preset?)?.name.clone()
+        };
+        Some((c.deck, text))
+    })
+}
+
 /// The instrument deck's presets, in the order PRESET ▲/▼ step through
 /// them.
 fn instrument_presets(ctx: &Ctx) -> Vec<Preset> {
@@ -1479,6 +1708,36 @@ pub fn follow_controllers(app: &AppWindow) -> slint::Timer {
             let (next, prev) = (take("preset_next"), take("preset_prev"));
             let (load, instrument) = (take("preset_load"), take("instrument_load"));
             let mut acted = false;
+            // Controllers browsing presets: those set to them, and those
+            // following the focus while the preset picker has it.
+            {
+                use opendj_controllers::browse::Target;
+                let mut input = BrowseInput::take(&ctx, Target::Instrument.group());
+                if ctx.value(Target::Focus.group(), FOCUS_ON_PRESETS) > 0.5 {
+                    let focus = BrowseInput::take(&ctx, Target::Focus.group());
+                    input.moves += focus.moves;
+                    input.steps += focus.steps;
+                    input.columns += focus.columns;
+                    input.enter |= focus.enter;
+                    input.back |= focus.back;
+                    input.load |= focus.load;
+                }
+                if let Some(app) = weak.upgrade() {
+                    match browse(&ctx, &app, &input) {
+                        Ok(changed) => acted |= changed,
+                        Err(e) => ctx.engine.alert(format!("Preset: {e}.")),
+                    }
+                }
+                let idle = STATE.with_borrow(|s| {
+                    s.cursor
+                        .as_ref()
+                        .is_some_and(|c| c.since.elapsed() > CURSOR_IDLE)
+                });
+                if idle {
+                    STATE.with_borrow_mut(|s| s.cursor = None);
+                    acted = true;
+                }
+            }
             // A hardware synth steps its own presets.
             let hardware = ctx.value(INSTRUMENT, "hardware") > 0.5;
             let result = if hardware && (next > 0 || prev > 0) {
@@ -1520,6 +1779,8 @@ pub fn follow_controllers(app: &AppWindow) -> slint::Timer {
             if acted {
                 if let Some(app) = weak.upgrade() {
                     show(&app);
+                    show_picker(&app);
+                    show_cursor(&app);
                     crate::instruments::presets_changed(&app);
                 }
             }
@@ -1549,7 +1810,7 @@ pub fn follow_controllers(app: &AppWindow) -> slint::Timer {
             };
             let mut texts = vec![
                 ("name".to_string(), name),
-                ("preset".to_string(), preset),
+                ("preset".to_string(), preset.clone()),
                 (
                     "instruments".to_string(),
                     STATE.with_borrow(|s| {
@@ -1569,6 +1830,11 @@ pub fn follow_controllers(app: &AppWindow) -> slint::Timer {
                         .join("\n"),
                 ),
             ];
+            // The item under the cursor of controllers browsing presets.
+            let item = cursor_text()
+                .map(|(_, t)| t)
+                .unwrap_or_else(|| preset.clone());
+            texts.push(("item".into(), item));
             let params = ctx.engine.instrument_parameters();
             for k in 0..opendj_engine::inputs::INSTRUMENT_PARAMETERS {
                 texts.push((
@@ -1577,8 +1843,16 @@ pub fn follow_controllers(app: &AppWindow) -> slint::Timer {
                 ));
             }
             if texts != shown {
+                use opendj_controllers::browse::Target;
                 for (key, text) in &texts {
-                    set_text(INSTRUMENT, key, text);
+                    if key == "item" {
+                        set_text(Target::Instrument.group(), key, text);
+                        if ctx.value(Target::Focus.group(), FOCUS_ON_PRESETS) > 0.5 {
+                            set_text(Target::Focus.group(), key, text);
+                        }
+                    } else {
+                        set_text(INSTRUMENT, key, text);
+                    }
                 }
                 shown = texts;
             }
