@@ -58,7 +58,8 @@ The eight hot cues are blue, green, yellow, orange, red, pink, purple and
 teal, and show in the same color on the waveform. A pad shows its cue's
 time, such as **0:32**; a saved loop shows **Loop** before it. Hot cues from VirtualDJ come in with their names
 and colors, and are written to the stick in a
-[USB export](usb-export.md).
+[USB export](usb-export.md). Players have eight hot cues, so hot cues 9–16 go
+to the stick as memory cues.
 
 ## Slicer
 

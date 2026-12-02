@@ -389,6 +389,8 @@ fn deck_function(key: &str, target: &str) -> Function {
         "talkover" => ("Mic & aux", "Talk over"),
         "pad_panel" => ("Pads", "Pad mode"),
         "pad_tab" => ("Pads", "Pad tab"),
+        "hotcue_page" => ("Pads", "Hot cue bank"),
+        "sampler_page" => ("Pads", "Sampler bank"),
         "slicer_enabled" => ("Pads", "Slicer on"),
         k if k.starts_with("pad_slot_") => ("Pads", "Pad tab page"),
         "waveform_zoom" => ("View", "Waveform zoom"),

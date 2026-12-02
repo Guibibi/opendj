@@ -26,7 +26,7 @@ struct Params {
     mid_color: vec4<f32>,
     high_color: vec4<f32>,
     background: vec4<f32>,
-    hotcues: array<vec4<f32>, 2>,      // 8 hotcue positions in slices, < 0 = unset
+    hotcues: array<vec4<f32>, 4>,      // 16 hotcue positions in slices, < 0 = unset
     grid_start: vec4<f32>,             // where each tempo section starts, in slices
     grid_beat: vec4<f32>,              // its beat length in slices
     grid_index: vec4<f32>,             // its first beat's place in the bar (0 = bar line)
@@ -1324,13 +1324,14 @@ fn fs_main(@builtin(position) frag: vec4<f32>) -> @location(0) vec4<f32> {
     }
 
     // Hotcues: a coloured line with a flag at the top.
-    for (var h = 0; h < 8; h = h + 1) {
+    for (var h = 0; h < 16; h = h + 1) {
         let pos = p.hotcues[h / 4][h % 4];
         if (pos >= 0.0 && y < wave_h && p.style != 2u) {
             let hx = bin_x(pos);
             let in_flag = x >= hx - 0.5 && x <= hx + 7.0 * k && y <= 7.0 * k;
             let a = max(line(x, hx, 0.5 * k), select(0.0, 1.0, in_flag));
-            color = over(color, HOTCUE_COLORS[h], a * 0.95);
+            // Hot cues 9-16 take 1-8's colors, as on the pads.
+            color = over(color, HOTCUE_COLORS[h % 8], a * 0.95);
         }
     }
 

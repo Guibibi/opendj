@@ -7278,6 +7278,36 @@ mod tests {
         assert!(c("loop_enabled").get_bool());
     }
 
+    /// Hot cues 9 to 16 (bank B) load with the track and play like 1 to 8.
+    #[test]
+    fn hot_cues_nine_to_sixteen() {
+        let (reg, mut engine, mut input) = setup();
+        let c = |k: &str| reg.get("[Channel1]", k).unwrap();
+        let mut t = (*short_track(120.0, 10.0)).clone();
+        t.info.hotcues = vec![Hotcue {
+            number: 11,
+            seconds: 6.0,
+            name: "Vocal".into(),
+            end: None,
+            color: None,
+        }];
+        load(&mut input, 0, Arc::new(t));
+        run(&mut engine, 0.02);
+        assert!(c("hotcue_12_enabled").get_bool());
+        assert_eq!(c("hotcue_12_position").get(), 6.0);
+        assert_eq!(c("hotcue_page").get(), 0.0);
+        c("hotcue_12_activate").set_bool(true);
+        c("hotcue_12_activate").set_bool(false);
+        run(&mut engine, 0.1);
+        let at = engine.decks[0].seconds();
+        assert!((6.0..6.5).contains(&at), "at {at}");
+        // An empty pad in bank B sets its cue at the play position.
+        c("hotcue_16_activate").set_bool(true);
+        c("hotcue_16_activate").set_bool(false);
+        run(&mut engine, 0.02);
+        assert!(c("hotcue_16_enabled").get_bool());
+    }
+
     #[test]
     fn a_hot_cue_outside_the_loop_ends_it() {
         let (reg, mut engine, mut input) = setup();

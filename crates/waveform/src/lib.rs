@@ -145,7 +145,8 @@ pub struct Frame {
     /// Where a loop being marked out starts (after loop in, before loop
     /// out); drawn up to the play position.
     pub loop_marking: Option<f64>,
-    pub hotcues: [Option<f64>; 8],
+    /// Hot cues 1 to 16.
+    pub hotcues: [Option<f64>; 16],
     /// Where the silent playhead is while slip mode holds the track
     /// elsewhere; drawn as a ghost play line.
     pub slip: Option<f64>,
@@ -307,7 +308,7 @@ struct Params {
     mid_color: [f32; 4],
     high_color: [f32; 4],
     background: [f32; 4],
-    hotcues: [[f32; 4]; 2],
+    hotcues: [[f32; 4]; 4],
     grid_start: [f32; 4],
     grid_beat: [f32; 4],
     grid_index: [f32; 4],
@@ -1176,7 +1177,7 @@ impl WaveformView {
             mid_color: self.palette.mid,
             high_color: self.palette.high,
             background: self.palette.background,
-            hotcues: [[-1.0; 4]; 2],
+            hotcues: [[-1.0; 4]; 4],
             grid_start: [0.0; 4],
             grid_beat: [0.0; 4],
             grid_index: [0.0; 4],

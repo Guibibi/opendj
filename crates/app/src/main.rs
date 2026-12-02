@@ -22,7 +22,7 @@ use opendj_engine::vocals::Levels;
 use opendj_engine::{
     deck_group, deck_outputs_split, default_output_device, effect_group, output_devices,
     sample_library, AudioEngine, AudioSetup, Role, Route, Source, Track, VisualPositions, Waveform,
-    AVAILABLE_EFFECTS, COLOR_FX, EFFECTS_PER_UNIT, NUM_DECKS, WAVEFORM_RATE,
+    AVAILABLE_EFFECTS, COLOR_FX, EFFECTS_PER_UNIT, NUM_DECKS, NUM_HOTCUES, WAVEFORM_RATE,
 };
 use opendj_library::Library;
 use opendj_plugins::source::{QueryKind, SourceQuery};
@@ -2980,7 +2980,7 @@ impl Decks {
                 bpmlock: c("bpmlock"),
                 pitch: c("pitch"),
                 key: c("key"),
-                hotcues: (1..=8)
+                hotcues: (1..=NUM_HOTCUES)
                     .map(|n| {
                         (
                             c(&format!("hotcue_{n}_enabled")),
@@ -3376,7 +3376,7 @@ impl Gpu {
             cue: None,
             loop_range: None,
             loop_marking: None,
-            hotcues: [None; 8],
+            hotcues: [None; NUM_HOTCUES],
             slip: None,
             gain: 1.0,
             phrases,

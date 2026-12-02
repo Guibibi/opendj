@@ -1650,7 +1650,7 @@ function renderOverview(w) {
   }
   return c;
 }
-function cueColor(i) { const t = decks.tracks[dk], info = t && t.cues.find(x => x.n === i); return (info && info.color) || PAD_COLORS[i]; }
+function cueColor(i) { const t = decks.tracks[dk], info = t && t.cues.find(x => x.n === i); return (info && info.color) || PAD_COLORS[i % 8]; }
 function frame(at) {
   requestAnimationFrame(frame);
   if (tab !== "deck" || !authed) return;

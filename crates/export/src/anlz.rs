@@ -32,7 +32,8 @@ pub struct TrackAnalysis<'a> {
     pub beats: Vec<Beat>,
     /// Tempo for working out loop lengths in beats; 0 when unknown.
     pub bpm: f64,
-    /// Hot cues (numbers 0..8) and memory cues; others are left out.
+    /// Hot cues and memory cues. Hot cues past H (9 to 16) go out as
+    /// memory cues.
     pub cues: &'a [Hotcue],
     pub waveforms: Waveforms,
     /// MPEG audio frames of an MP3, for the seek section.
@@ -114,9 +115,15 @@ pub fn colour_id(color: Option<u32>) -> i64 {
     })
 }
 
+/// A memory cue on the player: a memory cue, or a hot cue past H, which
+/// the players have no pad for.
+fn as_memory(c: &Hotcue) -> bool {
+    c.is_memory() || c.number >= HOT_CUES
+}
+
 /// The hot cue's number on the player: 1 for A up to 8 for H, 0 for a memory cue.
 fn hot_number(c: &Hotcue) -> u32 {
-    if c.is_memory() {
+    if as_memory(c) {
         0
     } else {
         c.number as u32 + 1
@@ -250,14 +257,11 @@ fn empty_extended_grid() -> Vec<u8> {
 }
 
 /// Hot cues A to H, by letter, and memory cues by time. Hot cues past H
-/// don't fit on a player and are left out.
+/// (9 to 16) have no pad on a player, so they join the memory cues.
 fn split(cues: &[Hotcue]) -> (Vec<&Hotcue>, Vec<&Hotcue>) {
-    let mut hot: Vec<&Hotcue> = cues
-        .iter()
-        .filter(|c| !c.is_memory() && c.number < HOT_CUES)
-        .collect();
+    let mut hot: Vec<&Hotcue> = cues.iter().filter(|c| !as_memory(c)).collect();
     hot.sort_by_key(|c| c.number);
-    let mut memory: Vec<&Hotcue> = cues.iter().filter(|c| c.is_memory()).collect();
+    let mut memory: Vec<&Hotcue> = cues.iter().filter(|c| as_memory(c)).collect();
     memory.sort_by(|a, b| a.seconds.total_cmp(&b.seconds));
     (hot, memory)
 }
@@ -425,6 +429,23 @@ mod tests {
         let bytes = std::fs::read(dir.path().join("ANLZ0000.DAT")).unwrap();
         let pcob = hex("50434f420000001800000050000000000000000100000000504350540000001c00000038000000000000000000010000ffffffff010003e80000060bffffffff00000000000000000000000000000000");
         assert!(find(&bytes, &pcob));
+    }
+
+    /// Hot cues 9 to 16 have no pad on a player: they go out as memory
+    /// cues, in time order with the others.
+    #[test]
+    fn hot_cues_past_h_become_memory_cues() {
+        let cues = [
+            cue(0, 4.0),
+            cue(8, 2.0),
+            cue(15, 9.0),
+            cue(opendj_engine::track::MEMORY_CUE, 6.0),
+        ];
+        let (hot, memory) = split(&cues);
+        assert_eq!(hot.iter().map(|c| c.number).collect::<Vec<_>>(), [0]);
+        let times: Vec<_> = memory.iter().map(|c| c.seconds).collect();
+        assert_eq!(times, [2.0, 6.0, 9.0]);
+        assert!(memory.iter().all(|c| hot_number(c) == 0));
     }
 
     #[test]
