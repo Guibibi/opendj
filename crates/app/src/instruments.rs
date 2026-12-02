@@ -6,7 +6,7 @@
 //! engine does the rest (`[ChannelN],live_input`, `[GrooveN],enabled`).
 
 use std::cell::RefCell;
-use std::collections::HashSet;
+use std::collections::{HashMap, HashSet};
 
 use slint::{ComponentHandle, DataTransfer, ModelRc, SharedString, VecModel};
 
@@ -80,6 +80,10 @@ struct State {
     /// The hardware synths: id, name, maker, and whether its MIDI port is
     /// there now.
     synths: Vec<Synth>,
+    /// The format the Jam column shows a plugin ticked in two or more
+    /// formats in, by its name, when picked on its row (else
+    /// [`PREFERRED_FORMAT`]'s).
+    formats: HashMap<String, String>,
 }
 
 /// A hardware synth as the Jam list shows it.
@@ -124,7 +128,9 @@ fn remember(recent: &mut Vec<String>, key: String) {
 
 struct Plugin {
     key: String,
-    name: String,
+    /// Its own name (a picker adds the format when two are ticked; the
+    /// column shows one row instead).
+    base: String,
     maker: String,
     format: &'static str,
     kind: &'static str,
@@ -136,12 +142,80 @@ thread_local! {
             .as_array()
             .map(|a| a.iter().filter_map(|k| k.as_str().map(String::from)).collect())
             .unwrap_or_default(),
+        formats: crate::settings::load()[ROW_FORMATS]
+            .as_object()
+            .map(|m| {
+                m.iter()
+                    .filter_map(|(k, v)| Some((k.clone(), v.as_str()?.to_string())))
+                    .collect()
+            })
+            .unwrap_or_default(),
         recent: crate::settings::load()["instruments_recent"]
             .as_array()
             .map(|a| a.iter().filter_map(|k| k.as_str().map(String::from)).collect())
             .unwrap_or_default(),
         ..State::default()
     });
+}
+
+/// Settings keys: the plugin format the Jam column prefers (Settings ›
+/// Plugins › Instruments), and the formats picked on its rows.
+pub const PREFERRED_FORMAT: &str = "plugin_format";
+const ROW_FORMATS: &str = "jam_plugin_formats";
+/// The formats to prefer, in Settings' order; VST3 unless one is set.
+pub const FORMATS: [&str; 3] = ["CLAP", "VST3", "AU"];
+const DEFAULT_FORMAT: &str = "VST3";
+
+/// The preferred format, from settings.
+pub fn preferred_format() -> String {
+    crate::settings::load()[PREFERRED_FORMAT]
+        .as_str()
+        .filter(|f| FORMATS.contains(f))
+        .unwrap_or(DEFAULT_FORMAT)
+        .to_string()
+}
+
+/// The ticked plugins by plugin: indexes into `State::plugins` of one
+/// plugin ticked in several formats, in the list's order.
+fn plugin_groups(s: &State) -> Vec<Vec<usize>> {
+    let mut groups: Vec<(String, Vec<usize>)> = Vec::new();
+    for (i, p) in s.plugins.iter().enumerate() {
+        let id = format!("{}\u{0}{}", p.base.to_lowercase(), p.maker.to_lowercase());
+        match groups.iter_mut().find(|(g, _)| *g == id) {
+            Some((_, list)) => list.push(i),
+            None => groups.push((id, vec![i])),
+        }
+    }
+    groups.into_iter().map(|(_, list)| list).collect()
+}
+
+/// The one of `group` the column shows: the format picked on its row, else
+/// the preferred one, else the first.
+fn shown_of(s: &State, group: &[usize], preferred: &str) -> usize {
+    let has = |format: &str| {
+        group
+            .iter()
+            .copied()
+            .find(|&i| s.plugins[i].format == format)
+    };
+    let picked = s.plugins.get(group[0]).and_then(|p| s.formats.get(&p.base));
+    picked
+        .and_then(|f| has(f))
+        .or_else(|| has(preferred))
+        .unwrap_or(group[0])
+}
+
+/// The plugins the column hides: the other formats of one it shows.
+fn hidden_plugins(s: &State) -> HashSet<usize> {
+    let preferred = preferred_format();
+    plugin_groups(s)
+        .iter()
+        .filter(|g| g.len() > 1)
+        .flat_map(|g| {
+            let shown = shown_of(s, g, &preferred);
+            g.iter().copied().filter(move |&i| i != shown)
+        })
+        .collect()
 }
 
 /// Where the Mixer's line sits in `State::routes`: one past the engine's
@@ -245,6 +319,24 @@ pub fn install(app: &AppWindow) {
                 keep_subtypes(s);
             }
         })
+    });
+    let weak = app.as_weak();
+    ui.on_pick_format(move |index, format| {
+        // The row stays where it is, and selected.
+        STATE.with_borrow_mut(|s| {
+            if let Some(p) = usize::try_from(index).ok().and_then(|i| s.plugins.get(i)) {
+                s.formats.insert(p.base.clone(), format.to_string());
+                let map: serde_json::Map<String, serde_json::Value> = s
+                    .formats
+                    .iter()
+                    .map(|(k, v)| (k.clone(), serde_json::json!(v)))
+                    .collect();
+                crate::settings::set(ROW_FORMATS, serde_json::Value::Object(map));
+            }
+        });
+        if let Some(app) = weak.upgrade() {
+            refresh(&app);
+        }
     });
     let weak = app.as_weak();
     ui.on_clear_filters(move || update(&weak, |s| s.picks.clear()));
@@ -399,10 +491,9 @@ pub fn show_plugins(app: &AppWindow, instruments: &[Found], names: &[String]) {
     STATE.with_borrow_mut(|s| {
         s.plugins = instruments
             .iter()
-            .zip(names)
-            .map(|(f, name)| Plugin {
+            .map(|f| Plugin {
                 key: f.key.clone(),
-                name: name.clone(),
+                base: f.name.clone(),
                 maker: f.vendor.clone(),
                 format: f.format,
                 kind: plugin_kind(&f.features),
@@ -582,22 +673,39 @@ fn entries(s: &State) -> Vec<Entry> {
             built_in(LOOPER, "Looper", "Looper", TINT_TOOLS),
             built_in(REMIX, "Remix", "Remix effects", TINT_TOOLS),
         ];
-        out.extend(s.plugins.iter().enumerate().map(|(i, p)| Entry {
-            item: LiveItem {
-                kind: PLUGIN,
-                index: i as i32,
-                name: p.name.as_str().into(),
-                r#type: p.kind.into(),
-                maker: p.maker.as_str().into(),
-                format: p.format.into(),
-                tint: plugin_tint(p),
-                ..LiveItem::default()
-            },
-            facets: vec![
-                vec![KINDS[plugin_tint(p) as usize].into()],
-                vec![maker(p).into()],
-            ],
-        }));
+        let preferred = preferred_format();
+        let groups = plugin_groups(s);
+        out.extend(
+            groups
+                .iter()
+                .map(|g| {
+                    let i = shown_of(s, g, &preferred);
+                    (i, &s.plugins[i], g)
+                })
+                .map(|(i, p, g)| Entry {
+                    item: LiveItem {
+                        kind: PLUGIN,
+                        index: i as i32,
+                        name: p.base.as_str().into(),
+                        formats: ModelRc::new(VecModel::from(if g.len() > 1 {
+                            g.iter()
+                                .map(|&j| SharedString::from(s.plugins[j].format))
+                                .collect::<Vec<_>>()
+                        } else {
+                            Vec::new()
+                        })),
+                        r#type: p.kind.into(),
+                        maker: p.maker.as_str().into(),
+                        format: p.format.into(),
+                        tint: plugin_tint(p),
+                        ..LiveItem::default()
+                    },
+                    facets: vec![
+                        vec![KINDS[plugin_tint(p) as usize].into()],
+                        vec![maker(p).into()],
+                    ],
+                }),
+        );
         out.extend(s.synths.iter().enumerate().map(|(i, h)| Entry {
             item: LiveItem {
                 kind: HARDWARE,
@@ -638,9 +746,15 @@ fn entries(s: &State) -> Vec<Entry> {
         }));
         out
     } else {
+        // A plugin's own presets once, from the format shown.
+        let hidden: HashSet<&str> = hidden_plugins(s)
+            .into_iter()
+            .map(|i| s.plugins[i].key.as_str())
+            .collect();
         s.presets
             .iter()
             .enumerate()
+            .filter(|(_, p)| !(p.from_plugin && hidden.contains(p.instrument.as_str())))
             .map(|(i, p)| {
                 let plugin = plugin_by_key(&p.instrument);
                 let (maker_name, tint) = if p.instrument == GROOVE {
@@ -876,7 +990,7 @@ fn keep_subtypes(s: &mut State) {
 }
 
 /// Shows the column and the list again from the state.
-fn refresh(app: &AppWindow) {
+pub(crate) fn refresh(app: &AppWindow) {
     let ui = app.global::<InstrumentsUi>();
     let found = presets::all();
     STATE.with_borrow_mut(|s| {
@@ -1132,7 +1246,7 @@ mod tests {
     fn state(view: i32) -> State {
         let plugin = |name: &str, maker: &str, kind: &'static str| Plugin {
             key: format!("clap:{name}"),
-            name: name.into(),
+            base: name.into(),
             maker: maker.into(),
             format: "CLAP",
             kind,
@@ -1350,6 +1464,29 @@ mod tests {
         keep_subtypes(&mut s);
         assert!(s.picks[SUBTYPE].is_empty());
         assert_eq!(names(&s), ["Four Floor"]);
+    }
+
+    #[test]
+    fn a_plugin_in_two_formats_shows_once_in_the_format_picked() {
+        let mut s = state(INSTRUMENTS);
+        s.plugins.push(Plugin {
+            key: "vst3:Vital".into(),
+            format: "VST3",
+            ..Plugin {
+                key: String::new(),
+                base: "Vital".into(),
+                maker: "Vital Audio".into(),
+                format: "",
+                kind: "Synth",
+            }
+        });
+        let groups = plugin_groups(&s);
+        let vital = groups.iter().find(|g| g.len() == 2).unwrap();
+        assert_eq!(vital, &vec![1, 4]);
+        assert_eq!(shown_of(&s, vital, "VST3"), 4, "the preferred format");
+        assert_eq!(shown_of(&s, vital, "AU"), 1, "else the first");
+        s.formats.insert("Vital".into(), "CLAP".into());
+        assert_eq!(shown_of(&s, vital, "VST3"), 1, "the one picked on its row");
     }
 
     #[test]

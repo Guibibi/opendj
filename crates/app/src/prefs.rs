@@ -3319,6 +3319,15 @@ impl Prefs {
                 settings::set("grid_mode", json!(m.name()));
                 opendj_engine::gridfit::set_default_mode(m);
             }
+            crate::instruments::PREFERRED_FORMAT => {
+                let Some(&f) = plugins::offered_formats().get(index) else {
+                    return;
+                };
+                settings::set(crate::instruments::PREFERRED_FORMAT, json!(f));
+                if let Some(app) = self.app.upgrade() {
+                    crate::instruments::refresh(&app);
+                }
+            }
             "beat_detector" => {
                 let on = index == 1;
                 settings::set("neural_beats", json!(on));

@@ -23,8 +23,15 @@ The filter menus SHALL be, in order, Sound type, Genre, Style, Character, Instru
 - **THEN** its header shows only its name
 
 ### Requirement: Loading from the column
-Clicking a row SHALL load it on the deck the plugin panel shows, or the selected deck when no panel shows; double-clicking SHALL load it on a free deck; dragging it onto a deck SHALL load it there.
+Clicking a row SHALL select it; double-clicking SHALL load it on a free deck; dragging it onto a deck SHALL load it there.
 
-#### Scenario: Swapping the panel's preset
-- **WHEN** the plugin panel shows deck A's instrument and a preset row is clicked
-- **THEN** deck A plays that preset and the panel shows it
+#### Scenario: Double-click
+- **WHEN** a preset row is double-clicked and deck B is free
+- **THEN** deck B plays that preset
+
+### Requirement: One row per plugin
+A plugin ticked in more than one format SHALL show as one row, in the format picked on its row, else the preferred format from Settings › Plugins › Instruments (VST3 unless set), and its own presets SHALL list once, from that format. The selected row SHALL offer its formats to pick from.
+
+#### Scenario: Plugin in two formats
+- **WHEN** Pigments is ticked as VST3 and AU and VST3 is preferred
+- **THEN** the Instruments list shows one Pigments row, and selecting it shows VST3 and AU to pick

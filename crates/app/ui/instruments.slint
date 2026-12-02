@@ -79,6 +79,9 @@ export struct LiveItem {
     tint: int,
     // Starred with ☆ on its row.
     starred: bool,
+    // A plugin ticked in two or more formats: each (CLAP, VST3, AU), to
+    // pick from on its row while selected; empty otherwise.
+    formats: [string],
 }
 
 // A value in one of the Jam column's filter menus, with how many rows have
@@ -305,6 +308,8 @@ export global InstrumentsUi {
     callback toggle-facet(facet: int);
     // Picks `value` in menu `facet`, or takes it off.
     callback toggle-value(facet: int, value: string);
+    // Shows plugin `index`'s row in `format`, one of its `formats`.
+    callback pick-format(index: int, format: string);
     callback clear-filters();
     // Stars the item (kind and index as `drop`), or takes its star off.
     callback toggle-star(kind: int, index: int);
@@ -857,6 +862,32 @@ component JamRow inherits Rectangle {
                 vertical-alignment: center;
                 overflow: elide;
                 horizontal-stretch: 1;
+            }
+        }
+        // The formats a plugin is ticked in, on its row while selected.
+        if selected && item.formats.length > 1: HorizontalLayout {
+            spacing: 2px;
+            alignment: center;
+            for f in item.formats: VerticalLayout {
+                alignment: center;
+                Rectangle {
+                    height: 16px;
+                    width: format-label.preferred-width + 8px;
+                    border-radius: 3px;
+                    background: f == item.format ? Theme.on-row-selection : format-ta.has-hover ? Theme.on-row-selection.with-alpha(0.25) : transparent;
+                    border-width: 1px;
+                    border-color: Theme.on-row-selection.with-alpha(0.6);
+                    format-label := Text {
+                        text: f;
+                        color: f == item.format ? Theme.selection : Theme.on-row-selection;
+                        font-size: 9.5px;
+                        font-weight: 700;
+                    }
+                    format-ta := TouchArea {
+                        mouse-cursor: pointer;
+                        clicked => { InstrumentsUi.pick-format(item.index, f); }
+                    }
+                }
             }
         }
         if decks != "": VerticalLayout {
