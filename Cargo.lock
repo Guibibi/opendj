@@ -8145,6 +8145,7 @@ dependencies = [
  "objc2-app-kit 0.3.2",
  "objc2-foundation 0.3.2",
  "opendj-broadcast",
+ "opendj-coach",
  "opendj-control",
  "opendj-controllers",
  "opendj-engine",
@@ -8194,6 +8195,13 @@ dependencies = [
  "serde",
  "serde_json",
  "webpki-roots",
+]
+
+[[package]]
+name = "opendj-coach"
+version = "0.9.6-dev"
+dependencies = [
+ "opendj-engine",
 ]
 
 [[package]]

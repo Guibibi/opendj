@@ -95,7 +95,7 @@ pub(super) struct InfoState {
     looked_up: HashSet<String>,
     /// Look up online for the track shown: where it is in `library`, and
     /// what comes back.
-    lookup: Option<(usize, Receiver<Result<Found, Miss>>)>,
+    pub(super) lookup: Option<(usize, Receiver<Result<Found, Miss>>)>,
     /// Right-click "Fetch Info & Cover Art": after metadata lookup completes,
     /// search covers using the resolved Artist/Title and auto-embed the best
     /// cover if the track has none (or open the cover picker if it already has one).

@@ -1,0 +1,9 @@
+[package]
+name = "opendj-coach"
+description = "Interactive DJ Coach lessons, skill drills, briefings, and real-time mix scoring engine"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[dependencies]
+opendj-engine = { path = "../engine" }
