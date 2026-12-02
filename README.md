@@ -107,5 +107,7 @@ Mixxx.
 ## Licence
 
 openDJ's source is GPL-2.0-or-later. Built copies are distributed under GPL-3.0,
-because the app uses [Slint](https://slint.dev). See [LICENSE](LICENSE) and
+because the app uses [Slint](https://slint.dev). An additional permission
+lets builds go out through app stores, such as openDJ Lite on the Mac App
+Store, while the source stays GPL. See [LICENSE](LICENSE) and
 [NOTICE](NOTICE). To report a security problem, see [SECURITY.md](SECURITY.md).
