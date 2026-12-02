@@ -1051,25 +1051,58 @@ component BeatStrip inherits Rectangle {
 }
 
 // The 2-Deck overview's phrase bar: a block per phrase with its name where
-// it fits, the playing one filled and the ones played faded.
+// it fits, the playing one filled and the ones played faded. A block
+// lightens under the pointer, and a click jumps to the start of its phrase.
+// On a paused deck, holding it plays from there until let go, then goes
+// back to the phrase's start, as a held hot cue does.
 component PhraseBar inherits Rectangle {
     in property <int> deck;
+    in property <string> group;
+    property <int> position-index: Controls.resolve(group, "playposition");
+    property <int> play-index: Controls.resolve(group, "play");
+    // Playing because a phrase is held.
+    property <bool> previewing;
     height: 14px;
     for b in PhraseBars.blocks: Rectangle {
+        property <bool> hover: pta.has-hover;
         visible: b.deck == deck;
         x: b.start * root.width;
         width: max(1px, (b.end - b.start) * root.width - 2px);
         border-radius: 2px;
-        background: b.color.with-alpha(b.current ? 0.9 : b.past ? 0.18 : 0.32);
+        // The playing phrase stands out: brighter, solid and outlined.
+        background: b.current ? b.color.brighter(hover ? 0.55 : 0.35)
+            : hover ? b.color.brighter(0.3).with-alpha(b.past ? 0.4 : 0.55)
+            : b.color.with-alpha(b.past ? 0.16 : 0.28);
+        border-width: b.current ? 1px : 0px;
+        border-color: Theme.text.with-alpha(0.7);
         Text {
             visible: parent.width > self.preferred-width + 10px;
             text: b.name;
-            color: b.current ? Theme.text : b.past ? b.color.with-alpha(0.8) : b.color.brighter(0.45);
+            color: b.current || hover ? Theme.text : b.past ? b.color.with-alpha(0.8) : b.color.brighter(0.45);
             font-size: 10px;
-            font-weight: 600;
+            font-weight: b.current ? 800 : 600;
             letter-spacing: 0.5px;
             horizontal-alignment: center;
             vertical-alignment: center;
+        }
+        pta := TouchArea {
+            mouse-cursor: pointer;
+            pointer-event(e) => {
+                if e.button != PointerEventButton.left {
+                    return;
+                }
+                if e.kind == PointerEventKind.down {
+                    Controls.set-value(position-index, b.start);
+                    if Controls.value(play-index, Controls.tick) <= 0 {
+                        previewing = true;
+                        Controls.set-value(play-index, 1);
+                    }
+                } else if (e.kind == PointerEventKind.up || e.kind == PointerEventKind.cancel) && previewing {
+                    previewing = false;
+                    Controls.set-value(play-index, 0);
+                    Controls.set-value(position-index, b.start);
+                }
+            }
         }
     }
 }
@@ -1884,7 +1917,7 @@ export component Header inherits Rectangle {
             // counter, which shows and hides with the phrases.
             if beat-strip && PhraseView.visible && info.loaded: Rectangle {
                 height: 17px;
-                PhraseBar { y: 3px; deck: deck; }
+                PhraseBar { y: 3px; deck: deck; group: group; }
             }
             if beat-strip && BeatCounter.phase-meter: BeatStrip {
                 count: BeatCounter.decks[deck];

@@ -178,6 +178,9 @@ phrases (**Show/Hide** on the phrase colors).
 Under each 2-Deck overview, the phrase bar names each phrase (INTRO, DROP,
 BREAK…) in its color where the name fits; hover the overview for the
 others. The phrase playing now is filled, and the ones already played fade.
+Point at a phrase to light it up, and click it to jump to its start. On a
+paused deck, press and hold a phrase to hear it from its start: it plays
+until you let go, then goes back to the start, like holding a hot cue.
 
 ### Phase meter
 
