@@ -32,7 +32,11 @@ issue, and we can ship it from there.
   MIDI port name against each mapping's `<info><name>`
   (`match_mapping` in `crates/controllers/src/manager.rs`): every word of the
   port name has to appear in the mapping's name, and model numbers must
-  agree. Name the mapping so the port name fits it.
+  agree. Name the mapping so the port name fits it. A controller with two
+  ports that look alike (a keyboard's keys port beside its control port,
+  as on Akai's APCs) lists the ports its mapping is for in
+  `<info><ports><port>…</port></ports>`; then only those match, and the
+  other port is left to play instruments.
 - **Controls.** Scripts and bindings drive engine controls by group and key,
   `[Channel1],play`, `[EffectRack1_EffectUnit1],mix`. The full list of what
   openDJ has is `website/docs/supported-controls.txt` (the output of

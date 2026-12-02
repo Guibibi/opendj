@@ -340,6 +340,36 @@ impl Mapping {
         text(info, "name").map(str::to_string)
     }
 
+    /// The MIDI port names a mapping lists (`<info><ports><port>`, an
+    /// openDJ addition Mixxx ignores): it matches only those ports. Empty
+    /// for most mappings, which match by their name.
+    pub fn read_ports(path: &Path) -> Vec<String> {
+        if is_opendj_file(path) {
+            return Vec::new();
+        }
+        let Ok(xml) = std::fs::read_to_string(path) else {
+            return Vec::new();
+        };
+        // Most mappings have none: don't parse them for it.
+        if !xml.contains("<ports>") {
+            return Vec::new();
+        }
+        let Ok(doc) = parse_xml(&xml) else {
+            return Vec::new();
+        };
+        child(doc.root_element(), "info")
+            .and_then(|i| child(i, "ports"))
+            .map(|p| {
+                p.children()
+                    .filter(|n| n.has_tag_name("port"))
+                    .filter_map(|n| n.text())
+                    .map(|t| t.trim().to_string())
+                    .filter(|t| !t.is_empty())
+                    .collect()
+            })
+            .unwrap_or_default()
+    }
+
     /// Parses mapping XML; script files are looked up in `dir`.
     pub fn parse(xml: &str, dir: &Path) -> Result<Self, String> {
         let doc = parse_xml(xml).map_err(|e| e.to_string())?;
