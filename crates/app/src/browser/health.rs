@@ -1,4 +1,4 @@
-//! Collection Health in the browser (see [`opendj_library::health`]): a node in
+//! Library Health in the browser (see [`opendj_library::health`]): a node in
 //! the collection's tree with one node per check under it, the checks'
 //! page, and the fixes each check offers for its tracks.
 
@@ -67,7 +67,7 @@ enum Fix {
 impl Fix {
     fn label(self) -> &'static str {
         match self {
-            Fix::Remove => "Remove from collection",
+            Fix::Remove => "Remove from library",
             Fix::MarkMusic => "It's music",
             Fix::Relink => "Relink",
             Fix::Locate => "Find file…",
@@ -239,7 +239,7 @@ fn steps(check: Check) -> Vec<(Step, &'static str, &'static str)> {
             (
                 Fix(self::Fix::Remove),
                 "Remove them",
-                "Audiobooks and podcasts leave the collection. Files stay.",
+                "Audiobooks and podcasts leave the library. Files stay.",
             ),
             (Review, "Check each", "Mark any that are music after all."),
         ],
@@ -327,7 +327,7 @@ fn steps(check: Check) -> Vec<(Step, &'static str, &'static str)> {
     }
 }
 
-/// Collection Health's tree: the Overview, then each section's heading
+/// Library Health's tree: the Overview, then each section's heading
 /// with a node per check under it, then Ignored.
 pub(super) fn health_nodes() -> Vec<Node> {
     let mut nodes = vec![Node::new(
@@ -690,7 +690,7 @@ impl Browser {
         }
     }
 
-    /// A Collection Health area's Problem and Fix cells for `t`: what the
+    /// A Library Health area's Problem and Fix cells for `t`: what the
     /// listed check found, and what its first fix would do.
     pub(super) fn health_cells(&self, t: &Track) -> (String, String) {
         if matches!(self.current_shown(), Some(Contents::Ignored)) {
@@ -752,17 +752,17 @@ impl Browser {
                     .map_or_else(|| "Low bitrate".into(), |b| format!("{b} kb/s")),
                 "Find a better copy".into(),
             ),
-            Check::NotMusic => s("Audiobook or podcast", "Remove from collection"),
+            Check::NotMusic => s("Audiobook or podcast", "Remove from library"),
             Check::Stray if self.folders.is_set() => {
                 s("Outside the stage folders", "Move to In Prep")
             }
-            Check::Stray => s("Outside the stage folders", "Remove from collection"),
+            Check::Stray => s("Outside the stage folders", "Remove from library"),
             Check::Outside => s(
                 "Outside your music folders",
                 if self.folders.is_set() {
                     "Move to In Prep"
                 } else {
-                    "Remove from collection"
+                    "Remove from library"
                 },
             ),
             Check::Long => (
@@ -1230,9 +1230,9 @@ impl Browser {
             if groups == 1 { "it" } else { "them" },
         );
         s += match (quarantine.is_some(), moving) {
-            (false, _) => " Their files stay where they are: set your Play Ready folder in Settings › Collection to quarantine them.",
+            (false, _) => " Their files stay where they are: set your Play Ready folder in Settings › Library to quarantine them.",
             (true, true) => " Their files are in _Quarantine.",
-            (true, false) => " Their files go to _Quarantine once Move files is on in Settings › Collection.",
+            (true, false) => " Their files go to _Quarantine once Move files is on in Settings › Library.",
         };
         if failed > 0 {
             s += &format!(" {failed} couldn't be moved.");
@@ -1291,8 +1291,7 @@ impl Browser {
     fn quarantine_ids(&mut self, ids: Vec<usize>, take_out: bool) -> String {
         let date = chrono::Local::now().format("%Y-%m-%d").to_string();
         let Some(quarantine) = dupes::quarantine_dir(&self.folders, &date) else {
-            return "Set your Play Ready folder in Settings › Collection to quarantine tracks."
-                .into();
+            return "Set your Play Ready folder in Settings › Library to quarantine tracks.".into();
         };
         let moving = settings::move_files();
         let Some(db) = &mut self.db else {
@@ -1328,18 +1327,18 @@ impl Browser {
         self.read_pending_moves();
         self.reload_library();
         let mut s = if take_out {
-            format!("{} taken out of your collection.", tracks(n))
+            format!("{} taken out of your library.", tracks(n))
         } else {
             format!("The files of {}:", tracks(n))
         };
         s += match (take_out, moving) {
             (true, true) => " Their files are in _Quarantine.",
             (true, false) => {
-                " Their files go to _Quarantine once Move files is on in Settings › Collection."
+                " Their files go to _Quarantine once Move files is on in Settings › Library."
             }
             (false, true) => " moved to _Quarantine.",
             (false, false) => {
-                " they go to _Quarantine once Move files is on in Settings › Collection."
+                " they go to _Quarantine once Move files is on in Settings › Library."
             }
         };
         if failed > 0 {
@@ -1684,7 +1683,7 @@ impl Browser {
             .collect();
         cards.push(HealthCard {
             title: "Quarantine".into(),
-            about: "Tracks taken out of your collection: merged copies, quarantined and removed tracks. Bring back puts one back; a file in quarantine goes to In Prep. Files still in your folders can move to quarantine, out of the way.".into(),
+            about: "Tracks taken out of your library: merged copies, quarantined and removed tracks. Bring back puts one back; a file in quarantine goes to In Prep. Files still in your folders can move to quarantine, out of the way.".into(),
             count: self.removed as i32,
             detail: SharedString::new(),
             fixes: ModelRc::new(VecModel::from(fixes)),
@@ -1805,7 +1804,7 @@ impl Browser {
         ui.set_areas(ModelRc::new(VecModel::from(sections)));
     }
 
-    /// The check whose page is shown, while Collection Health is.
+    /// The check whose page is shown, while Library Health is.
     pub(super) fn shown_check(&self) -> Option<Check> {
         self.listed_check().filter(|_| self.health_view)
     }
@@ -2119,12 +2118,12 @@ impl Browser {
                 s + "."
             }
             Check::Stray if !self.folders.is_set() => {
-                "Set your stage folders in Settings › Collection first.".into()
+                "Set your stage folders in Settings › Library first.".into()
             }
             Check::Outside
                 if settings::music_folders().is_empty() && self.folders.all().is_empty() =>
             {
-                "Add a music folder in Settings › Collection first.".into()
+                "Add a music folder in Settings › Library first.".into()
             }
             _ => String::new(),
         }
@@ -2320,7 +2319,7 @@ impl Browser {
             Ok(n) => {
                 self.reload_library();
                 format!(
-                    "{} removed from your collection. The files are still there.",
+                    "{} removed from your library. The files are still there.",
                     tracks(n)
                 )
             }
@@ -2397,9 +2396,9 @@ impl Browser {
                     self.change_stage(&indices, Stage::Triage, None);
                 }
                 match indices.len() {
-                    0 => format!("{} back in your collection.", tracks(n)),
+                    0 => format!("{} back in your library.", tracks(n)),
                     m => format!(
-                        "{} back in your collection; {} out of quarantine into In Prep.",
+                        "{} back in your library; {} out of quarantine into In Prep.",
                         tracks(n),
                         tracks(m)
                     ),
@@ -2417,7 +2416,7 @@ impl Browser {
         self.health_status = match db.restore_tracks(None) {
             Ok(n) => {
                 self.reload_library();
-                format!("{} back in your collection.", tracks(n))
+                format!("{} back in your library.", tracks(n))
             }
             Err(e) => format!("Couldn't bring them back: {e}"),
         };
@@ -2681,7 +2680,7 @@ impl Browser {
         }
         let mut s = format!("Found {}.", tracks(n));
         if taken > 0 {
-            s += &format!(" {taken} matched a track your collection has already: see Duplicates.");
+            s += &format!(" {taken} matched a track your library has already: see Duplicates.");
         }
         s
     }
@@ -2720,7 +2719,7 @@ impl Browser {
     /// Tags long tracks "mix", in the first tag group.
     fn tag_mix(&mut self, indices: &[usize]) -> String {
         let Some(group) = opendj_library::query::group_at(0) else {
-            return "Make a tag group first, in Settings › Collection › Tags.".into();
+            return "Make a tag group first, in Settings › Library › Tags.".into();
         };
         let mut n = 0;
         for &i in indices {

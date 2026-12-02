@@ -266,16 +266,16 @@ impl<S: Server> SearchSource for ServerSource<S> {
     }
 }
 
-/// The settings every server source ends with: where Add to Collection
+/// The settings every server source ends with: where Add to Library
 /// puts files. The cache of played tracks has one size for every source,
 /// set in Settings › Sources.
 pub(crate) fn storage_settings(name: &str) -> Vec<Setting> {
     vec![Setting {
         key: DOWNLOAD_FOLDER,
         kind: SettingKind::Folder,
-        title: "Collection folder".into(),
+        title: "Library folder".into(),
         detail: format!(
-            "Where Add to Collection puts files. Left empty, Downloaded/{name} in your \
+            "Where Add to Library puts files. Left empty, Downloaded/{name} in your \
              music folder."
         ),
     }]

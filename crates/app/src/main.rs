@@ -2605,7 +2605,7 @@ fn sync_library(library_path: Option<PathBuf>, tx: std::sync::mpsc::Sender<Vec<A
                         Ok(Some(r)) => eprintln!(
                             "{}: {} tracks added, {} updated, {} matched to a copy already \
                              here; {} lists, folders and sessions ({} streamed tracks standing \
-                             in, {} already in the collection, {} entries without a file here \
+                             in, {} already in the library, {} entries without a file here \
                              left out)",
                             importer.id(),
                             r.added,
@@ -2647,7 +2647,7 @@ fn sync_library(library_path: Option<PathBuf>, tx: std::sync::mpsc::Sender<Vec<A
             Some(Err(e)) => {
                 eprintln!("can't update the library: {e}");
                 // The saved collection stays, as it was last time: the bare
-                // scan has no lists, stages or Collection Health.
+                // scan has no lists, stages or Library Health.
                 let saved = library_path
                     .as_deref()
                     .and_then(|p| Library::open(p).ok())

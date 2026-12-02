@@ -197,7 +197,7 @@ export global RailOrder {
     callback position(source: int, health: bool) -> int;
     callback moved(source: int, steps: int);
     // Where the knob or ↑ ↓ moved the rail's highlight to before that
-    // source opens (-1 Collection Health); -2 when nothing is pending.
+    // source opens (-1 Library Health); -2 when nothing is pending.
     in-out property <int> cursor: -2;
 }
 
@@ -678,7 +678,7 @@ export global FilesUi {
 
 // The stores source: switching to it from elsewhere, its search box, and
 // the purchase inbox.
-// One check on the Collection Health page.
+// One check on the Library Health page.
 export struct HealthCard {
     title: string,
     about: string,
@@ -765,7 +765,7 @@ export struct HealthReview {
     next: string,
 }
 
-// Collection Health: the checks' page and the bar over a check's tracks.
+// Library Health: the checks' page and the bar over a check's tracks.
 export global HealthUi {
     // The Overview: tracks, how many are clean and what holds that back,
     // the stages, and each section's checks.
@@ -797,14 +797,14 @@ export global HealthUi {
     // start, use, skip, ignore, edit, close, next.
     callback review-key(key: string);
     callback fix-sure();
-    // The tree shows Collection Health's checks, picked in the rail.
+    // The tree shows Library Health's checks, picked in the rail.
     in property <bool> view;
-    // Collection Health has a button in the rail; it can be hidden under
+    // Library Health has a button in the rail; it can be hidden under
     // the rail's "..." like the sources.
     in-out property <bool> rail-shown: true;
     // Shows the checks (true) or the collection again.
     callback show(on: bool);
-    // Collection Health's Overview is selected: its page shows instead of the list.
+    // Library Health's Overview is selected: its page shows instead of the list.
     in property <bool> overview;
     // The check whose tracks are listed (an index into `cards`), or -1.
     in property <int> check: -1;
@@ -847,7 +847,7 @@ export global HealthUi {
     callback tidy-lists();
 }
 
-// A problem in one of the DJ's lists, on Collection Health's Lists page.
+// A problem in one of the DJ's lists, on Library Health's Lists page.
 export struct ListIssueRow {
     name: string,
     problem: string,
@@ -857,7 +857,7 @@ export struct ListIssueRow {
     sure: bool,
 }
 
-// Collection Health's Lists page.
+// Library Health's Lists page.
 export global ListsUi {
     in property <bool> open;
     // Share of lists with nothing wrong, and that as words.
@@ -919,7 +919,7 @@ export struct GenreRow {
     alike: bool,
 }
 
-// A card on Collection Health's Tags page: the genres, or one tag group.
+// A card on Library Health's Tags page: the genres, or one tag group.
 export struct TagGroupCard {
     name: string,
     // Share of the collection's tracks with at least one.
@@ -1540,7 +1540,7 @@ component MatchMenu inherits PopupWindow {
             }
         }
         MenuSeparator {}
-        Text { text: "Match to a track in your collection"; color: Theme.text-dim; font-size: 12px; }
+        Text { text: "Match to a track in your library"; color: Theme.text-dim; font-size: 12px; }
         LineEdit {
             text <=> StreamMatch.query;
             placeholder-text: "Artist or title";
@@ -1554,7 +1554,7 @@ component MatchMenu inherits PopupWindow {
             }
         }
         if StreamMatch.candidates.length == 0: Text {
-            text: "Nothing in your collection matches.";
+            text: "Nothing in your library matches.";
             color: Theme.text-dim;
             font-size: 12px;
             height: 26px;
@@ -1562,7 +1562,7 @@ component MatchMenu inherits PopupWindow {
         }
         MenuSeparator {}
         if matched: MenuLine {
-            text: "Not in my collection";
+            text: "Not in my library";
             clicked => {
                 StreamMatch.none(track-row);
                 root.close();
@@ -2053,7 +2053,7 @@ component TrackMenu inherits PopupWindow {
             }
             if StoreUi.source == 1 && !FilesUi.in-collection(track-row): MenuLine {
                 icon: "plus";
-                text: "Add to Collection";
+                text: "Add to Library";
                 entered => { panel = 0; }
                 clicked => {
                     FilesUi.add-track(track-row);
@@ -2382,13 +2382,13 @@ component FolderIcon inherits Rectangle {
             background: Theme.text;
         }
     }
-    // Collection Health's Overview: the rail's Health icon.
+    // Library Health's Overview: the rail's Health icon.
     if kind == 12: Image {
         width: 18px;
         height: 18px;
         source: @image-url("icons/rail-health.svg");
     }
-    // Collection Health's Ignored: a hollow dot.
+    // Library Health's Ignored: a hollow dot.
     if kind == 22: Rectangle {
         x: 5px;
         y: 5px;
@@ -2520,7 +2520,7 @@ component SourceIcon inherits Rectangle {
     if kind == 12: Image { width: 22px; height: 22px; source: @image-url("icons/rail-instruments.svg"); }
 }
 
-// Collection Health in the rail: a first-aid cross, in pink.
+// Library Health in the rail: a first-aid cross, in pink.
 component HealthIcon inherits Rectangle {
     width: 30px;
     height: 30px;
@@ -2755,7 +2755,7 @@ component SourceDragList inherits Rectangle {
     property <int> drag-to: drag-from < 0 ? -1 : max(0, min(items.length - 1, drag-from + round(drag-dy / row-h)));
     property <int> drag-kind;
     function name-of(i: int) -> string {
-        i == -1 ? "Collection Health" : i < names.length ? names[i] : SourceUi.sources[i - names.length].name
+        i == -1 ? "Library Health" : i < names.length ? names[i] : SourceUi.sources[i - names.length].name
     }
     height: items.length * row-h;
     for i[pos] in items: Rectangle {
@@ -2896,7 +2896,7 @@ component SourceRail inherits Rectangle {
     callback picked(source: int);
     callback health-picked();
     callback shown-changed(source: int, on: bool);
-    property <[string]> names: ["Collection", "Files", "Spotify", "TIDAL", "Apple Music", "Bandcamp", "Beatport", "OneLibrary", "SoundCloud", "Albums", "Recordings", "Mixcloud", "Jam"];
+    property <[string]> names: ["Library", "Files", "Spotify", "TIDAL", "Apple Music", "Bandcamp", "Beatport", "OneLibrary", "SoundCloud", "Albums", "Recordings", "Mixcloud", "Jam"];
     // The rail shows Collection, then RailOrder's sections in the DJ's
     // order. OneLibrary (7) isn't a source: openDJ writes it when exporting
     // to a USB stick. Bandcamp (5) and Beatport (6) wait for the stores.
@@ -2936,7 +2936,7 @@ component SourceRail inherits Rectangle {
                 width: rail-scroll.width;
                 alignment: start;
                 // Hidden sources fold to nothing; each shown one carries its own gap.
-                // Collection Health sits under the collection, with how many checks
+                // Library Health sits under the collection, with how many checks
                 // find something.
                 // Collection, always first.
                 Rectangle {
@@ -2952,7 +2952,7 @@ component SourceRail inherits Rectangle {
                 }
                 // The rest in the DJ's order; add-ons' sources are numbered
                 // on from the built-in ones.
-                // Collection Health (-1) moves among them.
+                // Library Health (-1) moves among them.
                 for i in RailOrder.built-in: Rectangle {
                     property <bool> on: i == -1 ? HealthUi.rail-shown : shown[i];
                     height: on ? 48px : 0px;
@@ -2960,8 +2960,8 @@ component SourceRail inherits Rectangle {
                     if i == -1: RailButton {
                         y: 0;
                         selected: RailOrder.cursor == -2 ? source == 0 && HealthUi.view : RailOrder.cursor == -1;
-                        tip: "Collection Health";
-                        tip-body: "Checks your collection for duplicates, missing files and poor tags.";
+                        tip: "Library Health";
+                        tip-body: "Checks your library for duplicates, missing files and poor tags.";
                         HealthIcon {}
                         clicked => { root.activate-entry(-1); }
                     }
@@ -3141,10 +3141,10 @@ component SpotifyConnect inherits Rectangle {
         Text { text: "Connect " + service; color: Theme.text; font-size: 15px; font-weight: 600; horizontal-alignment: center; }
         Text {
             text: mixcloud ? "See your shows, favourites, listening history and playlists here. Shows play on mixcloud.com."
-                : soundcloud ? "See your likes, tracks and playlists here. Tracks that are also in your collection can be played; others open on soundcloud.com."
-                : apple ? "See your library's playlists and songs here. Songs that are also in your collection can be played."
-                : tidal ? "See your playlists and favourite tracks here. Tracks that are also in your collection can be played."
-                : "See your playlists and liked songs here. Tracks that are also in your collection can be played.";
+                : soundcloud ? "See your likes, tracks and playlists here. Tracks that are also in your library can be played; others open on soundcloud.com."
+                : apple ? "See your library's playlists and songs here. Songs that are also in your library can be played."
+                : tidal ? "See your playlists and favourite tracks here. Tracks that are also in your library can be played."
+                : "See your playlists and liked songs here. Tracks that are also in your library can be played.";
             color: Theme.text-dim; font-size: 13px; horizontal-alignment: center; wrap: word-wrap;
         }
         LineEdit { text <=> client-id; placeholder-text: mixcloud ? "Your Mixcloud username" : apple ? "Your Team ID" : "Client ID of your " + service + " app"; }
@@ -3761,7 +3761,7 @@ component FolderTree inherits Rectangle {
                 }
             }
             MenuLine {
-                text: "Add to Collection";
+                text: "Add to Library";
                 clicked => {
                     FilesUi.add-folder(menu-index);
                     files-menu.close();
@@ -3826,7 +3826,7 @@ component FolderTree inherits Rectangle {
         // Lists and History tabs, in words like the side panel's and
         // underlined in the accent when selected. Only over the collection:
         // the history is the collection's, not Files', a store's or
-        // Collection Health's.
+        // Library Health's.
         if !HealthUi.view && source == 0: HorizontalLayout {
             height: 38px;
             for name[i] in ["Lists", "History"]: Rectangle {
@@ -3880,7 +3880,7 @@ component FolderTree inherits Rectangle {
             HorizontalLayout {
                 padding-left: 8px;
                 height: 26px;
-                Text { text: tab == 1 ? "Sessions" : source == 1 ? "Folders" : source == 0 ? (HealthUi.view ? "Collection Health" : "Library") : ["", "", "Spotify", "TIDAL", "Apple Music", "Bandcamp", "Beatport", "OneLibrary", "SoundCloud", "Albums", "Recordings", "Mixcloud"][source]; color: Theme.text; font-size: 15px; font-weight: 600; vertical-alignment: center; horizontal-stretch: 1; }
+                Text { text: tab == 1 ? "Sessions" : source == 1 ? "Folders" : source == 0 ? (HealthUi.view ? "Library Health" : "Library") : ["", "", "Spotify", "TIDAL", "Apple Music", "Bandcamp", "Beatport", "OneLibrary", "SoundCloud", "Albums", "Recordings", "Mixcloud"][source]; color: Theme.text; font-size: 15px; font-weight: 600; vertical-alignment: center; horizontal-stretch: 1; }
                 // Ends tonight's session: the played marks clear.
                 if tab == 1: VerticalLayout {
                     alignment: center;
@@ -3895,7 +3895,7 @@ component FolderTree inherits Rectangle {
                 if tab == 0 && source == 0 && !HealthUi.view: VerticalLayout {
                     alignment: center;
                     RefreshButton {
-                        tip-title: "Update collection";
+                        tip-title: "Update library";
                         tip-body: "Looks for new and changed tracks in your music folders.";
                         activated => { LibraryEdit.update-collection(); }
                     }
@@ -4465,7 +4465,7 @@ component HealthFooterLine inherits HorizontalLayout {
     }
 }
 
-// The Collection Health Overview: the collection by stage, how much of it
+// The Library Health Overview: the collection by stage, how much of it
 // is clean and what holds that back, then a tile per check under its
 // section, then housekeeping that isn't a problem.
 component HealthPanel inherits Rectangle {
@@ -4477,7 +4477,7 @@ component HealthPanel inherits Rectangle {
             padding: 16px;
             spacing: 14px;
             alignment: start;
-            Text { text: "Collection Health"; color: Theme.text; font-size: 18px; font-weight: 700; }
+            Text { text: "Library Health"; color: Theme.text; font-size: 18px; font-weight: 700; }
             if HealthUi.status != "": Text { text: HealthUi.status; color: Theme.lilac-text; font-size: 13px; wrap: word-wrap; }
             // The collection by stage, adding up to 100%, and Wanted below
             // on the same scale.
@@ -4489,7 +4489,7 @@ component HealthPanel inherits Rectangle {
                     spacing: 8px;
                     HorizontalLayout {
                         spacing: 8px;
-                        Text { text: "Your collection"; color: Theme.text; font-size: 14px; font-weight: 700; }
+                        Text { text: "Your library"; color: Theme.text; font-size: 14px; font-weight: 700; }
                         Text { text: HealthUi.staged + " track" + (HealthUi.staged == 1 ? "" : "s") + " in stages"; color: Theme.text-dim; font-size: 12px; vertical-alignment: center; horizontal-stretch: 1; }
                     }
                     if HealthUi.stages.length > 0 && HealthUi.staged > 0: Rectangle {
@@ -4539,12 +4539,12 @@ component HealthPanel inherits Rectangle {
                             spacing: 6px;
                             VerticalLayout { alignment: center; Rectangle { width: 10px; height: 10px; border-radius: 3px; background: Theme.text-dim.with-alpha(0.45); } }
                             Text { text: "Wanted"; color: Theme.text; font-size: 12px; vertical-alignment: center; }
-                            Text { text: HealthUi.wanted + ", not in the collection yet"; color: Theme.text-dim; font-size: 12px; vertical-alignment: center; }
+                            Text { text: HealthUi.wanted + ", not in the library yet"; color: Theme.text-dim; font-size: 12px; vertical-alignment: center; }
                         }
                         Rectangle { horizontal-stretch: 1; }
                     }
                     if HealthUi.stages.length == 0: Text {
-                        text: "Set your stage folders in Settings › Collection to see Inbox, In Prep and Play Ready here.";
+                        text: "Set your stage folders in Settings › Library to see Inbox, In Prep and Play Ready here.";
                         color: Theme.text-dim;
                         font-size: 12px;
                         wrap: word-wrap;
@@ -4652,7 +4652,7 @@ component HealthPanel inherits Rectangle {
             }
             if HealthUi.removed > 0 || HealthUi.lists != "" || HealthUi.quarantined > 0 || CleanupUi.genre-count > 0: EdgeLine { line-color: Theme.separator; }
             if HealthUi.removed > 0: HealthFooterLine {
-                text: HealthUi.removed + " removed from your collection, merged copies included.";
+                text: HealthUi.removed + " removed from your library, merged copies included.";
                 action: "Bring back";
                 clicked => { HealthUi.restore(); }
             }
@@ -4710,7 +4710,7 @@ component CleanupPanel inherits Rectangle {
                 spacing: 2px;
                 Text { text: CleanupUi.heading; color: Theme.text; font-size: 18px; font-weight: 700; }
                 Text {
-                    text: "Untick a change to leave it as it is. Apply writes the ticked ones to your collection and to the files' tags; Undo takes them back.";
+                    text: "Untick a change to leave it as it is. Apply writes the ticked ones to your library and to the files' tags; Undo takes them back.";
                     color: Theme.text-dim;
                     font-size: 12px;
                     wrap: word-wrap;
@@ -4770,7 +4770,7 @@ component CleanupPanel inherits Rectangle {
     }
 }
 
-// Collection Health's Tags page: a card per set (the genres, then each tag
+// Library Health's Tags page: a card per set (the genres, then each tag
 // group) with how many tracks have one, its most used names and names to
 // tidy; under it the picked set's names, to tick and merge into one.
 component GenrePanel inherits Rectangle {
@@ -4905,7 +4905,7 @@ component GenrePanel inherits Rectangle {
     }
 }
 
-// Collection Health's Lists page: how many lists are tidy, then a row per
+// Library Health's Lists page: how many lists are tidy, then a row per
 // problem with its fix; Tidy fixes the sure ones at once.
 component ListsPanel inherits Rectangle {
     background: Theme.browser;
@@ -4919,7 +4919,7 @@ component ListsPanel inherits Rectangle {
             Text { text: ListsUi.summary; color: ListsUi.rows.length == 0 ? Theme.health-clear : Theme.text-dim; font-size: 12px; vertical-alignment: center; }
         }
         Text {
-            text: HealthUi.status != "" ? HealthUi.status : ListsUi.rows.length == 0 ? "Your lists and crates are tidy." : "Entries for tracks taken out of your collection, tracks listed twice, empty lists and names used twice. Tidy fixes the sure ones: removed tracks, repeats in crates, and imported lists that were always empty. The others are yours to look at.";
+            text: HealthUi.status != "" ? HealthUi.status : ListsUi.rows.length == 0 ? "Your lists and crates are tidy." : "Entries for tracks taken out of your library, tracks listed twice, empty lists and names used twice. Tidy fixes the sure ones: removed tracks, repeats in crates, and imported lists that were always empty. The others are yours to look at.";
             color: HealthUi.status != "" ? Theme.lilac-text : Theme.text-dim;
             font-size: 12px;
             wrap: word-wrap;
@@ -7787,7 +7787,7 @@ component SidePanel inherits Rectangle {
                 wrap: word-wrap;
             }
             Text {
-                text: "The playlist stays, empty. The tracks stay in your collection.";
+                text: "The playlist stays, empty. The tracks stay in your library.";
                 color: Theme.text-dim;
                 font-size: 13px;
                 wrap: word-wrap;
@@ -7963,7 +7963,7 @@ export component Browser inherits HorizontalLayout {
     // "Go to" lines).
     property <bool> history-tab: LibraryEdit.history-tab;
     changed history-tab => { library-tab = history-tab ? 1 : 0; }
-    property <[string]> source-names: ["Collection", "Files", "Spotify", "TIDAL", "Apple Music", "Bandcamp", "Beatport", "OneLibrary", "SoundCloud", "Albums", "Recordings", "Mixcloud", "Jam"];
+    property <[string]> source-names: ["Library", "Files", "Spotify", "TIDAL", "Apple Music", "Bandcamp", "Beatport", "OneLibrary", "SoundCloud", "Albums", "Recordings", "Mixcloud", "Jam"];
     // Which sources the rail shows, by index; picked under its "...".
     in-out property <[bool]> sources-shown: [true, true, true, true, true, true, true, true, true, true, true, true, true, true];
     callback source-shown-changed(source: int, on: bool);
@@ -8005,7 +8005,7 @@ export component Browser inherits HorizontalLayout {
             HealthUi.show(true);
         }
         shown-changed(s, on) => {
-            // Hiding Collection Health while it shows goes back to the collection.
+            // Hiding Library Health while it shows goes back to the collection.
             if !on && s == -1 && HealthUi.view {
                 HealthUi.show(false);
             }
@@ -8096,7 +8096,7 @@ export component Browser inherits HorizontalLayout {
             released => { BrowserPanels.changed(); }
         }
     }
-    // The Collection Health page, or the bar over one check's tracks.
+    // The Library Health page, or the bar over one check's tracks.
     property <bool> cleanup-page: source == 0 && (CleanupUi.open || CleanupUi.genres-open || ListsUi.open);
     // Player's artist and album pages, over the list.
     property <bool> page-open: KeepGoingUi.player && PageUi.kind != 0 && !now-playing && source == 0;

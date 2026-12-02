@@ -62,7 +62,7 @@ impl Plugin for Plex {
                 SettingKind::Note,
                 "Your own Plex Media Server",
                 "Searches open the albums, artists and playlists in its music libraries, \
-                 and downloads bring the original files into your collection.",
+                 and downloads bring the original files into your library.",
             ),
             Setting::new(
                 "server",

@@ -1,5 +1,5 @@
 //! Makes the collection's audio fingerprints on a thread of its own, one
-//! file at a time, so Collection Health finds copies by their sound. Each
+//! file at a time, so Library Health finds copies by their sound. Each
 //! is kept in the library with the file's modification time, so a file is
 //! only listened to again once it changes.
 

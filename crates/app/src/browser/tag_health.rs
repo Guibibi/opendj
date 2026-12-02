@@ -1,4 +1,4 @@
-//! Collection Health's Tags page: the genres and each of the DJ's tag
+//! Library Health's Tags page: the genres and each of the DJ's tag
 //! groups, how many tracks have one, the most used names, names spelled
 //! like another and names used once, and merging names into one. Genres
 //! are written to the files' tags too (see [`Browser::make_changes`]).

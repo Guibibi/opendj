@@ -1,4 +1,4 @@
-//! Collection Health: checks that find what needs fixing in the collection
+//! Library Health: checks that find what needs fixing in the collection
 //! (audiobooks and podcasts, files outside the stage folders or the music
 //! folders, tracks not
 //! analysed, missing their tags (or with tags that say nothing), cover or
@@ -80,7 +80,7 @@ pub struct FileLook {
     pub bitrate: Option<u32>,
 }
 
-/// Something Collection Health looks for.
+/// Something Library Health looks for.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum Check {
     NotMusic,
@@ -190,7 +190,7 @@ impl Check {
             Check::LowBitrate => "Compressed files under 192 kb/s: they can sound dull on a big system.",
             Check::NoCover => "No picture in the file's tags or its folder.",
             Check::NoRating => "No stars yet. Rating is your call, so it never counts against the score.",
-            Check::Missing => "The file isn't where your collection expects it.",
+            Check::Missing => "The file isn't where your library expects it.",
             Check::Long => "Over 20 minutes: recorded sets and long pieces.",
             Check::Duplicate => "The same track more than once.",
             Check::Junk => {

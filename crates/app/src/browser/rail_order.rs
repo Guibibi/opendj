@@ -58,7 +58,7 @@ fn sections(saved: &[String], addons: &[String]) -> (Vec<String>, Vec<String>) {
         out
     };
     let mut built_in = pick(BUILT_IN.iter().map(|n| n.to_string()).collect());
-    // Orders saved before Collection Health could move keep it on top,
+    // Orders saved before Library Health could move keep it on top,
     // where it always was.
     if !saved.iter().any(|n| n == super::HEALTH_RAIL_NAME) {
         built_in.retain(|n| n != super::HEALTH_RAIL_NAME);
@@ -276,10 +276,10 @@ mod tests {
     fn saved_order_kept_and_new_sources_added_at_the_end() {
         let saved = s(&["Jam", "Plex", "Files", "TIDAL", "Gone"]);
         let (b, e) = sections(&saved, &s(&["Plex", "Soulseek"]));
-        // An order saved before Collection Health could move keeps it on top.
+        // An order saved before Library Health could move keeps it on top.
         assert_eq!(
             b,
-            s(&["Collection Health", "Jam", "Files", "Albums", "Recordings"])
+            s(&["Library Health", "Jam", "Files", "Albums", "Recordings"])
         );
         assert_eq!(&e[..2], &s(&["Plex", "TIDAL"])[..]);
         assert_eq!(e.last().map(String::as_str), Some("Soulseek"));
@@ -305,11 +305,11 @@ mod tests {
 
     #[test]
     fn collection_health_moves_like_a_built_in_source() {
-        let saved = s(&["Files", "Collection Health", "Jam"]);
+        let saved = s(&["Files", "Library Health", "Jam"]);
         let (b, _) = sections(&saved, &[]);
         assert_eq!(
             b,
-            s(&["Files", "Collection Health", "Jam", "Albums", "Recordings"])
+            s(&["Files", "Library Health", "Jam", "Albums", "Recordings"])
         );
     }
 

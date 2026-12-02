@@ -196,7 +196,7 @@ impl Library {
         if taken.is_some_and(|id| Some(id) != row_id(track)) {
             return Err(io::Error::new(
                 io::ErrorKind::AlreadyExists,
-                "another track in your collection is there",
+                "another track in your library is there",
             ));
         }
         if from.exists() || !to.exists() {

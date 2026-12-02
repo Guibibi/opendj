@@ -54,8 +54,8 @@ pub fn tools() -> Vec<Tool> {
         },
         Tool {
             name: "health_report",
-            title: "Collection health",
-            description: "What the collection is missing: files not found, tracks not analysed, no genre, no rating, and duplicates, with counts and up to 10 example tracks each.",
+            title: "Library health",
+            description: "What the library is missing: files not found, tracks not analysed, no genre, no rating, and duplicates, with counts and up to 10 example tracks each.",
             schema: || schema(json!({}), &[]),
             read_only: true,
         },

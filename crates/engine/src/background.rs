@@ -23,9 +23,9 @@ pub enum Task {
     Stems = 1,
     /// Whisper word timing and transcribing.
     Lyrics = 2,
-    /// Collection Health's audio fingerprints.
+    /// Library Health's audio fingerprints.
     SoundCheck = 3,
-    /// Collection Health's cover and bitrate scan.
+    /// Library Health's cover and bitrate scan.
     Covers = 4,
 }
 

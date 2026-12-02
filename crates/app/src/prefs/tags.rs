@@ -1,9 +1,9 @@
-//! Settings › Collection › Tags: tag groups and their tags.
+//! Settings › Library › Tags: tag groups and their tags.
 
 use super::*;
 
 impl Prefs {
-    /// Settings › Collection › Tags: the DJ's tag groups, to add, rename,
+    /// Settings › Library › Tags: the DJ's tag groups, to add, rename,
     /// set to one tag per track or remove, and the grouping's name.
     pub(super) fn tag_items(&self) -> Vec<PrefItem> {
         let mut items = vec![item(

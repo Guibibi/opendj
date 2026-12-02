@@ -165,24 +165,24 @@ enum Contents {
     /// The tracks at a stage (see [`opendj_library::stages`]), or only those
     /// in one subfolder of its folder (a triage crate).
     Stage(Stage, Option<PathBuf>),
-    /// Collection Health's page, or the tracks one of its checks finds (see
+    /// Library Health's page, or the tracks one of its checks finds (see
     /// [`opendj_library::health`]).
     Health(Option<Check>),
-    /// The groups of copies of one case, under Collection Health's
+    /// The groups of copies of one case, under Library Health's
     /// Duplicates (see [`opendj_library::dupes`]).
     Dupes(Case),
-    /// One of Collection Health's areas: the tracks of the check (or case
+    /// One of Library Health's areas: the tracks of the check (or case
     /// of copies) picked on its chips.
     Area(Area),
-    /// The tracks a Collection Health check was told to leave alone.
+    /// The tracks a Library Health check was told to leave alone.
     Ignored,
     /// The tracks taken out of the collection: merged copies, quarantined
     /// and removed tracks, to bring back.
     Quarantine,
-    /// Collection Health's Tags page: genres and tag groups, how they're
+    /// Library Health's Tags page: genres and tag groups, how they're
     /// used, and merging names (see [`tag_health`]).
     Tags,
-    /// Collection Health's Lists page: what is wrong in the DJ's lists.
+    /// Library Health's Lists page: what is wrong in the DJ's lists.
     Lists,
 }
 
@@ -201,7 +201,7 @@ const MATCH_CANDIDATES: usize = 8;
 /// The sources in the rail, in order, as saved when hidden. The rail's
 /// `names` and `source-names` in `library.slint` must list the same.
 pub const SOURCE_NAMES: [&str; 13] = [
-    "Collection",
+    "Library",
     "Files",
     "Spotify",
     "TIDAL",
@@ -218,13 +218,13 @@ pub const SOURCE_NAMES: [&str; 13] = [
 
 /// The rail sources openDJ Lite has: the DJ's own files, nothing that
 /// needs an account, a store or another app's library.
-const LITE_SOURCES: [&str; 4] = ["Collection", "Files", "Albums", "Recordings"];
+const LITE_SOURCES: [&str; 4] = ["Library", "Files", "Albums", "Recordings"];
 
 /// Every source in the rail: the built-in ones, then add-ons' own (see
 /// [`crate::sources`]).
-/// The name Collection Health's rail button is hidden under, beside the
+/// The name Library Health's rail button is hidden under, beside the
 /// hidden sources' names.
-const HEALTH_RAIL_NAME: &str = "Collection Health";
+const HEALTH_RAIL_NAME: &str = "Library Health";
 
 pub(crate) fn all_source_names() -> Vec<String> {
     SOURCE_NAMES
@@ -549,9 +549,9 @@ const KIND_CLOUD: i32 = 9;
 /// The inbox and triage stages; the collection stage is drawn as kind 0.
 const KIND_INBOX: i32 = 10;
 const KIND_TRIAGE: i32 = 11;
-/// Collection Health, and one of its checks.
+/// Library Health, and one of its checks.
 const KIND_HEALTH: i32 = 12;
-/// One of Collection Health's checks, drawn as a dot in its state's colour
+/// One of Library Health's checks, drawn as a dot in its state's colour
 /// (a tick when it finds nothing).
 const KIND_AREA: i32 = 21;
 /// A set: a folder made for one gig, drawn in lilac.
@@ -565,9 +565,9 @@ const KIND_ALBUM: i32 = 15;
 const KIND_MIX: i32 = 16;
 /// An artist in the Albums source, with their albums under them.
 const KIND_ARTIST: i32 = 20;
-/// Collection Health's Ignored node.
+/// Library Health's Ignored node.
 const KIND_IGNORED: i32 = 22;
-/// A section heading in Collection Health's tree: Files, Location and so on.
+/// A section heading in Library Health's tree: Files, Location and so on.
 const KIND_HEALTH_SECTION: i32 = 24;
 
 /// Seconds a track must be heard in the master to count as played, for the
@@ -659,7 +659,7 @@ pub struct Browser {
     lib: LibraryControls,
     /// Moving the selection with a controller goes through folders instead of tracks.
     folders_focused: bool,
-    /// The rail entry the knob or ↑ ↓ moved to (-1 Collection Health), and
+    /// The rail entry the knob or ↑ ↓ moved to (-1 Library Health), and
     /// when: it opens once the moves stop (see `navigation::RAIL_SETTLE`).
     rail_pending: Option<(i32, std::time::Instant)>,
     /// Tracks loaded with LoadSelectedTrackAndPlay, to start once they arrive.
@@ -730,7 +730,7 @@ pub struct Browser {
     deck_track: Option<usize>,
     /// The sidebar shows the history sessions instead of the library tree.
     history_tab: bool,
-    /// The collection's tree shows Collection Health's checks, picked in
+    /// The collection's tree shows Library Health's checks, picked in
     /// the rail.
     health_view: bool,
     /// The case of copies the Duplicates page's Show tab picks; `None`
@@ -831,7 +831,7 @@ pub struct Browser {
     /// Where files whose moves are waiting (file moves off) will go, by
     /// track id, so they show in the stage subfolder they're headed for.
     pending_moves: HashMap<usize, PathBuf>,
-    /// What Collection Health's checks go by.
+    /// What Library Health's checks go by.
     health: Facts,
     /// Looks for covers in the background, for the "No cover" check.
     cover_scan: CoverScan,
@@ -847,7 +847,7 @@ pub struct Browser {
     alike: Vec<(usize, usize)>,
     /// Fingerprints taken in since `alike` was worked out.
     sounds_new: usize,
-    /// What the last Collection Health fix did.
+    /// What the last Library Health fix did.
     health_status: String,
     /// How many tracks have been taken out of the library.
     removed: usize,
@@ -1331,7 +1331,7 @@ fn sample_tree(n: usize) -> Vec<Node> {
         node(name, depth, 2, Contents::List(pick(n, seed, 12 + seed % 9)))
     };
     let mut v = vec![
-        node("Collection", 0, 0, Contents::All),
+        node("All Tracks", 0, 0, Contents::All),
         node("My Lists", 0, 1, Contents::Folder),
         list("Warm-up", 1, 1),
         list("Peak Time", 1, 2),
@@ -1808,7 +1808,7 @@ impl Browser {
         side_tabs::install(app);
         rail_order::install(app);
         panels::install(app);
-        // Collection Health's rail button hides the same way.
+        // Library Health's rail button hides the same way.
         app.global::<HealthUi>()
             .set_rail_shown(!hidden.iter().any(|h| h == HEALTH_RAIL_NAME));
         let weak = app.as_weak();
@@ -1951,7 +1951,7 @@ impl Browser {
             w(&|b| {
                 if let Some(path) = b.dir_at(i as usize) {
                     b.set_files_status(format!(
-                        "Adding {} to the collection…",
+                        "Adding {} to the library…",
                         files::folder_name(&path)
                     ));
                     b.files.reader.add(&path);
@@ -2465,7 +2465,7 @@ impl Browser {
         }
     }
 
-    /// Shows Collection Health's checks in the collection's place (`on`),
+    /// Shows Library Health's checks in the collection's place (`on`),
     /// or the collection again.
     fn show_health(&mut self, on: bool) {
         if self.tree != COLLECTION {
@@ -2723,7 +2723,7 @@ impl Browser {
                 if rows.is_empty() && !needle.is_empty() {
                     notice = "Nothing on the Wanted list matches.".into();
                 } else if rows.is_empty() {
-                    notice = "Tracks you click Buy on, or Add to Wanted on a streaming service, wait here until your collection has them.".into();
+                    notice = "Tracks you click Buy on, or Add to Wanted on a streaming service, wait here until your library has them.".into();
                 }
             }
             Some(Contents::Quarantine) => {
@@ -2747,7 +2747,7 @@ impl Browser {
                 if rows.is_empty() && !needle.is_empty() {
                     notice = "Nothing in quarantine matches.".into();
                 } else if rows.is_empty() {
-                    notice = "Nothing here: tracks you merge, quarantine or remove from your collection wait here until you bring them back.".into();
+                    notice = "Nothing here: tracks you merge, quarantine or remove from your library wait here until you bring them back.".into();
                 }
             }
             Some(which @ (Contents::Store(_) | Contents::OtherStores)) => {
@@ -2793,7 +2793,7 @@ impl Browser {
                     }
                 }
                 if self.store.query.is_empty() {
-                    notice = "Search the stores above, or right-click a track in your collection and choose Find in stores.".into();
+                    notice = "Search the stores above, or right-click a track in your library and choose Find in stores.".into();
                 } else if rows.is_empty() && waiting {
                     notice = "Searching…".into();
                 } else if rows.is_empty() {
@@ -3050,9 +3050,9 @@ impl Browser {
                     if done {
                         let n = std::mem::take(&mut self.files.added);
                         self.set_files_status(match n {
-                            0 => "Everything there is in the collection already.".into(),
-                            1 => "Added 1 track to the collection.".into(),
-                            n => format!("Added {n} tracks to the collection."),
+                            0 => "Everything there is in the library already.".into(),
+                            1 => "Added 1 track to the library.".into(),
+                            n => format!("Added {n} tracks to the library."),
                         });
                     }
                     changed = true;
@@ -3874,7 +3874,7 @@ impl Browser {
     /// The collection's tree: the collection with Wanted and the stages
     /// under it; the crates; the playlists in their folders, with
     /// groupings and tags and smart lists; and (on the history tab) the
-    /// history sessions. Collection Health shows its checks instead.
+    /// history sessions. Library Health shows its checks instead.
     /// Folders start closed, and open as the DJ left them.
     fn collection_tree(&self) -> Vec<Node> {
         let mut nodes = self.collection_nodes();
@@ -3911,7 +3911,7 @@ impl Browser {
         let inbox = self.db.as_ref().and_then(|db| db.inbox_list_id());
         let stages = self.folders.is_set();
         let mut tree = vec![
-            Node::new("Collection", 0, 0, Contents::All),
+            Node::new("All Tracks", 0, 0, Contents::All),
             Node::new("Wanted", 1, KIND_WANTED, Contents::Wanted),
         ];
         if stages {
@@ -4659,16 +4659,13 @@ impl Browser {
                 .count();
             return match inside {
                 0 => "The folder is empty.".to_string(),
-                1 => "The list in it goes too. Its tracks stay in your collection.".to_string(),
-                n => format!("The {n} lists in it go too. Their tracks stay in your collection."),
+                1 => "The list in it goes too. Its tracks stay in your library.".to_string(),
+                n => format!("The {n} lists in it go too. Their tracks stay in your library."),
             };
         }
         match db.playlist_tracks(id).map(|t| t.len()).unwrap_or(0) {
             0 => "It's empty.".to_string(),
-            n => format!(
-                "It holds {}. They stay in your collection.",
-                health::tracks(n)
-            ),
+            n => format!("It holds {}. They stay in your library.", health::tracks(n)),
         }
     }
 
@@ -5646,7 +5643,7 @@ impl Browser {
             }
         }
         let mut top = 0.0;
-        // Only worked out while Collection Health's tree is shown.
+        // Only worked out while Library Health's tree is shown.
         let tags_to_roll_up = if self.health_view && self.saved() && self.tree == COLLECTION {
             self.tags_to_roll_up()
         } else {
@@ -6415,7 +6412,7 @@ impl Browser {
             return status(self, "Wait for the playlist to load, then copy it.");
         };
         if !self.saved() {
-            return status(self, "There's no collection to copy into.");
+            return status(self, "There's no library to copy into.");
         }
         let name = playlist.unwrap_or_else(|| format!("{service} playlist"));
         let found = self.spotify_matches(&tracks);
@@ -6446,7 +6443,7 @@ impl Browser {
             &match missing {
                 0 => format!("Copied all {} tracks to \"{name}\".", have.len()),
                 n => format!(
-                    "Copied {} {} to \"{name}\". {n} not in your collection went on the wanted list.",
+                    "Copied {} {} to \"{name}\". {n} not in your library went on the wanted list.",
                     have.len(),
                     if have.len() == 1 { "track" } else { "tracks" },
                 ),
@@ -6458,9 +6455,9 @@ impl Browser {
     fn list_notice(&self) -> String {
         if matches!(self.tree, ALBUMS | MIXED_SETS) && self.nodes.is_empty() {
             return if self.tree == ALBUMS {
-                "Choose your albums folder in Settings › Collection."
+                "Choose your albums folder in Settings › Library."
             } else {
-                "Choose your Recordings folder in Settings › Collection. It holds your own recordings and other DJ mixes."
+                "Choose your Recordings folder in Settings › Library. It holds your own recordings and other DJ mixes."
             }
             .into();
         }
@@ -6516,7 +6513,7 @@ impl Browser {
         }
         if self.shows_store_rows() {
             self.set_close_matches(false);
-            // The Quarantine page has Collection Health's columns.
+            // The Quarantine page has Library Health's columns.
             if self.shows_quarantine() {
                 self.follow_list_sort();
             }
@@ -6695,7 +6692,7 @@ impl Browser {
         if (self.current_playlist().is_some() || self.placed.entries.is_some()) && !data.is_empty()
         {
             let have = data.iter().filter(|r| r.local.is_some()).count();
-            summary = format!("{summary} · {have} in your collection");
+            summary = format!("{summary} · {have} in your library");
         }
         if let Some(note) = self.export_note() {
             summary = format!("{summary} · {note}");

@@ -1,16 +1,16 @@
 ---
-title: Your collection
+title: Your library
 ---
 
-Your **collection** is every track openDJ knows about, with everything it
+Your **library** is every track openDJ knows about, with everything it
 knows about them: one database file with every track's tags, rating,
 color, cues, loops and beat grid, your playlists, smart lists and folders,
 and the history of what you played. It points at your audio files where
 they are, and only moves them between your stage folders when you turn that
 on (see [Stages](#stages-inbox-in-prep-and-play-ready)).
 
-**Collection** is the top of the tree on the left, and the first source in
-the rail. Together with Files and the streaming services it makes up the
+**All Tracks** is the top of the tree on the left, under **Library**, the first
+source in the rail. Together with Files and the streaming services it makes up the
 **browser**, the lower half of the screen.
 
 ## Keyboard browsing
@@ -43,7 +43,7 @@ still gets from one to the other.
 
 The rail at the far left picks where the tree and the track list come from:
 
-- **Collection**: all your tracks, with their stages, crates, sets, playlists
+- **Library**: all your tracks, with their stages, crates, sets, playlists
   and history.
 - **Files**: any folder on your computer, as it is on disk.
 - **Spotify**, **TIDAL**, **Apple Music**, **SoundCloud** and
@@ -53,7 +53,7 @@ The rail at the far left picks where the tree and the track list come from:
   Mixer (your aux inputs), dragged onto a deck to play there instead of a track (see
   [Jam on a deck](decks.md#jam-on-a-deck)).
 - **Plex**, **Navidrome** and **Jellyfin**: your own music server, searched from openDJ
-  with its tracks downloaded into your collection (see
+  with its tracks downloaded into your library (see
   [Your own music server](#your-own-music-server)).
 - **Bandcamp**, **Beatport** and **OneLibrary**: coming soon.
 
@@ -65,18 +65,18 @@ a source to open its settings: its server and sign-in, the folder its
 downloads go to, or **Sign out** for a streaming service. The cache for
 tracks played from your own servers is at the top of the page: one size
 for all of them (10 GB unless you pick another); **Manage** under
-**Settings › Collection › Storage** clears it.
+**Settings › Library › Storage** clears it.
 
 ### Streaming services
 
 openDJ shows what you saved on a streaming service, but doesn't play its
-audio: a track plays on a deck when your collection holds the same track,
+audio: a track plays on a deck when your library holds the same track,
 and the others are greyed out. Double-click one to open it on the service's
 own site, or, when an add-on that plays that service's tracks is
 installed, to download it through the add-on and load it onto a deck.
 Dragging it onto a deck, or **Download** when you right-click it, does
 the same. The deck shows the track's title and artist with the download's
-progress over its waveform until it loads. The file joins your collection
+progress over its waveform until it loads. The file joins your library
 in the **Inbox** and takes the streamed track's place in every list it
 stood in. SoundCloud tracks and Mixcloud shows also have a **▶** button
 (and **Play on…** when you right-click) that plays them there in your
@@ -120,7 +120,7 @@ Each service is signed in to with your own app, so openDJ ships no keys:
   your Inbox without loading it: its row shows the progress in the
   waveform's place, and it is analysed once in. Clear the box to see the playlist again. TIDAL tracks show the
   BPM and key TIDAL gives them before they are downloaded; once a track is
-  in the collection, openDJ's own analysis takes over.
+  in the library, openDJ's own analysis takes over.
 - **Apple Music**: needs an Apple Developer account. Under **Certificates,
   Identifiers & Profiles › Keys**, create a key with **MusicKit** and
   download its `.p8` file. Enter your Team ID, the key's Key ID and the
@@ -143,7 +143,7 @@ beside the service's name, fetches the list of playlists again. Signing out forg
 
 If your music lives on a **Plex Media Server**, on **Jellyfin** (or Emby),
 or on **Navidrome** (or any other server that speaks the Subsonic API, such
-as Gonic, Airsonic, Ampache or LMS), openDJ can search it and bring tracks into your collection. These
+as Gonic, Airsonic, Ampache or LMS), openDJ can search it and bring tracks into your library. These
 are your own files, so unlike the streaming services they play on decks.
 
 Pick the source in the rail: until it's set up, its panel asks for the
@@ -175,34 +175,34 @@ Each song, album and playlist offers two ways to bring it in:
   isn't playing, fetching it into the cache first. A FLAC on your home
   network takes a second or two.
 - The **cloud** downloads it into the cache, to play later or offline. A
-  filled cloud means it's there. Cached tracks stay out of your collection,
+  filled cloud means it's there. Cached tracks stay out of your library,
   and the oldest go when the cache is full (10 GB for all sources together
   unless you pick another size in **Settings › Sources**). Their waveform, tempo and key are kept as
   long as the file stays in the cache.
-- **+ Collection** (or **+ Album**) brings it into your collection for good:
+- **+ Library** (or **+ Album**) brings it into your library for good:
   `Downloaded/Plex`, `Downloaded/Jellyfin` or `Downloaded/Navidrome` in your
   music folder, one
-  folder per artist and album with its cover, or the **Collection folder**
+  folder per artist and album with its cover, or the **Library folder**
   set for the source in **Settings › Sources**. A song already in the cache moves over from
   there instead of downloading again.
 
-Tick several rows to **Download** them to the cache or **Add to Collection**
+Tick several rows to **Download** them to the cache or **Add to Library**
 together. openDJ fetches the original files, so a FLAC stays a FLAC.
 
 ## How tracks come in
 
-Tracks come into your collection in three ways:
+Tracks come into your library in three ways:
 
 - **Your music folders.** openDJ looks through them each time it starts,
-  and when you press the circling arrows at the top right of the Collection
+  and when you press the circling arrows at the top right of the Library
   sidebar. New files are added, and changed files have their tags read
-  again. Add as many folders as you like under **Music Collection** in
-  **Settings › Collection** with **+** (pick the folder in Finder or your
+  again. Add as many folders as you like under **Music Folders** in
+  **Settings › Library** with **+** (pick the folder in Finder or your
   file manager), and take one out by selecting it and pressing **−**, or start openDJ with the
   `OPENDJ_MUSIC` environment variable set to one. There's no default folder:
   `~/Music` is where Ableton, GarageBand and other apps keep their samples,
   so openDJ only looks there if you add it. When a folder is no longer looked through,
-  its tracks leave your collection, except ones you rated, played, staged or put
+  its tracks leave your library, except ones you rated, played, staged or put
   in a list. The files stay where they are.
 - **Files.** The **Files** source in the rail browses any folder on your
   computer. Load or drag a track from there to add it.
@@ -215,7 +215,7 @@ or analysed yet.
 ## Stages: Inbox, In Prep and Play Ready
 
 Stages take new music from wherever it lands to tracks that are ready to
-play. Set them up in **Settings › Collection › Stages**:
+play. Set them up in **Settings › Library › Stages**:
 
 - **Inbox**: the folder where new music arrives, such as Downloads, a
   Soulseek folder, or where purchases land.
@@ -226,7 +226,7 @@ play. Set them up in **Settings › Collection › Stages**:
   (such as `Albums`) stay as they are.
 
 Once the In Prep and Play Ready folders are set, **Inbox**, **In Prep**
-and **Play Ready** show under **Collection** at the top of the tree, after
+and **Play Ready** show under **All Tracks** at the top of the tree, after
 **Wanted**, each with its track count and subfolders. Every track gets the
 stage of the folder it is in.
 
@@ -237,7 +237,7 @@ arrows say whether a track goes back or forward:
 
 1. **Send to In Prep** (or **Send to In Prep › a crate**) for inbox
    tracks worth keeping. Tracks you don't want go to
-   [Quarantine](collection-health.md#quarantine).
+   [Quarantine](library-health.md#quarantine).
 2. In In Prep, prepare each track: tags, cover, rating, tempo and key. Show
    the **Prep** column (right-click a column heading) for a dot each for
    tags, rating, and tempo and key; tracks in In Prep are analysed in the
@@ -272,7 +272,7 @@ tempo and beat grid, and its key when the tags don't have one. It plays
 while that happens, and the waveform fills in as it goes. The result is
 saved, so the track loads at once next time.
 
-**Settings › Collection › Storage** shows how
+**Settings › Library › Storage** shows how
 the disk with your music is used: your music, the analysis results, high
 quality stems, tracks played from your servers, everything else, and how
 much is free. **Manage** clears the analysis results, the stems or the
@@ -419,7 +419,7 @@ are 8 to 32 bars long, so a short fill never gets one of its own.
 openDJ listens for changes in the bass, the level and the chords, so a
 new part starts where the music changes even when it doesn't get louder,
 and it matches parts that come back: a second verse is a verse too. They are saved in your
-collection with the track, and move with the grid when you edit it.
+library with the track, and move with the grid when you edit it.
 
 Rest the pointer on a deck's overview to see the phrase under it: its
 kind, how many bars it runs and where it starts and ends.
@@ -436,7 +436,7 @@ in the top bar: **Overview** for the bars, **Waveform** for the flags,
 ## Bringing in a VirtualDJ library
 
 Press **Set up…** next to **Import from VirtualDJ** in **Settings ›
-Collection › Import**. That tab is always there and lists every DJ app openDJ
+Library › Import**. That tab is always there and lists every DJ app openDJ
 can bring a library in from; Serato DJ is marked coming soon.
 Three steps follow:
 
@@ -489,7 +489,7 @@ its place in the list.
 Lists made only of streamed tracks come in too, marked **online only** in
 the list picker.
 
-When the song comes into your collection later (you buy it and it lands in
+When the song comes into your library later (you buy it and it lands in
 the inbox, or a scan finds the file), the placeholder becomes that track,
 in the same place. openDJ matches by ISRC when both sides have one, then by
 artist and title at the same length (within 2 seconds). While you're signed
@@ -506,8 +506,8 @@ New ones join at each import; tracks you take off stay off. History is
 never added: what you played isn't always what you want to keep.
 
 The Wanted list holds only what you put there: tracks you clicked Buy on
-and tracks you added with **Add to Wanted**. While the stores are off, it's under Collection. The search
-box narrows it. A track leaves the list once your collection has it; to
+and tracks you added with **Add to Wanted**. While the stores are off, it's under All Tracks. The search
+box narrows it. A track leaves the list once your library has it; to
 take tracks off by hand, pick them (⌘A picks all) and right-click for
 **Remove from Wanted**.
 
@@ -560,7 +560,7 @@ Music app keeps them.
 7's own database, `master.db`, which it finds where rekordbox keeps it
 (`~/Library/Pioneer/rekordbox` on a Mac, `AppData\Roaming\Pioneer\rekordbox`
 on Windows). For rekordbox 5, or if the database can't be opened, export
-your collection from rekordbox (**File › Export Collection in xml format**)
+your library from rekordbox (**File › Export Collection in xml format**)
 and choose that file in the first step.
 
 From `master.db` each track keeps its tags, stars, color, comment, play
@@ -652,7 +652,7 @@ with their artist, title and length.
 When a second app's library has a different file of a song you already have
 (the same artist and title, ignoring case and punctuation, and a length
 within two seconds), openDJ doesn't add it twice. The copy already in your
-collection stays, and the second app only fills in what it left empty. Its
+library stays, and the second app only fills in what it left empty. Its
 lists point at that copy. Its grid is only used when the track has none from
 another app, and its hot cues come in as memory cues when the track already
 has hot cues, so nothing is lost. Removing the second import takes out what
@@ -660,14 +660,14 @@ it added and leaves the track as it was.
 
 ## The tree
 
-The collection's tree has these parts:
+The library's tree has these parts:
 
-- **Collection**, with how many tracks you have. Select it for all of
+- **All Tracks**, with how many tracks you have. Select it for all of
   them; open it for **Wanted** (tracks you went to buy or added with **Add to
   Wanted**) and the stages.
 - **Crates**: lists for sorting your music, such as Yoga, Journeys, Dance
-  or a style. A crate has no order of its own (it sorts like the
-  Collection) and holds each track once. The **+** beside the heading adds
+  or a style. A crate has no order of its own (it sorts like
+  All Tracks) and holds each track once. The **+** beside the heading adds
   a crate or a **Crate Folder**; crates have a box icon, or the one you
   pick.
 - **Playlists**: running orders, for gigs or anything else. A playlist
@@ -695,7 +695,7 @@ and those keys then take them all together. A new
 crate, playlist or folder starts at the top of the folder or section you
 make it in, with its name ready to type over. **Delete…** on a list's
 menu asks first and says what goes with it; the tracks stay in your
-collection.
+library.
 - **Imported**: other apps' lists (a folder per app) and **Groupings and
   Tags**. They are read-only, because the app's next import makes them
   again, so they show a padlock and dimmer names. To keep an app's lists as
@@ -727,7 +727,7 @@ After each add, move or removal a note at the bottom of the list says what
 happened, with **Undo**; ⌘Z (Ctrl+Z) takes it back too.
 
 **Go to Artist** and **Go to Album** on the track menu show the whole
-collection narrowed to that artist (any track they're on) or album, with
+library narrowed to that artist (any track they're on) or album, with
 a chip on the filter bar; clear the chip to see everything again.
 
 A track can be in as many crates as you like, and the **Crates** column
@@ -766,7 +766,7 @@ you played it: the **#** column is the play order and **Played At** the time
 each track was played. Click any heading to sort by it, and **#** to go back
 to the order played. History sessions have their own columns, so changing
 them doesn't change your other lists. Playlists and crates open in their own
-order too, and the collection keeps its sort.
+order too, and the library keeps its sort.
 
 Right-click a session, playlist or crate and pick **Export to Spotify
 Playlist** to make a private Spotify playlist of it in that order. openDJ
@@ -799,15 +799,15 @@ service.
 To bring a list in from another app, pick **Import Playlist File…** from
 the **+** beside Playlists. openDJ reads M3U, M3U8, PLS and XSPF (from
 VLC, foobar2000, Winamp, Serato and others), makes a playlist with the
-file's name and finds each track in your collection: by its path, by its
+file's name and finds each track in your library: by its path, by its
 path from the file's folder, then by its file name. Files on disk that
-aren't in your collection yet join it. The list's header names any tracks
+aren't in your library yet join it. The list's header names any tracks
 it couldn't find.
 
 ### Taking your library to another app
 
-**File › Export › rekordbox XML…** (or right-click **Collection** and pick
-**Export as rekordbox XML…**) saves your whole collection as one
+**File › Export › rekordbox XML…** (or right-click **All Tracks** and pick
+**Export as rekordbox XML…**) saves your whole library as one
 `rekordbox.xml` file: every track with its tags, rating, color, comment,
 date added and play count, its beat grid (one marker per tempo change, so
 a grid that changes tempo comes across), hot cues with their numbers and
@@ -828,10 +828,10 @@ format:
   of the eight.
 - Phrases, stems, stages and online tracks with no file are left out.
 
-## Collection Health
+## Library Health
 
-[Collection Health](collection-health.md), the cross under Collection in the
-rail, finds what needs fixing in your collection: duplicates, junk in names,
+[Library Health](library-health.md), the cross under Library in the
+rail, finds what needs fixing in your library: duplicates, junk in names,
 missing or poor tags, covers, low bitrates, files that went missing, and
 more.
 
@@ -873,7 +873,7 @@ title. Below, three tabs keep everything in view without scrolling:
   plays, when it was added and last played.
 
 openDJ remembers the tab you were on. Tags go into the file as well as your
-collection.
+library.
 
 Pick several tracks and **Info** edits them together. A field they share
 shows its value; one that differs says how many values it has. Type a value
@@ -881,7 +881,7 @@ to give it to them all, or click **▾** to pick one of the values they have
 (with how many tracks have it), keep each track's own, or clear it in all.
 Changed fields are marked in lilac (a tab with changes gets a dot) and wait
 for **Apply** (or **Discard**).
-Apply writes them to your collection and the files' tags in one go, and
+Apply writes them to your library and the files' tags in one go, and
 ⌘Z takes the whole change back. Fields you typed this way are left alone by
 Clean up and Look up online. The stars set the rating of every picked track
 at once.
@@ -923,7 +923,7 @@ to move it. Click a heading to sort by it. openDJ remembers your columns.
 
 ## Your tags
 
-Tags sit in groups you make in **Settings › Collection › Tags**, for example
+Tags sit in groups you make in **Settings › Library › Tags**, for example
 Mood, Instruments or Vibe: add as many as you need, rename them, and set
 each to **Several** tags per track or **One**. A tag is a name of its own,
 spaces included ("Peak Time"), with no `#` needed. Removing a group takes its
@@ -951,9 +951,9 @@ still go into it.
 
 ## Backups
 
-openDJ backs up your collection (cues, tags, crates, playlists and
+openDJ backs up your library (cues, tags, crates, playlists and
 history) and your settings once a day, under **Backups** in
-**Settings › Collection › General**. **Back up** sets how often: **Off**,
+**Settings › Library › General**. **Back up** sets how often: **Off**,
 **Daily** (the default) or **Weekly**. The newest 10 backups are kept.
 Each is one `.opendjbackup` file, which also holds your own controller
 mappings. Sign-ins to streaming services stay out of it.
@@ -971,7 +971,7 @@ Music and sample files are not part of a backup.
 ## Background work
 
 While openDJ works in the background (analysing tracks, preparing high
-quality stems, timing lyrics, or Collection Health listening to and looking
+quality stems, timing lyrics, or Library Health listening to and looking
 at your files) a small ring shows in the footer, filling as the work goes.
 Click it for the **Background** panel: each kind of work with how many of
 how many, a bar, the time left and the track it is on. **Pause** stops it at

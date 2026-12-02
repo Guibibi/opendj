@@ -148,7 +148,7 @@ pub fn refresh(w: &AppWindow, c: &Controls, v: &View, p: &mut Panel, tempo: f64)
     );
     w.set_tl_empty(
         if c.can_add_songs() {
-            "Drag songs here from the Collection below to start a set."
+            "Drag songs here from the Library below to start a set."
         } else {
             "Songs play on audio tracks, and this set has none: start one with File › New Mixed Set."
         }
@@ -184,7 +184,7 @@ pub fn refresh(w: &AppWindow, c: &Controls, v: &View, p: &mut Panel, tempo: f64)
     // The Collection.
     let Some(songs) = songs else {
         w.set_col_count("".into());
-        w.set_col_note("Reading openDJ's collection…".into());
+        w.set_col_note("Reading openDJ's library…".into());
         w.set_col_songs(ModelRc::new(VecModel::<ColRow>::default()));
         p.shown.clear();
         return;

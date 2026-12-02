@@ -1,5 +1,5 @@
 //! Brings a djay Pro library into the collection at start, when the DJ turns
-//! it on in Settings › Collection › Import: each track's tags, BPM, key,
+//! it on in Settings › Library › Import: each track's tags, BPM, key,
 //! hot cues 1 to 8 with their names, saved loops, Automix points, rating,
 //! play count, color and grid anchor; djay's playlists in their folders;
 //! and its history. Streamed tracks (TIDAL, Spotify, Beatport, SoundCloud)

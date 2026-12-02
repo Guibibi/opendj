@@ -30,7 +30,7 @@ export default defineConfig({
   build: { format: 'file' },
   trailingSlash: 'never',
   redirects: {
-    '/guide/library-health': '/docs/guide/collection-health.html',
+    '/guide/collection-health': '/docs/guide/library-health.html',
     '/controllers/index': '/docs/controllers.html',
   },
   markdown: {
@@ -57,7 +57,7 @@ export default defineConfig({
             'guide/install',
             'guide/music',
             'guide/filtering',
-            'guide/collection-health',
+            'guide/library-health',
             'guide/usb-export',
             'guide/decks',
             'guide/pads',

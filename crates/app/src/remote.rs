@@ -486,7 +486,7 @@ impl Remote {
                     .unwrap_or(false)
                     .then(|| held_count(automix, browser, tracks));
                 if !browser.add_to_automix_at(id, at) {
-                    return Err("That track isn't in the collection any more.".into());
+                    return Err("That track isn't in the library any more.".into());
                 }
             }
             "library.search" => {

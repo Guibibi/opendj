@@ -1239,15 +1239,14 @@ impl Browser {
                     }
                 }
                 None => {
-                    status =
-                        "The file isn't on this computer, so only your collection has the change."
-                            .into()
+                    status = "The file isn't on this computer, so only your library has the change."
+                        .into()
                 }
             }
         }
         if let Some(db) = &self.db {
             if let Err(e) = db.save_info(t.id, &t) {
-                status = format!("Couldn't save to your collection: {e}");
+                status = format!("Couldn't save to your library: {e}");
             }
             // Clean-up and Look up online leave what the DJ typed alone.
             if opendj_library::cleanup::Field::from_name(id).is_some() {
@@ -1464,7 +1463,7 @@ impl Browser {
         let Some(QueryFor { query, .. }) = query_for(&t, &key, &token) else {
             ui.set_status(
                 "There's no artist and title to look this track up by, in its tags or \
-                 file name. An AcoustID key in Settings › Collection lets openDJ \
+                 file name. An AcoustID key in Settings › Library lets openDJ \
                  recognise it by its sound."
                     .into(),
             );
@@ -1678,7 +1677,7 @@ impl Browser {
                 eprintln!("can't save the track: {e}");
             }
         }
-        // Collection Health looks again, so the track leaves No Cover.
+        // Library Health looks again, so the track leaves No Cover.
         self.cover_scan.add(t.id, path, &t.album);
         // Every list showing the track, and any deck it's on, shows the
         // new cover at once.
