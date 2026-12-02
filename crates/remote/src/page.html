@@ -7,7 +7,7 @@
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <title>openDJ Remote</title>
-<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%23151329'/%3E%3Ccircle cx='16' cy='16' r='9' fill='none' stroke='%23B69CFF' stroke-width='3'/%3E%3Ccircle cx='16' cy='16' r='2.5' fill='%23B69CFF'/%3E%3C/svg%3E">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 256 256%22%3E%3Cdefs%3E%3C/defs%3E%3Crect x=%222%22 y=%222%22 width=%22252%22 height=%22252%22 rx=%2257%22 fill=%22%23151329%22/%3E%3Cg transform=%22translate(128 128) scale(1.12)%22%3E%3Cg transform=%22rotate(-30)%22%3E%3Ccircle cx=%22-39%22 cy=%220%22 r=%2256%22 fill=%22none%22 stroke=%22%23B69CFF%22 stroke-width=%2222%22/%3E%3Ccircle cx=%22-39%22 cy=%220%22 r=%2229%22 fill=%22none%22 stroke=%22%23B69CFF%22 stroke-width=%227%22/%3E%3Ccircle cx=%22-39%22 cy=%220%22 r=%2210%22 fill=%22%23B69CFF%22/%3E%3Ccircle cx=%2239%22 cy=%220%22 r=%2256%22 fill=%22%23151329%22 stroke=%22%23B69CFF%22 stroke-width=%2222%22/%3E%3Ccircle cx=%2239%22 cy=%220%22 r=%2229%22 fill=%22none%22 stroke=%22%23B69CFF%22 stroke-width=%227%22/%3E%3Ccircle cx=%2239%22 cy=%220%22 r=%2210%22 fill=%22%23B69CFF%22/%3E%3C/g%3E%3C/g%3E%3C/svg%3E">
 <style>
 :root {
   --bg: #121214; --sheet: #1c1c1f; --raised: #2a2a2e; --line: #2f2f34;
@@ -540,23 +540,7 @@ body.wide #searchView.load .row .c.mix { color: #59d98e; }
 
 <header id="topbar" class="topbar hidden">
   <div class="tl"><button class="pagepick" id="pageBtn"><svg class="ico" id="pageIco"><use href="#i-disc"/></svg><span id="pageName">Deck</span><svg class="ico chev"><use href="#i-down"/></svg></button></div>
-  <div class="logo"><svg xmlns="http://www.w3.org/2000/svg" viewBox="234 223 1664 296" role="img" aria-label="openDJ">
-  <g fill="#bd96fa" fill-rule="evenodd" id="twin-deck-mark" transform="translate(30.226 47.7535) scale(0.881)">
-    <path d="M482 262C457 242 428 230 395 230C317 230 254 290 254 367S317 503 395 503C428 503 457 492 482 472C506 492 536 503 570 503C647 503 709 443 709 367S647 230 570 230C536 230 506 242 482 262Z M455 290C438 278 417 271 395 271C340 271 296 313 296 367S340 462 395 462C417 462 438 455 455 444C438 422 430 396 430 367S438 312 455 290Z M570 271C625 271 669 313 669 367S625 462 570 462S471 421 471 367S515 271 570 271Z"/>
-    <path d="M439 318C427 309 412 303 395 303C359 303 329 332 329 367S359 431 395 431C412 431 427 426 439 416L436 405C425 415 411 421 395 421C365 421 340 397 340 367S365 314 395 314C411 314 425 320 436 330Z"/>
-    <circle cx="570" cy="367" r="59" fill="none" stroke="#bd96fa" stroke-width="10"/>
-    <circle cx="395" cy="367" r="16.5"/>
-    <circle cx="570" cy="367" r="16.5"/>
-  </g>
-  <g fill="#fafafa" fill-rule="evenodd" id="wordmark" transform="translate(-40 0)">
-    <path id="o" d="M836 290H898C938 290 958 315 940 359L930 383C917 417 894 435 856 435H793C754 435 736 412 750 373L761 343C772 312 800 290 836 290Z M835 323H879C902 323 910 333 901 355L891 380C885 394 873 401 853 401H809C789 401 781 392 789 374L800 348C806 332 818 323 835 323Z"/>
-    <path id="p" d="M982 289H1084C1125 289 1148 314 1134 351L1121 382C1106 417 1083 435 1040 435H970L944 499H903Z M1016 322H1072C1091 322 1101 332 1093 349L1080 379C1074 393 1060 401 1043 401H981L1007 330C1009 325 1012 322 1016 322Z"/>
-    <path id="e" d="M1222 289H1293C1323 289 1339 307 1327 335C1318 359 1297 374 1270 374H1183C1175 392 1182 401 1200 401H1295L1282 435H1186C1145 435 1128 411 1144 370L1154 343C1168 308 1192 289 1222 289Z M1193 347H1270C1280 347 1286 340 1289 331C1291 325 1287 322 1280 322H1224C1207 322 1199 331 1193 347Z"/>
-    <path id="n" d="M1364 289H1469C1508 289 1525 310 1510 347L1475 435H1435L1469 348C1476 330 1471 322 1453 322H1391L1348 435H1307Z"/>
-    <path id="D" d="M1578 243H1697C1757 243 1789 277 1770 332C1752 390 1713 435 1636 435H1499Z M1619 277H1678C1716 277 1730 296 1718 328C1701 374 1668 401 1625 401H1559L1607 285C1609 280 1613 277 1619 277Z"/>
-    <path id="J" d="M1821 315H1918L1864 426C1844 474 1804 499 1747 499H1663L1681 455H1743C1777 455 1800 443 1818 406L1844 351C1846 348 1843 347 1840 347H1807Z"/>
-  </g>
-</svg></div>
+  <div class="logo"><svg xmlns="http://www.w3.org/2000/svg" viewBox="316.87 223.80 1601.13 294.40" role="img" aria-label="openDJ"><defs><linearGradient id="rlink" x1=".15" y1="0" x2=".85" y2="1"><stop stop-color="#E1D5FF"/><stop offset="1" stop-color="#9972F3"/></linearGradient><clipPath id="rlko"><path clip-rule="evenodd" d="M-130-90H130V90H-130ZM39-65A65 65 0 0 0 39 65A65 65 0 0 0 39-65Z"/></clipPath></defs><g transform="translate(488.93 371.00) scale(1.7420)"><g transform="rotate(-30)"><g clip-path="url(#rlko)"><circle cx="-39" cy="0" r="56" fill="none" stroke="url(#rlink)" stroke-width="18"/><circle cx="-39" cy="0" r="29" fill="none" stroke="url(#rlink)" stroke-width="4"/><circle cx="-39" cy="0" r="7" fill="url(#rlink)"/></g><circle cx="39" cy="0" r="56" fill="none" stroke="url(#rlink)" stroke-width="18"/><circle cx="39" cy="0" r="29" fill="none" stroke="url(#rlink)" stroke-width="4"/><circle cx="39" cy="0" r="7" fill="url(#rlink)"/></g></g><g fill="#FAFAFA" fill-rule="evenodd"><path d="M836 290H898C938 290 958 315 940 359L930 383C917 417 894 435 856 435H793C754 435 736 412 750 373L761 343C772 312 800 290 836 290Z M835 323H879C902 323 910 333 901 355L891 380C885 394 873 401 853 401H809C789 401 781 392 789 374L800 348C806 332 818 323 835 323Z"/><path d="M982 289H1084C1125 289 1148 314 1134 351L1121 382C1106 417 1083 435 1040 435H970L944 499H903Z M1016 322H1072C1091 322 1101 332 1093 349L1080 379C1074 393 1060 401 1043 401H981L1007 330C1009 325 1012 322 1016 322Z"/><path d="M1222 289H1293C1323 289 1339 307 1327 335C1318 359 1297 374 1270 374H1183C1175 392 1182 401 1200 401H1295L1282 435H1186C1145 435 1128 411 1144 370L1154 343C1168 308 1192 289 1222 289Z M1193 347H1270C1280 347 1286 340 1289 331C1291 325 1287 322 1280 322H1224C1207 322 1199 331 1193 347Z"/><path d="M1364 289H1469C1508 289 1525 310 1510 347L1475 435H1435L1469 348C1476 330 1471 322 1453 322H1391L1348 435H1307Z"/><path d="M1578 243H1697C1757 243 1789 277 1770 332C1752 390 1713 435 1636 435H1499Z M1619 277H1678C1716 277 1730 296 1718 328C1701 374 1668 401 1625 401H1559L1607 285C1609 280 1613 277 1619 277Z"/><path d="M1821 315H1918L1864 426C1844 474 1804 499 1747 499H1663L1681 455H1743C1777 455 1800 443 1818 406L1844 351C1846 348 1843 347 1840 347H1807Z"/></g></svg></div>
   <div class="tr">
     <div class="decksel"><button>1</button><button>2</button><button>3</button><button>4</button></div>
     <button class="loadbtn">LOAD</button>

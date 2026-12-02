@@ -15,7 +15,7 @@ beat grid: a gate opens on the beat, and a roll starts on it.
 
 ## The FX bar
 
-The **FX** button in the top bar, beside **WAVEFORMS**, shows or hides the
+**FX** in the top bar, beside the waveform icon, shows or hides the
 FX bar. It runs the width of the window, under the decks and above the
 browser: each deck's three effects across that deck's width, and the Beat
 FX in the middle, under the mixer. Each effect takes two rows, and its
@@ -103,13 +103,13 @@ taking in the track, and its echo or reverb rings out for a few beats.
 ## Beat FX
 
 The **BEAT FX** cell under the mixer is one effect on its own. Pick it by
-name, choose where it plays with **1**, **2**, **1+2** or **MST** (deck 1,
-deck 2, both, or the main mix), then use **ON**, its beats and **D/W** as on
-a deck effect. In 4-Deck the row reads **1 · 2 · 3 · 4 · MST**.
+name, then use **ON**, its beats and **D/W** as on a deck effect. It plays
+on decks 1 and 2 until a controller picks where it goes.
 
 A Pioneer controller's BEAT FX section plays it: DDJ-FLX4, DDJ-FLX6,
-DDJ-FLX10, DDJ-400, DDJ-800, XDJ-RX3 and XDJ-AZ. CH SELECT picks the deck,
-and on **MASTER** (or **MST**) the main mix.
+DDJ-FLX10, DDJ-400, DDJ-800, XDJ-RX3 and XDJ-AZ. CH SELECT picks the deck
+(and, where the switch has it, **MASTER** the main mix): the effect plays
+only where the switch points.
 
 When an effect changes from anywhere but its own list (a controller's FX
 SELECT, the arrows, OSC), its name glows for a moment. On the Beat FX a
@@ -129,7 +129,7 @@ The controller’s **BEAT FX** section controls the Beat FX under the mixer:
   knobs, move through the on-screen value to pick it up.
 - **BEAT ◀ / ▶** halve or double the effect’s beat length, within its range.
 - **CH SELECT** routes it to deck **1**, deck **2** or **MASTER** (the main
-  mix, **MST** on screen).
+  mix).
 - **ON/OFF** toggles the effect; **SHIFT + ON/OFF** releases its tail.
 - **SHIFT + BEAT ◀** returns to automatic tempo; **SHIFT + BEAT ▶** taps
   the effect tempo.

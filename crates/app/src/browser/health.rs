@@ -1,4 +1,4 @@
-//! Collection Health in the browser (see [`opendj_library::health`]): a node in
+//! Library Health in the browser (see [`opendj_library::health`]): a node in
 //! the collection's tree with one node per check under it, the checks'
 //! page, and the fixes each check offers for its tracks.
 
@@ -67,7 +67,7 @@ enum Fix {
 impl Fix {
     fn label(self) -> &'static str {
         match self {
-            Fix::Remove => "Remove from collection",
+            Fix::Remove => "Remove from library",
             Fix::MarkMusic => "It's music",
             Fix::Relink => "Relink",
             Fix::Locate => "Find file…",
@@ -239,7 +239,7 @@ fn steps(check: Check) -> Vec<(Step, &'static str, &'static str)> {
             (
                 Fix(self::Fix::Remove),
                 "Remove them",
-                "Audiobooks and podcasts leave the collection. Files stay.",
+                "Audiobooks and podcasts leave the library. Files stay.",
             ),
             (Review, "Check each", "Mark any that are music after all."),
         ],
@@ -327,7 +327,7 @@ fn steps(check: Check) -> Vec<(Step, &'static str, &'static str)> {
     }
 }
 
-/// Collection Health's tree: the Overview, then each section's heading
+/// Library Health's tree: the Overview, then each section's heading
 /// with a node per check under it, then Ignored.
 pub(super) fn health_nodes() -> Vec<Node> {
     let mut nodes = vec![Node::new(
@@ -413,6 +413,17 @@ impl QuarantineFix {
 /// "86%" of `part` in `whole`, rounded down so 99.6% isn't "100%".
 fn percent(part: usize, whole: usize) -> i32 {
     (part * 100).checked_div(whole).map_or(100, |p| p as i32)
+}
+
+/// The files missing tracks are looked for among, by
+/// [`Browser::relink_lookup`].
+#[derive(Default)]
+pub(super) enum RelinkFiles {
+    #[default]
+    Unread,
+    /// Being read on a thread of its own.
+    Reading(std::sync::mpsc::Receiver<relocate::Index>),
+    Ready(Box<relocate::Index>),
 }
 
 /// Every audio file under `roots`, by its file name in lower case.
@@ -615,24 +626,71 @@ impl Browser {
         roots
     }
 
-    /// Where a missing track's file may be now (see [`relocate`]).
+    /// Where a missing track's file may be now (see [`relocate`]). Nothing
+    /// until the files to look among are read: the first lookup starts
+    /// reading them in the background.
     fn relink_lookup(&self, t: &Track) -> Lookup {
-        let index = self.relink_files.get_or_init(|| {
-            let mut index = relocate::Index::new(audio_files(&self.relink_roots()));
-            for t in self.library.iter().filter(|t| !t.info.missing) {
-                if let Some(p) = file_path(t) {
-                    index.know(p, &t.artist, &t.title, t.duration);
+        let Some(p) = file_path(t) else {
+            return Lookup::Nothing;
+        };
+        match &*self.relink_files.borrow() {
+            RelinkFiles::Ready(index) => return index.find(p, &t.artist, &t.title, t.duration),
+            RelinkFiles::Reading(_) => return Lookup::Nothing,
+            RelinkFiles::Unread => {}
+        }
+        self.read_relink_files();
+        Lookup::Nothing
+    }
+
+    /// Whether the files missing tracks are looked for among are read.
+    fn relink_ready(&self) -> bool {
+        matches!(&*self.relink_files.borrow(), RelinkFiles::Ready(_))
+    }
+
+    /// Walks the stage and music folders on a thread of its own: on a slow
+    /// or network drive that can take a while.
+    fn read_relink_files(&self) {
+        let roots = self.relink_roots();
+        let known: Vec<(PathBuf, String, String, f64)> = self
+            .library
+            .iter()
+            .filter(|t| !t.info.missing)
+            .filter_map(|t| {
+                let p = file_path(t)?.to_path_buf();
+                Some((p, t.artist.clone(), t.title.clone(), t.duration))
+            })
+            .collect();
+        let (tx, rx) = std::sync::mpsc::channel();
+        let started = std::thread::Builder::new()
+            .name("relink files".into())
+            .spawn(move || {
+                let mut index = relocate::Index::new(audio_files(&roots));
+                for (p, artist, title, duration) in &known {
+                    index.know(p, artist, title, *duration);
                 }
-            }
-            index
-        });
-        match file_path(t) {
-            Some(p) => index.find(p, &t.artist, &t.title, t.duration),
-            None => Lookup::Nothing,
+                let _ = tx.send(index);
+            });
+        if started.is_ok() {
+            *self.relink_files.borrow_mut() = RelinkFiles::Reading(rx);
         }
     }
 
-    /// A Collection Health area's Problem and Fix cells for `t`: what the
+    /// Takes the files read for relinking once they are in, and shows
+    /// what was found for the missing tracks.
+    pub fn poll_relink_files(&mut self) {
+        let index = match &*self.relink_files.borrow() {
+            RelinkFiles::Reading(rx) => rx.try_recv().ok(),
+            _ => None,
+        };
+        let Some(index) = index else { return };
+        *self.relink_files.borrow_mut() = RelinkFiles::Ready(Box::new(index));
+        if self.health_view {
+            self.refresh_health_ui();
+            self.refresh_rows_keeping_current();
+        }
+    }
+
+    /// A Library Health area's Problem and Fix cells for `t`: what the
     /// listed check found, and what its first fix would do.
     pub(super) fn health_cells(&self, t: &Track) -> (String, String) {
         if matches!(self.current_shown(), Some(Contents::Ignored)) {
@@ -661,6 +719,11 @@ impl Browser {
         };
         let s = |a: &str, b: &str| (a.to_string(), b.to_string());
         match check {
+            Check::Missing if !self.relink_ready() => {
+                // Starts reading the folders, if not yet.
+                self.relink_lookup(t);
+                s("File not found", "Looking in your folders…")
+            }
             Check::Missing => match self.relink_lookup(t) {
                 Lookup::Found(f) if f.sure && f.tier == relocate::Tier::Name => (
                     "File not found".into(),
@@ -689,17 +752,17 @@ impl Browser {
                     .map_or_else(|| "Low bitrate".into(), |b| format!("{b} kb/s")),
                 "Find a better copy".into(),
             ),
-            Check::NotMusic => s("Audiobook or podcast", "Remove from collection"),
+            Check::NotMusic => s("Audiobook or podcast", "Remove from library"),
             Check::Stray if self.folders.is_set() => {
                 s("Outside the stage folders", "Move to In Prep")
             }
-            Check::Stray => s("Outside the stage folders", "Remove from collection"),
+            Check::Stray => s("Outside the stage folders", "Remove from library"),
             Check::Outside => s(
                 "Outside your music folders",
                 if self.folders.is_set() {
                     "Move to In Prep"
                 } else {
-                    "Remove from collection"
+                    "Remove from library"
                 },
             ),
             Check::Long => (
@@ -1167,9 +1230,9 @@ impl Browser {
             if groups == 1 { "it" } else { "them" },
         );
         s += match (quarantine.is_some(), moving) {
-            (false, _) => " Their files stay where they are: set your Play Ready folder in Settings › Collection to quarantine them.",
+            (false, _) => " Their files stay where they are: set your Play Ready folder in Settings › Library to quarantine them.",
             (true, true) => " Their files are in _Quarantine.",
-            (true, false) => " Their files go to _Quarantine once Move files is on in Settings › Collection.",
+            (true, false) => " Their files go to _Quarantine once Move files is on in Settings › Library.",
         };
         if failed > 0 {
             s += &format!(" {failed} couldn't be moved.");
@@ -1228,8 +1291,7 @@ impl Browser {
     fn quarantine_ids(&mut self, ids: Vec<usize>, take_out: bool) -> String {
         let date = chrono::Local::now().format("%Y-%m-%d").to_string();
         let Some(quarantine) = dupes::quarantine_dir(&self.folders, &date) else {
-            return "Set your Play Ready folder in Settings › Collection to quarantine tracks."
-                .into();
+            return "Set your Play Ready folder in Settings › Library to quarantine tracks.".into();
         };
         let moving = settings::move_files();
         let Some(db) = &mut self.db else {
@@ -1265,18 +1327,18 @@ impl Browser {
         self.read_pending_moves();
         self.reload_library();
         let mut s = if take_out {
-            format!("{} taken out of your collection.", tracks(n))
+            format!("{} taken out of your library.", tracks(n))
         } else {
             format!("The files of {}:", tracks(n))
         };
         s += match (take_out, moving) {
             (true, true) => " Their files are in _Quarantine.",
             (true, false) => {
-                " Their files go to _Quarantine once Move files is on in Settings › Collection."
+                " Their files go to _Quarantine once Move files is on in Settings › Library."
             }
             (false, true) => " moved to _Quarantine.",
             (false, false) => {
-                " they go to _Quarantine once Move files is on in Settings › Collection."
+                " they go to _Quarantine once Move files is on in Settings › Library."
             }
         };
         if failed > 0 {
@@ -1621,7 +1683,7 @@ impl Browser {
             .collect();
         cards.push(HealthCard {
             title: "Quarantine".into(),
-            about: "Tracks taken out of your collection: merged copies, quarantined and removed tracks. Bring back puts one back; a file in quarantine goes to In Prep. Files still in your folders can move to quarantine, out of the way.".into(),
+            about: "Tracks taken out of your library: merged copies, quarantined and removed tracks. Bring back puts one back; a file in quarantine goes to In Prep. Files still in your folders can move to quarantine, out of the way.".into(),
             count: self.removed as i32,
             detail: SharedString::new(),
             fixes: ModelRc::new(VecModel::from(fixes)),
@@ -1742,7 +1804,7 @@ impl Browser {
         ui.set_areas(ModelRc::new(VecModel::from(sections)));
     }
 
-    /// The check whose page is shown, while Collection Health is.
+    /// The check whose page is shown, while Library Health is.
     pub(super) fn shown_check(&self) -> Option<Check> {
         self.listed_check().filter(|_| self.health_view)
     }
@@ -2056,12 +2118,12 @@ impl Browser {
                 s + "."
             }
             Check::Stray if !self.folders.is_set() => {
-                "Set your stage folders in Settings › Collection first.".into()
+                "Set your stage folders in Settings › Library first.".into()
             }
             Check::Outside
                 if settings::music_folders().is_empty() && self.folders.all().is_empty() =>
             {
-                "Add a music folder in Settings › Collection first.".into()
+                "Add a music folder in Settings › Library first.".into()
             }
             _ => String::new(),
         }
@@ -2257,7 +2319,7 @@ impl Browser {
             Ok(n) => {
                 self.reload_library();
                 format!(
-                    "{} removed from your collection. The files are still there.",
+                    "{} removed from your library. The files are still there.",
                     tracks(n)
                 )
             }
@@ -2334,9 +2396,9 @@ impl Browser {
                     self.change_stage(&indices, Stage::Triage, None);
                 }
                 match indices.len() {
-                    0 => format!("{} back in your collection.", tracks(n)),
+                    0 => format!("{} back in your library.", tracks(n)),
                     m => format!(
-                        "{} back in your collection; {} out of quarantine into In Prep.",
+                        "{} back in your library; {} out of quarantine into In Prep.",
                         tracks(n),
                         tracks(m)
                     ),
@@ -2354,7 +2416,7 @@ impl Browser {
         self.health_status = match db.restore_tracks(None) {
             Ok(n) => {
                 self.reload_library();
-                format!("{} back in your collection.", tracks(n))
+                format!("{} back in your library.", tracks(n))
             }
             Err(e) => format!("Couldn't bring them back: {e}"),
         };
@@ -2366,15 +2428,26 @@ impl Browser {
     /// staying on the node shown.
     pub(super) fn reload_library(&mut self) {
         // What it knows of the files found may have changed.
-        self.relink_files = OnceCell::new();
+        self.relink_files = Default::default();
         let Some(db) = &self.db else { return };
-        let tracks = match db.all_tracks(Path::exists) {
+        // Missing files keep their mark meanwhile; a check in the
+        // background brings the marks up to date.
+        let tracks = match db.all_tracks(|_| true) {
             Ok(t) => t,
             Err(e) => {
                 eprintln!("can't read the library: {e}");
                 return;
             }
         };
+        let tracks: Vec<Track> = tracks
+            .into_iter()
+            .map(|mut t| {
+                if let Some(&i) = file_path(&t).and_then(|p| self.path_index.get(p)) {
+                    t.info.missing = self.library[i].info.missing;
+                }
+                t
+            })
+            .collect();
         let place = self
             .nodes
             .get(self.current_node)
@@ -2391,6 +2464,7 @@ impl Browser {
             })
             .collect();
         self.set_library(tracks.into_iter().map(Arc::new).collect());
+        self.check_missing();
         for (list, ids) in self.side.iter_mut().zip(side) {
             *list = ids
                 .into_iter()
@@ -2530,6 +2604,13 @@ impl Browser {
             return;
         }
         self.health_status = match check {
+            Check::Missing if !self.relink_ready() => {
+                if let Some(&i) = self.health_tracks(Check::Missing).first() {
+                    self.relink_lookup(&self.library[i]);
+                }
+                "Still looking in your folders for the missing files. Try again in a moment."
+                    .to_string()
+            }
             Check::Missing => {
                 let plan = self.sure_relinks();
                 self.relink_sure(&plan)
@@ -2581,7 +2662,7 @@ impl Browser {
                 Err(_) => taken += 1,
             }
         }
-        self.relink_files = OnceCell::new();
+        self.relink_files = Default::default();
         let n = relinked.len();
         if n > 0 {
             if let Err(e) = db.assign_stages(&self.folders) {
@@ -2599,7 +2680,7 @@ impl Browser {
         }
         let mut s = format!("Found {}.", tracks(n));
         if taken > 0 {
-            s += &format!(" {taken} matched a track your collection has already: see Duplicates.");
+            s += &format!(" {taken} matched a track your library has already: see Duplicates.");
         }
         s
     }
@@ -2628,7 +2709,7 @@ impl Browser {
         if let Err(e) = db.assign_stages(&self.folders) {
             eprintln!("can't give the tracks their stage: {e}");
         }
-        self.relink_files = OnceCell::new();
+        self.relink_files = Default::default();
         self.reload_library();
         self.health_status = format!("{} missing again, as before.", tracks(n));
         self.refresh_tree();
@@ -2638,7 +2719,7 @@ impl Browser {
     /// Tags long tracks "mix", in the first tag group.
     fn tag_mix(&mut self, indices: &[usize]) -> String {
         let Some(group) = opendj_library::query::group_at(0) else {
-            return "Make a tag group first, in Settings › Collection › Tags.".into();
+            return "Make a tag group first, in Settings › Library › Tags.".into();
         };
         let mut n = 0;
         for &i in indices {

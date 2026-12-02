@@ -1,0 +1,784 @@
+// The Arrangement: the song laid out in time, as Live's. An overview of the
+// whole song, the ruler (bars above, time below), locators, then a row per
+// track with its clips and the lanes of the controls that move, the
+// track headers on the right.
+//
+// What is drawn comes from the app for the stretch in view: it reads
+// `view-start` and `ppb` (pixels per beat) and sends back the clips,
+// lanes, ruler and marks laid out for them. Edits go back as callbacks
+// once a drag ends; while it lasts the clip moves here.
+
+import { Theme, Pill, Picker } from "theme.slint";
+import { SongDrag } from "tracklist.slint";
+
+export struct ArrTrack {
+    index: int,
+    // Top and height of its row (clips, then lanes), in the track list.
+    y: length,
+    h: length,
+    clip-h: length,
+    name: string,
+    color: color,
+    muted: bool,
+    solo: bool,
+    armed: bool,
+    // Fader position 0..1 and as text.
+    volume: float,
+    volume-text: string,
+    // Its lanes are folded away; it has lanes to show.
+    folded: bool,
+    lanes: int,
+    // Playing a Session clip instead of the Arrangement.
+    off: bool,
+}
+
+export struct ArrClip {
+    track: int,
+    index: int,
+    // Where it is drawn: x from the left of the view (may be off it), y in
+    // the track list.
+    x: length,
+    w: length,
+    y: length,
+    h: length,
+    name: string,
+    color: color,
+    // The waveform or notes for the part in view, which starts `vx` in
+    // from the clip's left edge and is `vw` wide.
+    wave: image,
+    vx: length,
+    vw: length,
+    // In beats, for dragging.
+    start: float,
+    length: float,
+    fade-in: float,
+    fade-out: float,
+    selected: bool,
+    audio: bool,
+    // A song in the tracklist: one dragged from the Collection onto it
+    // takes its place.
+    song: bool,
+    off: bool,
+}
+
+export struct ArrLane {
+    track: int,
+    y: length,
+    h: length,
+    name: string,
+    value: string,
+    color: color,
+    curve: image,
+}
+
+export struct ArrTick {
+    x: length,
+    bar: string,
+    time: string,
+    major: bool,
+}
+
+export struct ArrMark {
+    x: length,
+    // Room up to the next locator: a longer name is cut short.
+    room: length,
+    name: string,
+    index: int,
+}
+
+export component ArrangementView inherits Rectangle {
+    in property <[ArrTrack]> tracks;
+    in property <[ArrClip]> clips;
+    in property <[ArrLane]> lanes;
+    in property <[ArrTick]> ticks;
+    in property <[ArrMark]> marks;
+    // The whole song, small, along the top.
+    in property <image> overview;
+    in property <float> song-beats: 64;
+    in property <string> song-length;
+    in property <length> content-height;
+    // First beat in view and pixels per beat; the app reads them.
+    in-out property <float> view-start: 0;
+    in-out property <float> ppb: 8;
+    in property <float> playhead: 0;
+    in property <bool> playing;
+    // The snap grid in beats (0 off) and its name.
+    in property <float> snap: 4;
+    in property <string> snap-label: "1 Bar";
+    in property <[string]> snap-options: ["Off", "1/16", "1/4", "1 Bar", "8 Bars"];
+    // Some track plays a Session clip instead of the Arrangement.
+    in property <bool> off-arrangement;
+    out property <length> timeline-width: self.width - head-w;
+    // The height the tracks have, so a few of them can grow to fill it.
+    out property <length> body-height: body.height;
+
+    callback locate(float);
+    callback select-clip(int, int);
+    // Track, clip, what (0 move: its new start; 1 left edge: new start;
+    // 2 right edge: new end; 3 slip: by how many beats; 4 fade in: new
+    // length; 5 fade out: new length), the value in beats.
+    callback clip-edit(int, int, int, float);
+    callback deselect();
+    callback select-track(int);
+    callback toggle-mute(int);
+    callback toggle-solo(int);
+    callback toggle-arm(int);
+    callback fold(int);
+    callback volume(int, float);
+    callback add-locator();
+    callback remove-locator(int);
+    callback jump-locator(bool);
+    callback pick-snap(int);
+    callback back-to-arrangement();
+
+    property <length> head-w: 200px;
+    property <length> over-h: 26px;
+    property <length> ruler-h: 38px;
+    property <length> marks-h: 22px;
+    property <length> top-h: over-h + ruler-h + marks-h;
+    property <float> visible-beats: timeline-width / max(0.0001px, 1px * ppb) * 1px / 1px;
+
+    function beat-at(x: length) -> float {
+        return view-start + x / 1px / ppb;
+    }
+    function snapped(b: float) -> float {
+        return snap > 0 ? round(b / snap) * snap : b;
+    }
+    // Keeps the view inside the song (and a bit past its end).
+    function show-from(b: float) {
+        root.view-start = max(0, min(b, max(0, song-beats + 16 - visible-beats / 1)));
+    }
+    function zoom(factor: float, at: length) {
+        let b = beat-at(at);
+        root.ppb = max(0.05, min(96, ppb * factor));
+        show-from(b - at / 1px / ppb);
+    }
+
+    background: Theme.bg;
+    clip: true;
+
+    // ------------------------------------------------------ overview
+    Rectangle {
+        x: 0;
+        y: 0;
+        width: timeline-width;
+        height: over-h;
+        background: #0c0d0e;
+        Image {
+            x: 4px;
+            y: 3px;
+            width: parent.width - 8px;
+            height: parent.height - 6px;
+            source: root.overview;
+            image-fit: fill;
+        }
+        // What is in view.
+        Rectangle {
+            x: 4px + (parent.width - 8px) * view-start / max(1, song-beats);
+            y: 2px;
+            width: max(6px, (parent.width - 8px) * visible-beats / max(1, song-beats));
+            height: parent.height - 4px;
+            border-width: 1.5px;
+            border-color: Theme.accent;
+            border-radius: 2px;
+        }
+        // Where the song is.
+        Rectangle {
+            x: 4px + (parent.width - 8px) * clamp(playhead / max(1, song-beats), 0, 1) - 1px;
+            y: 2px;
+            width: 2px;
+            height: parent.height - 4px;
+            background: #ffffff;
+        }
+        TouchArea {
+            function go() {
+                show-from((self.mouse-x - 4px) / (parent.width - 8px) * song-beats - visible-beats / 2);
+            }
+            pointer-event(e) => {
+                if e.kind == PointerEventKind.down {
+                    go();
+                }
+            }
+            moved => { go(); }
+        }
+    }
+    Rectangle {
+        x: timeline-width;
+        y: 0;
+        width: head-w;
+        height: over-h;
+        background: Theme.panel;
+        Text {
+            x: 10px;
+            text: "Whole set · " + song-length;
+            color: Theme.dim;
+            font-size: 11px;
+        }
+    }
+
+    // ------------------------------------------------------ ruler
+    Rectangle {
+        x: 0;
+        y: over-h;
+        width: timeline-width;
+        height: ruler-h;
+        background: #141517;
+        clip: true;
+        for t in ticks: Rectangle {
+            x: t.x;
+            width: 1px;
+            Rectangle {
+                y: t.major ? 0 : parent.height - 8px;
+                height: t.major ? parent.height : 8px;
+                width: 1px;
+                background: t.major ? #3a3d42 : #2a2d30;
+            }
+            if t.bar != "": Text {
+                x: 4px;
+                y: 3px;
+                text: t.bar;
+                color: Theme.text;
+                font-size: 11px;
+            }
+            if t.time != "": Text {
+                x: 4px;
+                y: 19px;
+                text: t.time;
+                color: Theme.faint;
+                font-size: 10px;
+            }
+        }
+        TouchArea {
+            mouse-cursor: pointer;
+            clicked => { root.locate(max(0, snapped(beat-at(self.mouse-x)))); }
+        }
+    }
+    Rectangle {
+        x: timeline-width;
+        y: over-h;
+        width: head-w;
+        height: ruler-h;
+        background: Theme.panel;
+        HorizontalLayout {
+            padding-left: 10px;
+            padding-right: 8px;
+            spacing: 6px;
+            VerticalLayout {
+                alignment: center;
+                Text { text: "Snap"; color: Theme.dim; font-size: 11px; }
+            }
+            VerticalLayout {
+                alignment: center;
+                Picker {
+                    width: 70px;
+                    text: root.snap-label;
+                    options: root.snap-options;
+                    text-size: 11px;
+                    picked(i) => { root.pick-snap(i); }
+                }
+            }
+            Rectangle { horizontal-stretch: 1; }
+        }
+    }
+
+    // ------------------------------------------------------ locators
+    Rectangle {
+        x: 0;
+        y: over-h + ruler-h;
+        width: timeline-width;
+        height: marks-h;
+        background: #121315;
+        clip: true;
+        for m in marks: Rectangle {
+            x: m.x;
+            width: min(name.preferred-width + 14px, m.room);
+            height: parent.height;
+            clip: true;
+            Rectangle {
+                x: 0;
+                y: 4px;
+                width: 5px;
+                height: 14px;
+                background: Theme.accent;
+            }
+            name := Text {
+                x: 9px;
+                width: max(0px, parent.width - 11px);
+                text: m.name;
+                color: Theme.text;
+                font-size: 11px;
+                overflow: elide;
+            }
+            TouchArea {
+                pointer-event(e) => {
+                    if e.kind == PointerEventKind.down && e.button == PointerEventButton.right {
+                        root.remove-locator(m.index);
+                    }
+                }
+                clicked => { root.locate(root.view-start + m.x / 1px / root.ppb); }
+            }
+        }
+    }
+    Rectangle {
+        x: timeline-width;
+        y: over-h + ruler-h;
+        width: head-w;
+        height: marks-h;
+        background: Theme.panel;
+        HorizontalLayout {
+            padding-left: 10px;
+            spacing: 8px;
+            Text { text: "Locators"; color: Theme.dim; font-size: 11px; vertical-alignment: center; }
+            Text {
+                text: "◀";
+                color: Theme.text;
+                font-size: 11px;
+                vertical-alignment: center;
+                TouchArea { clicked => { root.jump-locator(false); } }
+            }
+            Text {
+                text: "▶";
+                color: Theme.text;
+                font-size: 11px;
+                vertical-alignment: center;
+                TouchArea { clicked => { root.jump-locator(true); } }
+            }
+            Text {
+                text: "+ Add";
+                color: Theme.text;
+                font-size: 11px;
+                vertical-alignment: center;
+                TouchArea { clicked => { root.add-locator(); } }
+            }
+            Rectangle { horizontal-stretch: 1; }
+        }
+    }
+
+    // ------------------------------------------------------ tracks
+    // A trackpad pinch zooms out, spreading two fingers zooms in, about
+    // the pointer.
+    ScaleRotateGestureHandler {
+        property <float> ppb-at-start;
+        started => { self.ppb-at-start = root.ppb; }
+        updated => {
+            if self.center.x < root.timeline-width {
+                root.zoom(self.ppb-at-start * self.scale / root.ppb, self.center.x);
+            }
+        }
+
+    body := Flickable {
+        x: 0;
+        y: top-h;
+        width: root.width;
+        height: root.height - top-h;
+        content-height: max(self.height, root.content-height + 80px);
+        content-width: self.width;
+
+        // Pans sideways with a sideways scroll (or Shift), zooms with
+        // Ctrl / Cmd; a plain scroll scrolls the tracks.
+        wheel := TouchArea {
+            x: 0;
+            y: 0;
+            width: root.timeline-width;
+            height: parent.content-height;
+            scroll-event(e) => {
+                if e.modifiers.control || e.modifiers.meta {
+                    root.zoom(e.delta-y > 0 ? 1.15 : 1 / 1.15, self.mouse-x);
+                    return accept;
+                }
+                if e.modifiers.shift || abs(e.delta-x / 1px) > abs(e.delta-y / 1px) {
+                    let d = e.modifiers.shift && e.delta-x == 0 ? e.delta-y : e.delta-x;
+                    root.show-from(root.view-start - d / 1px / root.ppb);
+                    return accept;
+                }
+                reject
+            }
+            clicked => {
+                root.deselect();
+                if !root.playing {
+                    root.locate(max(0, root.snapped(root.beat-at(self.mouse-x))));
+                }
+            }
+        }
+
+        for t in tracks: Rectangle {
+            x: 0;
+            y: t.y;
+            width: root.timeline-width;
+            height: t.h;
+            // The clip row, then the lanes.
+            Rectangle {
+                y: 0;
+                height: t.clip-h;
+                background: #121315;
+            }
+            Rectangle {
+                y: t.h - 1px;
+                height: 1px;
+                background: #1b1d1f;
+            }
+        }
+
+        for l in lanes: Rectangle {
+            x: 0;
+            y: l.y;
+            width: root.timeline-width;
+            height: l.h;
+            background: l.color.with-alpha(0.05);
+            Image {
+                source: l.curve;
+                width: parent.width;
+                height: parent.height;
+                image-fit: fill;
+            }
+            Rectangle {
+                y: parent.height - 1px;
+                height: 1px;
+                background: #1b1d1f;
+            }
+        }
+
+        for c in clips: clip := Rectangle {
+            // While dragging: which edit (-1 none) and by how many beats.
+            property <int> mode: -1;
+            property <float> d: 0;
+            property <bool> moving: false;
+            property <length> press-x;
+            x: c.x + ((mode == 0 || mode == 1) ? d * root.ppb * 1px : 0);
+            y: c.y;
+            width: max(3px, c.w + (mode == 1 ? -d * root.ppb * 1px : (mode == 2 ? d * root.ppb * 1px : 0)));
+            height: c.h;
+            // A song dragged over it from the Collection: lit, to take its
+            // place.
+            background: SongDrag.owner == 9000 + c.track * 1000 + c.index ? Theme.accent.with-alpha(0.55)
+                : c.off ? #2a2b2e : c.color.darker(0.55);
+            clip: true;
+            // Square corners and no `opacity`: either draws a clipped clip
+            // into a texture of its own, and a long clip is wider than the
+            // GPU allows.
+            property <bool> song-over: SongDrag.active && c.song && SongDrag.from-row < 0
+                && SongDrag.x >= self.absolute-position.x && SongDrag.x < self.absolute-position.x + self.width
+                && SongDrag.y >= self.absolute-position.y && SongDrag.y < self.absolute-position.y + self.height;
+            changed song-over => {
+                SongDrag.target(9000 + c.track * 1000 + c.index, self.song-over, 3, -1, c.track, c.index);
+            }
+            Rectangle {
+                y: 0;
+                height: 15px;
+                background: c.off ? #3a3b3e : c.color;
+                Text {
+                    x: max(4px, -clip.x + 4px);
+                    text: c.name;
+                    color: #101112;
+                    font-size: 10.5px;
+                    font-weight: 700;
+                    overflow: elide;
+                    width: max(10px, clip.width - self.x - 4px);
+                }
+            }
+            Image {
+                x: c.vx;
+                y: 15px;
+                width: c.vw;
+                height: parent.height - 15px;
+                source: c.wave;
+                image-fit: fill;
+                opacity: mode == 3 ? 0.4 : 1;
+            }
+            // Greyed while the track plays a Session clip.
+            if c.off: Rectangle {
+                x: 0;
+                y: 15px;
+                width: parent.width;
+                height: parent.height - 15px;
+                background: #101112a0;
+            }
+            // Fades.
+            property <length> fin: max(0, c.fade-in + (mode == 4 ? d : 0)) * root.ppb * 1px;
+            property <length> fout: max(0, c.fade-out + (mode == 5 ? d : 0)) * root.ppb * 1px;
+            if fin > 1px: Path {
+                x: 0;
+                y: 15px;
+                width: fin;
+                height: parent.height - 15px;
+                // In pixels: a 100 x 100 box keeps its shape and would
+                // centre the triangle once the fade is wider than tall.
+                viewbox-width: self.width / 1px;
+                viewbox-height: self.height / 1px;
+                fill: #000000a0;
+                commands: "M 0 0 L \{self.width / 1px} 0 L 0 \{self.height / 1px} Z";
+            }
+            if fout > 1px: Path {
+                x: parent.width - fout;
+                y: 15px;
+                width: fout;
+                height: parent.height - 15px;
+                viewbox-width: self.width / 1px;
+                viewbox-height: self.height / 1px;
+                fill: #000000a0;
+                commands: "M 0 0 L \{self.width / 1px} 0 L \{self.width / 1px} \{self.height / 1px} Z";
+            }
+            if c.audio: Rectangle {
+                x: max(0, fin - 4px);
+                y: 15px;
+                width: 8px;
+                height: 8px;
+                border-radius: 4px;
+                background: ta.has-hover ? Theme.text : transparent;
+            }
+            if c.audio: Rectangle {
+                x: parent.width - max(0, fout) - 4px;
+                y: 15px;
+                width: 8px;
+                height: 8px;
+                border-radius: 4px;
+                background: ta.has-hover ? Theme.text : transparent;
+            }
+            Rectangle {
+                border-radius: 2px;
+                border-width: c.selected ? 1.5px : 0;
+                border-color: Theme.text;
+            }
+            ta := TouchArea {
+                mouse-cursor: self.mouse-x < 6px || self.mouse-x > self.width - 6px ? ew-resize : default;
+                pointer-event(e) => {
+                    if e.kind == PointerEventKind.down && e.button == PointerEventButton.left {
+                        // In the window: the clip moves under the pointer
+                        // while it is dragged, so its own x would shake.
+                        clip.press-x = self.absolute-position.x + self.mouse-x;
+                        clip.d = 0;
+                        clip.moving = false;
+                        root.select-clip(c.track, c.index);
+                        if c.audio && self.mouse-y < 15px + 10px && self.mouse-y > 13px
+                                && abs(self.mouse-x - clip.fin) < 8px {
+                            clip.mode = 4;
+                        } else if c.audio && self.mouse-y < 15px + 10px && self.mouse-y > 13px
+                                && abs(self.mouse-x - (self.width - clip.fout)) < 8px {
+                            clip.mode = 5;
+                        } else if self.mouse-x < 6px {
+                            clip.mode = 1;
+                        } else if self.mouse-x > self.width - 6px {
+                            clip.mode = 2;
+                        } else if e.modifiers.alt || e.modifiers.meta || e.modifiers.control {
+                            clip.mode = 3;
+                        } else {
+                            clip.mode = 0;
+                        }
+                    }
+                    if e.kind == PointerEventKind.up && clip.mode >= 0 {
+                        if clip.moving {
+                            let v = clip.mode == 0 || clip.mode == 1 ? c.start + clip.d
+                                : clip.mode == 2 ? c.start + c.length + clip.d
+                                : clip.mode == 4 ? c.fade-in + clip.d
+                                : clip.mode == 5 ? c.fade-out + clip.d
+                                : clip.d;
+                            root.clip-edit(c.track, c.index, clip.mode, v);
+                        }
+                        clip.mode = -1;
+                        clip.d = 0;
+                        clip.moving = false;
+                    }
+                }
+                moved => {
+                    if clip.mode < 0 {
+                        return;
+                    }
+                    let dx = self.absolute-position.x + self.mouse-x - clip.press-x;
+                    let raw = dx / 1px / root.ppb;
+                    if abs(dx / 1px) > 2 {
+                        clip.moving = true;
+                    }
+                    if clip.mode == 0 || clip.mode == 1 {
+                        clip.d = root.snapped(c.start + raw) - c.start;
+                    } else if clip.mode == 2 {
+                        clip.d = root.snapped(c.start + c.length + raw) - c.start - c.length;
+                    } else if clip.mode == 5 {
+                        clip.d = -raw;
+                    } else if clip.mode == 3 {
+                        clip.d = root.snap > 0 ? round(raw / min(root.snap, 1)) * min(root.snap, 1) : raw;
+                    } else {
+                        clip.d = raw;
+                    }
+                }
+            }
+        }
+
+        // Headers, on the right as in Live.
+        for t in tracks: Rectangle {
+            x: root.timeline-width;
+            y: t.y;
+            width: root.head-w;
+            height: t.h;
+            background: Theme.panel;
+            Rectangle {
+                x: 0;
+                width: 3px;
+                height: t.clip-h;
+                background: t.color;
+            }
+            Rectangle {
+                y: t.h - 1px;
+                height: 1px;
+                background: Theme.line;
+            }
+            VerticalLayout {
+                x: 10px;
+                y: 0;
+                width: parent.width - 18px;
+                height: t.clip-h;
+                padding-top: 6px;
+                padding-bottom: 6px;
+                spacing: 4px;
+                HorizontalLayout {
+                    spacing: 4px;
+                    Text {
+                        text: t.lanes > 0 ? (t.folded ? "▸" : "▾") : " ";
+                        color: Theme.dim;
+                        font-size: 11px;
+                        width: 10px;
+                        TouchArea { clicked => { root.fold(t.index); } }
+                    }
+                    Text {
+                        text: t.name;
+                        color: Theme.text;
+                        font-size: 12px;
+                        font-weight: 600;
+                        overflow: elide;
+                        horizontal-stretch: 1;
+                        TouchArea { clicked => { root.select-track(t.index); } }
+                    }
+                }
+                HorizontalLayout {
+                    spacing: 4px;
+                    alignment: start;
+                    // The activator, numbered.
+                    Rectangle {
+                        width: 20px;
+                        height: 18px;
+                        border-radius: 2px;
+                        background: t.muted ? Theme.slot : Theme.accent;
+                        Text {
+                            text: t.index + 1;
+                            color: t.muted ? Theme.dim : #101112;
+                            font-size: 10px;
+                            font-weight: 700;
+                        }
+                        TouchArea { clicked => { root.toggle-mute(t.index); } }
+                    }
+                    Rectangle {
+                        width: 20px;
+                        height: 18px;
+                        border-radius: 2px;
+                        background: t.solo ? #5d8cc9 : Theme.slot;
+                        Text { text: "S"; color: t.solo ? #101112 : Theme.text; font-size: 10px; font-weight: 700; }
+                        TouchArea { clicked => { root.toggle-solo(t.index); } }
+                    }
+                    Rectangle {
+                        width: 20px;
+                        height: 18px;
+                        border-radius: 2px;
+                        background: t.armed ? #e85d5d : Theme.slot;
+                        Text { text: "●"; color: t.armed ? #101112 : Theme.dim; font-size: 9px; }
+                        TouchArea { clicked => { root.toggle-arm(t.index); } }
+                    }
+                    // Volume: drag sideways.
+                    Rectangle {
+                        width: 70px;
+                        height: 18px;
+                        Rectangle {
+                            y: (parent.height - 4px) / 2;
+                            height: 4px;
+                            border-radius: 2px;
+                            background: #0b0c0d;
+                        }
+                        Rectangle {
+                            x: 0;
+                            y: (parent.height - 4px) / 2;
+                            width: parent.width * t.volume;
+                            height: 4px;
+                            border-radius: 2px;
+                            background: t.color;
+                        }
+                        vol := TouchArea {
+                            mouse-cursor: ew-resize;
+                            moved => { root.volume(t.index, max(0, min(1, self.mouse-x / self.width))); }
+                            double-clicked => { root.volume(t.index, 60 / 66); }
+                        }
+                    }
+                    Text {
+                        text: t.volume-text;
+                        color: Theme.dim;
+                        font-size: 10px;
+                        vertical-alignment: center;
+                    }
+                }
+            }
+        }
+        for l in lanes: Rectangle {
+            x: root.timeline-width;
+            y: l.y;
+            width: root.head-w;
+            height: l.h;
+            background: Theme.panel;
+            Rectangle {
+                x: 0;
+                width: 3px;
+                background: l.color.with-alpha(0.5);
+            }
+            Rectangle {
+                y: l.h - 1px;
+                height: 1px;
+                background: Theme.line;
+            }
+            HorizontalLayout {
+                padding-left: 22px;
+                padding-right: 10px;
+                Text { text: l.name; color: Theme.dim; font-size: 11px; vertical-alignment: center; horizontal-stretch: 1; overflow: elide; }
+                Text { text: l.value; color: Theme.text; font-size: 10px; vertical-alignment: center; }
+            }
+        }
+
+        if tracks.length > 0: Text {
+            x: 0;
+            y: root.content-height + 30px;
+            width: root.timeline-width;
+            text: "Drop files or devices to add a track";
+            color: Theme.faint;
+            font-size: 12px;
+            horizontal-alignment: center;
+        }
+    }
+    }
+
+    // ------------------------------------------------------ playhead
+    property <length> head-x: (playhead - view-start) * ppb * 1px;
+    if head-x >= 0 && head-x < timeline-width: Rectangle {
+        x: head-x;
+        y: over-h;
+        width: 1px;
+        height: root.height - over-h;
+        background: Theme.text.with-alpha(0.85);
+    }
+    if head-x >= 0 && head-x < timeline-width: Path {
+        x: head-x - 5px;
+        y: over-h;
+        width: 11px;
+        height: 7px;
+        viewbox-width: 11;
+        viewbox-height: 7;
+        fill: Theme.text;
+        commands: "M 0 0 L 11 0 L 5.5 7 Z";
+    }
+
+    if off-arrangement: Rectangle {
+        x: timeline-width - back.preferred-width - 12px;
+        y: over-h + 6px;
+        width: back.preferred-width;
+        height: 24px;
+        back := Pill {
+            label: "⤺ Back to Arrangement";
+            on: true;
+            clicked => { root.back-to-arrangement(); }
+        }
+    }
+}

@@ -1,0 +1,235 @@
+// Settings › Appearance › Accent color: a row of swatches, the DJ's own
+// color when there is one, and + opening a picker under the row. Every
+// lilac shade in the app follows the accent (Theme.tint).
+import { Theme } from "theme.slint";
+
+export global AccentUi {
+    // The swatches, lilac first; set by appearance.rs (SWATCHES).
+    in property <[color]> swatches;
+    in property <[string]> names;
+    // The DJ's own color, shown as a dot after the swatches once picked.
+    in property <bool> has-custom;
+    in property <color> custom;
+    // The accent as "#RRGGBB", for the picker's field.
+    in property <string> hex;
+    // The picker under the row.
+    in-out property <bool> picker-open;
+    // A swatch or color picked. `custom` when it came from the picker,
+    // `save` once a drag ends (each step of a drag shows at once but is
+    // saved only at the end).
+    callback chose(c: color, custom: bool, save: bool);
+    // A color typed into the picker's field.
+    callback hex-typed(text: string);
+}
+
+component Dot inherits Rectangle {
+    in property <color> fill;
+    in property <bool> picked;
+    in property <string> name;
+    callback clicked();
+    width: 26px;
+    height: 26px;
+    accessible-role: button;
+    accessible-label: root.name;
+    accessible-action-default => { root.clicked(); }
+    // A ring around the picked one.
+    Rectangle {
+        width: 26px;
+        height: 26px;
+        border-radius: 13px;
+        border-width: 2px;
+        border-color: root.picked ? Theme.text : ta.has-hover ? Theme.n-48484c : transparent;
+    }
+    Rectangle {
+        width: 18px;
+        height: 18px;
+        border-radius: 9px;
+        background: root.fill;
+    }
+    ta := TouchArea {
+        mouse-cursor: pointer;
+        clicked => { root.clicked(); }
+    }
+}
+
+// The swatches, then the DJ's own color, then +.
+export component AccentSwatches inherits HorizontalLayout {
+    spacing: 4px;
+    alignment: end;
+    for c[i] in AccentUi.swatches: Dot {
+        fill: c;
+        name: AccentUi.names[i];
+        picked: Theme.accent == c;
+        clicked => { AccentUi.chose(c, false, true); }
+    }
+    if AccentUi.has-custom: Dot {
+        fill: AccentUi.custom;
+        name: "Your color";
+        picked: Theme.accent == AccentUi.custom;
+        clicked => { AccentUi.chose(AccentUi.custom, true, true); }
+    }
+    Rectangle {
+        width: 26px;
+        height: 26px;
+        accessible-role: button;
+        accessible-label: "Pick a color";
+        accessible-action-default => { AccentUi.picker-open = !AccentUi.picker-open; }
+        Rectangle {
+            width: 18px;
+            height: 18px;
+            border-radius: 9px;
+            border-width: 1px;
+            border-color: AccentUi.picker-open || pta.has-hover ? Theme.text-dim : Theme.n-48484c;
+            background: AccentUi.picker-open ? Theme.pill-hover : transparent;
+            Text { text: "+"; color: Theme.text-dim; font-size: 13px; }
+        }
+        pta := TouchArea {
+            mouse-cursor: pointer;
+            clicked => { AccentUi.picker-open = !AccentUi.picker-open; }
+        }
+    }
+}
+
+// Saturation and brightness in a square, hue in a strip under it, and the
+// color as hex beside Reset. Opens on the accent shown.
+export component AccentPicker inherits Rectangle {
+    property <float> hue;
+    property <float> sat;
+    property <float> val;
+    function load() {
+        root.hue = Theme.accent.to-hsv().hue;
+        root.sat = Theme.accent.to-hsv().saturation;
+        root.val = Theme.accent.to-hsv().value;
+    }
+    function send(save: bool) {
+        AccentUi.chose(hsv(root.hue, root.sat, root.val), true, save);
+    }
+    init => { root.load(); }
+    height: 190px;
+    HorizontalLayout {
+        alignment: end;
+        Rectangle {
+            width: 264px;
+            border-radius: 10px;
+            background: Theme.panel-raised;
+            border-width: 1px;
+            border-color: Theme.border;
+            VerticalLayout {
+                padding: 12px;
+                spacing: 10px;
+                square := Rectangle {
+                    height: 100px;
+                    border-radius: 6px;
+                    clip: true;
+                    background: hsv(root.hue, 1, 1);
+                    Rectangle { background: @linear-gradient(90deg, #ffffff 0%, #ffffff00 100%); }
+                    Rectangle { background: @linear-gradient(0deg, #000000 0%, #00000000 100%); }
+                    Rectangle {
+                        x: root.sat * parent.width - 6px;
+                        y: (1 - root.val) * parent.height - 6px;
+                        width: 12px;
+                        height: 12px;
+                        border-radius: 6px;
+                        border-width: 2px;
+                        border-color: #ffffff;
+                    }
+                    sq := TouchArea {
+                        mouse-cursor: crosshair;
+                        function at() {
+                            root.sat = clamp(self.mouse-x / self.width, 0, 1);
+                            root.val = clamp(1 - self.mouse-y / self.height, 0, 1);
+                        }
+                        pointer-event(e) => {
+                            if e.kind == PointerEventKind.down {
+                                self.at();
+                                root.send(false);
+                            } else if e.kind == PointerEventKind.up {
+                                root.send(true);
+                            }
+                        }
+                        moved => {
+                            if self.pressed {
+                                self.at();
+                                root.send(false);
+                            }
+                        }
+                    }
+                }
+                Rectangle {
+                    height: 12px;
+                    border-radius: 6px;
+                    background: @linear-gradient(90deg, #ff0000 0%, #ffff00 16.7%, #00ff00 33.3%, #00ffff 50%, #0000ff 66.7%, #ff00ff 83.3%, #ff0000 100%);
+                    Rectangle {
+                        x: root.hue / 360 * parent.width - 3px;
+                        y: -3px;
+                        width: 6px;
+                        height: 18px;
+                        border-radius: 3px;
+                        border-width: 2px;
+                        border-color: #ffffff;
+                    }
+                    TouchArea {
+                        mouse-cursor: pointer;
+                        function at() {
+                            root.hue = clamp(self.mouse-x / self.width, 0, 0.999) * 360;
+                        }
+                        pointer-event(e) => {
+                            if e.kind == PointerEventKind.down {
+                                self.at();
+                                root.send(false);
+                            } else if e.kind == PointerEventKind.up {
+                                root.send(true);
+                            }
+                        }
+                        moved => {
+                            if self.pressed {
+                                self.at();
+                                root.send(false);
+                            }
+                        }
+                    }
+                }
+                HorizontalLayout {
+                    spacing: 8px;
+                    Rectangle {
+                        height: 26px;
+                        horizontal-stretch: 1;
+                        border-radius: Theme.radius;
+                        background: Theme.well;
+                        border-width: 1px;
+                        border-color: field.has-focus ? Theme.lilac-text : Theme.separator;
+                        field := TextInput {
+                            x: 8px;
+                            width: parent.width - 16px;
+                            text: AccentUi.hex;
+                            color: Theme.text;
+                            font-size: 12px;
+                            vertical-alignment: center;
+                            single-line: true;
+                            accepted => {
+                                AccentUi.hex-typed(self.text);
+                                root.load();
+                            }
+                        }
+                    }
+                    Rectangle {
+                        width: 60px;
+                        height: 26px;
+                        border-radius: 7px;
+                        background: rta.has-hover ? Theme.pill-hover : Theme.pill;
+                        border-width: 1px;
+                        border-color: rta.has-hover ? Theme.n-48484c : Theme.n-2c2c31;
+                        Text { text: "Reset"; color: Theme.pill-off-text; font-size: 12px; font-weight: 500; }
+                        rta := TouchArea {
+                            mouse-cursor: pointer;
+                            clicked => {
+                                AccentUi.chose(Theme.lilac-base, false, true);
+                                root.load();
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}

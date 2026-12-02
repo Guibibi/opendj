@@ -47,6 +47,13 @@ const ALL: [(i32, &str, &str); 5] = [
     ),
 ];
 
+/// A layout's name, as Settings › Appearance shows it.
+pub fn name(layout: i32) -> Option<&'static str> {
+    ALL.iter()
+        .find(|(l, _, _)| *l == layout)
+        .map(|(_, n, _)| *n)
+}
+
 /// The layouts switched on at first, in order: Player, 2-Deck, 4-Deck and
 /// Prep. 2-Deck Basic starts off.
 const START: [i32; 4] = [1, 0, 2, 3];
@@ -54,6 +61,10 @@ const START: [i32; 4] = [1, 0, 2, 3];
 /// Whether layout `l` exists and is offered (Prep and 2-Deck Basic only
 /// while they are).
 fn offered(l: i32) -> bool {
+    // Lite has the 2-Deck layout only.
+    if crate::edition::LITE {
+        return l == 0;
+    }
     ALL.iter().any(|&(n, _, _)| n == l)
         && (l != crate::PREP_LAYOUT || crate::PREP_OFFERED)
         && (l != crate::LITE_LAYOUT || crate::LITE_OFFERED)

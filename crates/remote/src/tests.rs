@@ -278,3 +278,24 @@ fn serves_deck_waveforms_to_paired_phones_only() {
     server.set_waves(Vec::new());
     assert!(ask(&format!("/wave/a1b2?k={key}")).starts_with("HTTP/1.1 404"));
 }
+
+#[test]
+fn page_asks_only_for_art_sizes_the_server_sends() {
+    // A size the server doesn't serve is a 404, so the cover never shows.
+    let mut found = 0;
+    for part in PAGE.split("artUrl(").skip(1) {
+        let Some(args) = part.split(')').next() else {
+            continue;
+        };
+        let Some(size) = args
+            .rsplit(',')
+            .next()
+            .and_then(|s| s.trim().parse::<u32>().ok())
+        else {
+            continue;
+        };
+        assert!(ART_SIZES.contains(&size), "page asks for {size}px art");
+        found += 1;
+    }
+    assert!(found >= 3);
+}

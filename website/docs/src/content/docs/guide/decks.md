@@ -14,17 +14,18 @@ In 2-Deck each deck runs, from the outer edge in:
 
 - **The tempo column**: the tempo % on top (click it for the
   [tempo panel](#tempo-panel-and-range), with fine steps), the tempo
-  fader, and **SYNC** at the bottom, in line with **PLAY** and **CUE**. The
-  0 notch beside the fader glides the tempo back to the track's own. A lilac line
-  down the fader means [key lock](#keys) is on; right-click the fader to
-  switch it.
-- **The pads**, with their tabs on top (see [Pads](pads.md)).
-- **The LOOP column** (see [Looping](looping.md)).
+  fader, and a slim **SYNC** right under it. The 0 notch on the fader's
+  outer side glides the tempo back to the track's own. The padlock on its
+  inner side is [key lock](#keys): lilac while on, and a click switches it.
+- **The pads**, with their tabs on top (see [Pads](pads.md)), and the loop
+  box under them (see [Looping](looping.md)). On a wide window each deck
+  shows two pad pages side by side.
 - **The jog wheel**, with **CUE** and **PLAY** under it, next to the mixer.
   Drag round its rim to bend the tempo, and scroll over it to nudge. It
   shows the tempo %, the BPM, and the time played and left.
-  Right-click it for **Vinyl** and **Slip** (see
-  [Slip, bend and censor](#slip-bend-and-censor)); while Slip is on, its
+  Right-click it for **Vinyl**, **Slip** (see
+  [Slip, bend and censor](#slip-bend-and-censor)) and the Matching helpers
+  (see [Sync and quantize](#sync-and-quantize)); while Slip is on, its
   word shows in the jog's top right corner.
 
 Above them, the deck's header shows the cover, title and artist, the time
@@ -42,9 +43,10 @@ cover has **Unload deck** too, and <kbd>⇧</kbd> <kbd>⌥</kbd> <kbd>←</kbd> 
 
 ### Waveform look
 
-Click the arrow on the right of the waveforms button in the top bar. At the
-top are two sliders: the waveforms' **Height** and their **Zoom** (how many
-seconds show across them); double-click one to go back to its default.
+Right-click the waveform icon in the top bar, or pick **View › Waveform
+Look…**. At the top are two sliders: the waveforms' **Height** and their
+**Zoom** (how many seconds show across them); double-click one to go back to
+its default.
 Under them, each row's choices sit side by side, one click each:
 
 - **Size**: **Full** (the default) mirrors the waveforms about their middle;
@@ -59,9 +61,9 @@ Under them, each row's choices sit side by side, one click each:
     **Blue-Orange** (rekordbox's colors) or **Lilac-Cyan**.
   - **Stems**: each stem (kick, hi-hats, bass, instruments, vocals) in the
     color of its stem pad, so you can see where the vocals come in or the
-    bass drops out. A **Layout** row under it picks **Stacked** (the
+    bass drops out. A **Layout** row under it picks **Layered** (the
     default: the track's own waveform cut into a layer per stem, kick and
-    bass at the middle, vocals and hi-hats on the outside) or **3 Lanes**
+    bass at the middle, vocals and hi-hats on the outside) or **Split**
     (three small waveforms on the large ones: drums, music and vocals; the
     overviews stay stacked). A track shows RGB until its stems are ready.
 - **Needle**: where the play line sits on the large waveforms. **Center**
@@ -118,7 +120,7 @@ make 4-Deck taller.
   on it. The waveforms stretch with the pointer and settle on the nearest
   height when you let go, with the number in the middle. Double-click the
   line to go back to 3.
-- Click the arrow on the right of the waveforms button in the top bar and
+- Right-click the waveform icon in the top bar and
   drag the **Waveform height** slider: the waveforms resize as you drag and
   settle on the nearest height when you let go. The arrow keys move it a
   height at a time.
@@ -158,12 +160,15 @@ it is, in its color (for example ↓ 10 › DROP), then the beat as a big
 number with the phrase playing now (DROP, INTRO…) over four dots in its
 color. The dots turn lilac in the last bar before the next phrase. With
 the counter set to Beats, the name reads BEAT and the countdown is hidden.
+The counter shows and hides with the overview's phrases (**Show/Hide** on
+the phrase colors); with both it and the phase meter hidden, the strip
+goes away and the overview gets the room.
 
 ### Phase meter
 
-The same strip, on its outer side, shows how well the deck's beats line up
-with the master deck's (the deck with the **MASTER** badge, or else the
-other playing deck), like the phase meter on a club player:
+The phase meter is off by default: switch it on under **Settings › Decks ›
+Phase meter**. The same strip, on its outer side, then shows how well the deck's beats line up
+with the master deck's (see **SYNC** below for which deck that is), like the phase meter on a club player:
 
 - The line runs from half a beat **EARLY** to half a beat **LATE**, with a
   marker at this deck's beats: right of centre when they land late (nudge
@@ -326,13 +331,24 @@ deck plays, or hold SHIFT and PLAY on the DDJ-FLX4.
 
 ## Tempo panel and range
 
-Click a deck's tempo % (under the BPM in 2-Deck and 2-Deck Basic, under
-the BPM in a 4-Deck strip) for its tempo menu. In 2-Deck and 2-Deck Basic
-it has a short tempo slider with fine **−** and **+**, **KEY LOCK**,
-**QUANTIZE** and **RESET**; in 4-Deck, **KEY LOCK**, **QUANTIZE** and
-**RESET**. **RESET** puts the tempo back to the track's own.
+Click a deck's tempo % (over the tempo fader in 2-Deck, beside SYNC in
+2-Deck Basic, under the BPM in a 4-Deck strip) for its tempo menu. In
+2-Deck and 2-Deck Basic it has two sides:
 
-**Range** at the bottom shows how far the tempo fader goes either way, and a
+- **Tempo**: the BPM and tempo %, the tempo fader on its side with fine
+  **−** and **+**, **Key lock**, **Range** and **Reset** (back to the
+  track's own tempo).
+- **Edit BPM**: the track's own BPM, for when the beat grid is wrong.
+  **/2** and **×2** halve or double it, click the number to type one, and
+  **Tap** sets it as you tap along (the T key does too). **Grid** picks
+  **Auto** (follows the music where its tempo drifts), **Fixed** (one BPM)
+  or **Flexible** (keeps every anchor). Changes wait for **Apply**;
+  **Reset** puts back the grid analysis found. Custom controller mappings
+  can set a track's BPM with **beats_set_bpm** (for example `124`).
+
+In 4-Deck the menu has **KEY LOCK**, **QUANTIZE** and **RESET**.
+
+**Range** shows how far the tempo fader goes either way, and a
 click lists the ranges: **4%**, **6%**, **8%**, **10%**, **16%**, **24%**,
 **50%** and **100%**, the current one ticked. The new range applies to that
 deck straight away and the tempo stays where it is: the fader moves to
@@ -351,18 +367,24 @@ double tempo when that's closer. Press it again to let go. **Shift-click**
 SYNC to match the tempo and beat once, without staying synced, as SYNC does
 in VirtualDJ.
 
-The deck that synced decks follow shows a lit **M** under its key.
-openDJ picks it by itself, the deck that has been playing longest, and hands
-over when it stops. Click **M** on a deck to keep that deck the master
-(it fills in), and click it again to let openDJ pick.
+openDJ picks the master deck that synced decks follow; there is no button
+for it:
 
-Beside **M** sit four letters that light while their setting is on. Click
-one to switch it for every deck:
+- **One deck playing:** that deck is the master. SYNC on another deck
+  locks it to the playing one.
+- **Two decks playing:** the deck you press SYNC on follows, and the other
+  becomes the master.
+- **No deck playing:** pressing SYNC on one deck makes the other the master.
+- **The master stops:** the master moves to a deck that is still playing,
+  or to a deck that starts or loads a track.
 
-- **B** matches a new track's tempo to the playing deck when it loads.
-- **K** matches its key on load (**Settings › Decks › Match key on load**).
-- **S** syncs a deck once when you press play, if it isn't synced already.
-- **P** turns key lock on for each track you load.
+**Right-click the jog** for **Vinyl** and **Slip**, and under them the
+**Matching** helpers, which switch for every deck:
+
+- **Match BPM** matches a new track's tempo to the playing deck when it loads.
+- **Match Key** matches its key on load.
+- **Sync on Play** syncs a deck once when you press play, if it isn't synced already.
+- **Key Lock** turns key lock on for each track you load.
 
 The same switches live under **Settings › Decks**.
 
@@ -377,9 +399,9 @@ quantize starts on for every deck.
 
 ## Keys
 
-**Key lock** shows on the tempo fader: while its line is lilac, moving
-the fader keeps the track's key. It's on from the start; right-click the
-tempo fader to switch it off and on (**Settings › Decks › Key lock on at
+**Key lock** is the padlock beside the tempo fader: while it's lilac, moving
+the fader keeps the track's key. It's on from the start; click the padlock
+(or right-click the tempo fader) to switch it off and on (**Settings › Decks › Key lock on at
 start** sets how decks start). The **+** and **−**
 beside the deck's key shift it a semitone at a time, and clicking the key
 lists every shift with the key it gives.
@@ -397,6 +419,10 @@ lilac. With **Match key on load** (Off, ±1 or ±2 semitones, ±1 by default), a
 track loaded while another deck plays is shifted by that much, with key lock
 on, so it mixes. At ±2, keys two semitones away are marked **+2** or **−2**
 in grey.
+
+A deck playing in a shifted key shows a filled tag beside its key: orange
+**+1** or **+2** when shifted up, blue **−1** or **−2** when shifted down.
+The arrows either side of the key shift it a semitone at a time.
 
 ## Auto reset on load
 

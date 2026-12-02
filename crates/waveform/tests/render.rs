@@ -1576,6 +1576,19 @@ fn draws_the_real_wave_zoomed_right_in() {
                 "{style:?} at {x}: {a} {b}"
             );
         }
+        // Zoomed in on a live deck, with an earlier track's audio still
+        // set: the live trace alone, never that track's real wave.
+        view.set_live(true);
+        view.render(&device, &queue, &renderer, Some(&frame(0.4)), 1.0);
+        let px = read_back(&device, &queue, &view);
+        for x in (0..w).step_by(37) {
+            let (a, b) = halves(&px, x);
+            assert!(
+                (a - b).abs() <= 0.05 * a.max(b),
+                "{style:?} live at {x}: {a} {b}"
+            );
+        }
+        view.set_live(false);
         // Zoomed in without the audio: the summary too.
         view.set_samples(None);
         view.render(&device, &queue, &renderer, Some(&frame(0.4)), 1.0);

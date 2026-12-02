@@ -64,7 +64,7 @@ impl Prefs {
         // openDJ's own sources, then everything outside it, as in the
         // rail's "..." menu.
         items.push(item("", HEADING, "BUILT-IN", ""));
-        for name in ["Collection", "Files", "Albums", "Recordings", "Jam"] {
+        for name in ["Library", "Files", "Albums", "Recordings", "Jam"] {
             if let Some(i) = place(name) {
                 items.push(row(i, name, 0, "", ""));
             }
@@ -104,7 +104,7 @@ impl Prefs {
                         "",
                         &format!(
                             "Sign in from {name} in the rail. Its playlists show there, and \
-                             tracks also in your collection can be played. {name} is browse \
+                             tracks also in your library can be played. {name} is browse \
                              only: nothing downloads and nothing is cached."
                         ),
                     ));
@@ -167,7 +167,7 @@ impl Prefs {
                     detail.push_str(&format!(" · {} cached", size(cached)));
                 }
                 let folder = match config.get(DOWNLOAD_FOLDER).trim() {
-                    "" => format!("Downloaded/{name}"),
+                    "" => crate::sources::default_download_folder(name),
                     set => set.to_string(),
                 };
                 if plugin.settings().iter().any(|s| s.key == DOWNLOAD_FOLDER) {

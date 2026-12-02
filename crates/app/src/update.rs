@@ -250,7 +250,8 @@ fn wants(install: &Install, name: &str) -> bool {
 /// Settings. The answer comes once, or never if there's nothing new.
 pub fn check() -> Receiver<Release> {
     let (tx, rx) = channel();
-    if settings::flag("update_check", true) && !in_flatpak() {
+    // Lite is updated by the App Store alone.
+    if !crate::edition::LITE && settings::flag("update_check", true) && !in_flatpak() {
         std::thread::spawn(move || {
             if let Some(r) = latest().filter(|r| !dismissed(&r.version)) {
                 let _ = tx.send(r);

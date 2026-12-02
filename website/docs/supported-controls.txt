@@ -234,6 +234,7 @@
 [Channel1],beatloop_8_enabled
 [Channel1],beatloop_8_toggle
 [Channel1],beatloop_activate
+[Channel1],beatloop_back_activate
 [Channel1],beatloop_size
 [Channel1],beatlooproll_0.0625_activate
 [Channel1],beatlooproll_0.125_activate
@@ -262,6 +263,7 @@
 [Channel1],beats_scale_half
 [Channel1],beats_section_add
 [Channel1],beats_section_remove
+[Channel1],beats_set_bpm
 [Channel1],beats_translate_by
 [Channel1],beats_translate_curpos
 [Channel1],beats_translate_earlier
@@ -563,6 +565,7 @@
 [Channel2],beatloop_8_enabled
 [Channel2],beatloop_8_toggle
 [Channel2],beatloop_activate
+[Channel2],beatloop_back_activate
 [Channel2],beatloop_size
 [Channel2],beatlooproll_0.0625_activate
 [Channel2],beatlooproll_0.125_activate
@@ -591,6 +594,7 @@
 [Channel2],beats_scale_half
 [Channel2],beats_section_add
 [Channel2],beats_section_remove
+[Channel2],beats_set_bpm
 [Channel2],beats_translate_by
 [Channel2],beats_translate_curpos
 [Channel2],beats_translate_earlier
@@ -892,6 +896,7 @@
 [Channel3],beatloop_8_enabled
 [Channel3],beatloop_8_toggle
 [Channel3],beatloop_activate
+[Channel3],beatloop_back_activate
 [Channel3],beatloop_size
 [Channel3],beatlooproll_0.0625_activate
 [Channel3],beatlooproll_0.125_activate
@@ -920,6 +925,7 @@
 [Channel3],beats_scale_half
 [Channel3],beats_section_add
 [Channel3],beats_section_remove
+[Channel3],beats_set_bpm
 [Channel3],beats_translate_by
 [Channel3],beats_translate_curpos
 [Channel3],beats_translate_earlier
@@ -1221,6 +1227,7 @@
 [Channel4],beatloop_8_enabled
 [Channel4],beatloop_8_toggle
 [Channel4],beatloop_activate
+[Channel4],beatloop_back_activate
 [Channel4],beatloop_size
 [Channel4],beatlooproll_0.0625_activate
 [Channel4],beatlooproll_0.125_activate
@@ -1249,6 +1256,7 @@
 [Channel4],beats_scale_half
 [Channel4],beats_section_add
 [Channel4],beats_section_remove
+[Channel4],beats_set_bpm
 [Channel4],beats_translate_by
 [Channel4],beats_translate_curpos
 [Channel4],beats_translate_earlier

@@ -57,7 +57,7 @@ box for a moment to see everything search understands:
 | `crate:yoga crate:""` | In a crate with "yoga" in its name; in no crate |
 | `stage:inbox` `stage:prep` `stage:playready` | A [stage](music.md#stages-inbox-in-prep-and-play-ready) |
 | `is:prepped` | Tracks with tags, rating, tempo and key |
-| `is:duplicate is:missing is:nocover` | A [Collection Health](collection-health.md) check |
+| `is:duplicate is:missing is:nocover` | A [Library Health](library-health.md) check |
 | `-genre:techno` | Leaves those out |
 | `glue \| daft` | Either one |
 

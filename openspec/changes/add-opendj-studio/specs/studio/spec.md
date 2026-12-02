@@ -107,3 +107,24 @@ A Live set's Drum Rack SHALL play each pad's own sample, found beside the set, w
 #### Scenario: A synced delay
 - **WHEN** a track's Delay is synced to 3/16 and the set plays at 120 BPM
 - **THEN** its repeats come 375 ms apart, and follow the tempo when it changes
+
+### Requirement: Arrangement
+The studio SHALL have an Arrangement view beside the Session: tracks hold clips placed in song time, each a window onto its MIDI notes or audio file that can be moved, trimmed, slipped, split and faded, with automation lanes for mixer and device settings, a tempo lane and locators. A track SHALL play either its Session clip or the Arrangement, and Back to Arrangement SHALL return every track to the Arrangement. Arrangement audio SHALL stream from disk so a two-hour arrangement plays without loading its files into memory. The arrangement SHALL be saved in the set file and every edit SHALL undo.
+
+#### Scenario: Tightening an intro
+- **WHEN** the start of a clip is dragged two bars later with snapping on
+- **THEN** the clip starts two bars later on the next downbeat and its audio from that point plays in time
+
+### Requirement: Open a recorded DJ set
+The studio SHALL open a recording made in openDJ as an arrangement rebuilt from its control log: one audio track per deck with a DJ Mixer device (openDJ's gain, EQ or isolator, filter and fader), clips from the original track files cut at jumps, loops as looped clips, the logged mixer moves as automation (the crossfader folded into each track's volume), the recording on a muted Reference track, and a locator per track. A recording without a control log SHALL open as the mix on one track with a locator per track from its cue sheet.
+
+#### Scenario: A rebuilt set sounds like the recording
+- **WHEN** a recorded set with a hot cue jump, a loop and EQ moves is opened and played
+- **THEN** the deck tracks together sound like the recording on the Reference track, apart from effects that were not logged
+
+### Requirement: Export to Ableton Live
+The studio SHALL write its arrangement as an Ableton Live set (.als, Live 11.0 schema) that opens in Live 11 and 12, with its tracks, warped and looped clips, tempo, locators, and volume and pan automation; a DJ Mixer's EQ and filter automation SHALL go to EQ Three and Auto Filter.
+
+#### Scenario: An edited set in Live
+- **WHEN** a recorded set is opened, a transition shortened, and the arrangement exported and opened in Live 12
+- **THEN** Live shows the same tracks, clips and locators, with the shortened transition

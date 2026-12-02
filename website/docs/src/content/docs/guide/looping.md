@@ -9,10 +9,10 @@ the first time it loads; see [When tracks are analysed](music.md#when-tracks-are
 
 ## The LOOP controls
 
-In 2-Deck the loop controls sit under the pads, on the left: IN and OUT,
-then the loop length.
+In 2-Deck the loop controls sit under the pads in one box: IN and OUT,
+then the loop length. The box keeps the same width whatever the length.
 
-- **The loop length** in the middle box, such as **4**. Press it to start a
+- **The loop length** on the right of the box, such as **4**. Press it to start a
   loop of that many beats from where the track is playing; it turns green
   while the loop plays. Press it again to leave the loop and play on.
 - **‹** and **›** either side of it halve and double the length, from 1/32

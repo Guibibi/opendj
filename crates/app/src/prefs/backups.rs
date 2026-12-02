@@ -1,9 +1,9 @@
-//! Settings › Collection › Storage: backing up the collection and settings.
+//! Settings › Library › Storage: backing up the collection and settings.
 
 use super::*;
 
 impl Prefs {
-    /// Settings › Collection › Storage: how often the collection and
+    /// Settings › Library › Storage: how often the collection and
     /// settings are backed up, where to, Back up now and Restore.
     pub(super) fn backup_items(&self) -> Vec<PrefItem> {
         let dir = backup::folder();
@@ -38,7 +38,7 @@ impl Prefs {
                     MENU,
                     "Back up",
                     &format!(
-                        "Your collection (cues, tags, crates, playlists) and settings. The newest \
+                        "Your library (cues, tags, crates, playlists) and settings. The newest \
                          {} backups are kept. Sign-ins stay out.",
                         backup::KEEP
                     ),
@@ -72,7 +72,7 @@ impl Prefs {
                     } else if pending {
                         "A backup is restored when openDJ next starts.".to_string()
                     } else {
-                        "Replaces the collection and settings. How things are now is backed up \
+                        "Replaces the library and settings. How things are now is backed up \
                          first."
                             .into()
                     },

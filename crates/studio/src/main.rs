@@ -17,16 +17,20 @@ pub use opendj_studio_engine::{
     sound, steps,
 };
 
+mod arrange_ui;
 mod audio;
 mod check;
+mod collection;
 mod dialog;
 mod midi;
+mod peaks;
 mod piano;
 mod push;
 mod rack_ui;
 mod samples;
 mod scanned;
 mod settings;
+mod tracklist_ui;
 
 use std::cell::{Cell, RefCell};
 use std::rc::Rc;
@@ -50,6 +54,31 @@ thread_local! {
 
 /// The demo set's tempo.
 const TEMPO: f64 = 124.0;
+
+/// Starts the studio with a new mixed set (File › New Mixed Set).
+const NEW_MIX: &str = "--new-mix";
+
+/// A new mixed set: two empty audio tracks, the decks songs are dragged
+/// onto from the Tracklist.
+fn mix_set() -> Vec<clip::Track> {
+    (1..=2)
+        .map(|n| {
+            let mut t =
+                clip::Track::new(&format!("Deck {n}"), clip::Sound::Audio, vec![None; SCENES]);
+            t.color = Some([0x5d8cc9, 0xff8a65][n - 1]);
+            t
+        })
+        .collect()
+}
+
+/// A set of audio tracks with nothing in the Session: one for mixing,
+/// which opens on the Arrangement and the Tracklist.
+fn is_mix_set(tracks: &[clip::Track]) -> bool {
+    !tracks.is_empty()
+        && tracks
+            .iter()
+            .all(|t| t.sound == clip::Sound::Audio && t.slots.iter().all(Option::is_none))
+}
 
 const TRACK_COLORS: [u32; TRACKS] = [0xff8a65, 0x4fc3f7, 0xb69cff, 0xf48fb1];
 
@@ -106,7 +135,7 @@ fn main() {
             let path = args.get(1).map(String::as_str).unwrap_or("push.png");
             std::process::exit(check::push_preview(path));
         }
-        Some(path) if !path.starts_with("--") => {}
+        Some(path) if !path.starts_with("--") || path == NEW_MIX => {}
         Some(other) => {
             eprintln!(
                 "unknown option {other}; use a .als file, --check, --render <file.wav>, --link-check, --als-info <file.als> or --push-preview <file.png>"
@@ -116,6 +145,14 @@ fn main() {
         None => {}
     }
     let opened = match args.first() {
+        Some(flag) if flag == NEW_MIX => Opened {
+            tracks: mix_set(),
+            tempo: TEMPO,
+            returns: vec![("A Return".into(), 0), ("B Return".into(), 0)],
+            note: String::new(),
+            doc: Doc::new("Mixed set".into(), None),
+            timeline: Default::default(),
+        },
         Some(path) => match open_set(Path::new(path)) {
             Ok(o) => o,
             Err(e) => {
@@ -129,6 +166,7 @@ fn main() {
             returns: vec![("A Return".into(), 0), ("B Return".into(), 0)],
             note: String::new(),
             doc: Doc::new("Untitled".into(), None),
+            timeline: Default::default(),
         },
     };
     if let Err(e) = run_ui(opened) {
@@ -154,6 +192,8 @@ struct Opened {
     /// For the status line: what didn't come in.
     note: String,
     doc: Doc,
+    /// The Arrangement's tempo lane, locators and loop brace.
+    timeline: opendj_studio_engine::arrangement::Timeline,
 }
 
 /// Which set the window has, and what it was saved with.
@@ -210,6 +250,7 @@ fn open_studio_set(path: &Path) -> Result<Opened, String> {
         tempo: set.tempo,
         returns: set.returns,
         note,
+        timeline: set.timeline,
         doc: Doc {
             name,
             path: Some(path.to_path_buf()),
@@ -219,9 +260,53 @@ fn open_studio_set(path: &Path) -> Result<Opened, String> {
     })
 }
 
+/// A recording openDJ made (its first audio file): the decks as tracks,
+/// from its control log (see `opendj_studio_engine::recording`).
+fn is_recording(path: &Path) -> bool {
+    path.extension().is_some_and(|e| {
+        ["wav", "flac", "mp3", "aiff", "aif"]
+            .iter()
+            .any(|x| e.eq_ignore_ascii_case(x))
+    })
+}
+
+fn open_recording(path: &Path) -> Result<Opened, String> {
+    if !path.is_file() {
+        return Err(format!("{}: not found", path.display()));
+    }
+    let relink = collection::relinker();
+    let mut r = opendj_studio_engine::recording::open(path, true, SCENES, &|lt| {
+        let old = lt.path.as_deref()?;
+        relink(old, &lt.artist, &lt.title)
+    });
+    let missing = als::decode_audio(&mut r.tracks);
+    for m in &missing {
+        eprintln!("not found: {m}");
+    }
+    let name = set_name(path);
+    let mut note = name.clone();
+    if r.cue_only {
+        note += " · no control log: the mix on one track, a locator per track";
+    }
+    if !missing.is_empty() {
+        note += &format!(" · {} songs not found", missing.len());
+    }
+    Ok(Opened {
+        tracks: r.tracks,
+        tempo: r.tempo,
+        returns: vec![("A Return".into(), 0), ("B Return".into(), 0)],
+        note,
+        doc: Doc::new(name, None),
+        timeline: r.timeline,
+    })
+}
+
 fn open_set(path: &Path) -> Result<Opened, String> {
     if is_studio_set(path) {
         return open_studio_set(path);
+    }
+    if is_recording(path) {
+        return open_recording(path);
     }
     let mut set = als::read(path)?;
     if let Some(folder) = path.parent() {
@@ -257,6 +342,7 @@ fn open_set(path: &Path) -> Result<Opened, String> {
         returns: set.returns,
         note,
         doc: Doc::new(name, None),
+        timeline: Default::default(),
     })
 }
 
@@ -267,7 +353,9 @@ fn run_ui(opened: Opened) -> Result<(), slint::PlatformError> {
         returns,
         note,
         doc,
+        timeline,
     } = opened;
+    let mixing = is_mix_set(&set);
     let chosen = settings::audio();
     let rate = audio::rate(&chosen);
     // Drum Racks' samples, at the rate the studio runs at.
@@ -302,14 +390,18 @@ fn run_ui(opened: Opened) -> Result<(), slint::PlatformError> {
     studio.link = Some(link_clock);
     // The sound card input is for audio tracks and External Instruments: a
     // set without them (the demo) never asks for the microphone.
-    let wants_input = set.iter().any(|t| {
-        t.sound == clip::Sound::Audio
-            || t.devices
-                .iter()
-                .any(|d| matches!(d.builtin, Some(devices::Settings::External(_))))
-    });
+    // A mixed set's decks play files, so it doesn't ask either.
+    let wants_input = !mixing
+        && set.iter().any(|t| {
+            t.sound == clip::Sound::Audio
+                || t.devices
+                    .iter()
+                    .any(|d| matches!(d.builtin, Some(devices::Settings::External(_))))
+        });
     let audio = audio::Audio::start(studio, &chosen, wants_input);
-    ui(set, &returns, audio, chosen, remote, link, note, doc)
+    ui(
+        set, &returns, audio, chosen, remote, link, note, doc, timeline,
+    )
 }
 
 /// The I/O pickers' channel lists for the sound card's channels.
@@ -488,8 +580,10 @@ fn ui(
     link: Arc<rusty_link::AblLink>,
     note: String,
     doc: Doc,
+    timeline: opendj_studio_engine::arrangement::Timeline,
 ) -> Result<(), slint::PlatformError> {
     let rate = audio.rate;
+    let mixing = is_mix_set(&set);
     let channels = Rc::new(Cell::new(Channels {
         inputs: audio.in_channels,
         outputs: audio.out_channels,
@@ -505,6 +599,9 @@ fn ui(
         remote.commands,
         monitor.clone(),
     ));
+    if !timeline.is_empty() {
+        controls.edit_timeline(|t| *t = timeline);
+    }
     // Keyboards to tracks, tracks' notes to external synths.
     let router = Rc::new(midi::start(controls.clone(), remote.midi_out));
     let mut ports = router.ports();
@@ -608,6 +705,7 @@ fn ui(
                 // Open…, unless there are changes to save first.
                 0 => {
                     if f.borrow().saved != set_text(&c, &returns) {
+                        win.set_confirm_then(3);
                         win.set_confirm_open(true);
                     } else {
                         ask_open(&w);
@@ -632,6 +730,16 @@ fn ui(
                 }
                 // From the unsaved-changes question: open without saving.
                 3 => ask_open(&w),
+                // New Mixed Set, unless there are changes to save first.
+                4 => {
+                    if f.borrow().saved != set_text(&c, &returns) {
+                        win.set_confirm_then(5);
+                        win.set_confirm_open(true);
+                    } else {
+                        win.invoke_open_path(NEW_MIX.into());
+                    }
+                }
+                5 => win.invoke_open_path(NEW_MIX.into()),
                 _ => {}
             }
         });
@@ -711,6 +819,179 @@ fn ui(
         let c = controls.clone();
         window.on_next_quantize(move || {
             c.next_quantize();
+        });
+        let c = controls.clone();
+        window.on_pick_quantize(move |i| {
+            let want = ["None", "1/4", "1 Bar"].get(i as usize).copied();
+            for _ in 0..3 {
+                if Some(c.quantize().label()) == want {
+                    break;
+                }
+                c.next_quantize();
+            }
+        });
+        let c = controls.clone();
+        window.on_toggle_metronome(move || c.toggle_metronome());
+        let c = controls.clone();
+        window.on_tap(move || {
+            c.tap_tempo(std::time::Instant::now());
+        });
+        window.set_key_roots(strings(
+            opendj_studio_engine::scale::NOTE_NAMES
+                .iter()
+                .map(|s| s.to_string()),
+        ));
+        window.set_key_scales(strings(
+            opendj_studio_engine::scale::SCALES
+                .iter()
+                .map(|s| s.name.to_string()),
+        ));
+        let c = controls.clone();
+        window.on_pick_key_root(move |i| c.edit_key(|k| k.root = (i.clamp(0, 11)) as u8));
+        let c = controls.clone();
+        window.on_pick_key_scale(move |i| {
+            c.edit_key(|k| {
+                k.scale = (i.max(0) as usize).min(opendj_studio_engine::scale::SCALES.len() - 1)
+            })
+        });
+    }
+    // The Arrangement: shown at the start when the set has one.
+    let view = Rc::new(RefCell::new(arrange_ui::View::default()));
+    // The Tracklist and the Collection, read from openDJ's library early.
+    let panel = Rc::new(RefCell::new(tracklist_ui::Panel::default()));
+    let _ = collection::songs();
+    {
+        let (c, v) = (controls.clone(), view.clone());
+        window.on_tl_row_clicked(move |row| {
+            if let Ok(row) = usize::try_from(row) {
+                tracklist_ui::select_row(&c, &mut v.borrow_mut(), row);
+            }
+        });
+        let (c, v) = (controls.clone(), view.clone());
+        window.on_tl_row_double_clicked(move |row| {
+            if let Ok(row) = usize::try_from(row) {
+                tracklist_ui::locate_row(&c, &mut v.borrow_mut(), row);
+            }
+        });
+        let v = view.clone();
+        window.on_tl_edited(move |t, i| {
+            let mut v = v.borrow_mut();
+            v.selected = Some((t.max(0) as usize, i.max(0) as usize));
+            v.dirty();
+        });
+        let pn = panel.clone();
+        window.on_col_search(move |t| {
+            let mut p = pn.borrow_mut();
+            p.words = t.to_string();
+        });
+        let pn = panel.clone();
+        window.on_col_toggle_bpm(move || {
+            let mut p = pn.borrow_mut();
+            p.bpm_on = !p.bpm_on;
+        });
+        let pn = panel.clone();
+        window.on_col_toggle_key(move || {
+            let mut p = pn.borrow_mut();
+            p.key_on = !p.key_on;
+        });
+        let pn = panel.clone();
+        window.on_col_pick_genre(move |i| {
+            let genre = usize::try_from(i)
+                .ok()
+                .and_then(|i| collection::songs().and_then(|s| s.genres().into_iter().nth(i)));
+            pn.borrow_mut().genre = genre;
+        });
+        let pn = panel.clone();
+        window.on_col_song_pressed(move |row, toggle, run| {
+            if let Ok(row) = usize::try_from(row) {
+                tracklist_ui::press(&mut pn.borrow_mut(), row, toggle, run);
+            }
+        });
+        let pn = panel.clone();
+        window.on_col_song_picked(move |row| {
+            if let Ok(row) = usize::try_from(row) {
+                tracklist_ui::pick(&mut pn.borrow_mut(), row);
+            }
+        });
+        let (c, pn, m, wk) = (
+            controls.clone(),
+            panel.clone(),
+            monitor.clone(),
+            window.as_weak(),
+        );
+        window.on_col_song_double_clicked(move |row| {
+            if let (Some(w), Ok(row)) = (wk.upgrade(), usize::try_from(row)) {
+                tracklist_ui::double_clicked(&w, &c, &pn.borrow(), row, m.tempo(), m.playing());
+            }
+        });
+        let (c, pn, m, wk) = (
+            controls.clone(),
+            panel.clone(),
+            monitor.clone(),
+            window.as_weak(),
+        );
+        window.global::<SongDrag>().on_dropped(move || {
+            if let Some(w) = wk.upgrade() {
+                tracklist_ui::dropped(&w, &c, &pn.borrow(), m.tempo(), m.playing());
+            }
+        });
+    }
+    window.set_arrangement_shown(mixing || (0..n).any(|t| !controls.arrangement(t).is_empty()));
+    if mixing {
+        window.set_left_tab(1);
+    }
+    {
+        let (c, v) = (controls.clone(), view.clone());
+        window.on_arr_locate(move |b| {
+            c.locate(b as f64);
+            let mut v = v.borrow_mut();
+            v.follow = true;
+            v.dirty();
+        });
+        let v = view.clone();
+        window.on_arr_select_clip(move |t, i| {
+            v.borrow_mut().selected = Some((t as usize, i as usize))
+        });
+        let v = view.clone();
+        window.on_arr_deselect(move || v.borrow_mut().selected = None);
+        let (c, v) = (controls.clone(), view.clone());
+        window.on_arr_clip_edit(move |t, i, what, value| {
+            let (t, i) = (t as usize, i as usize);
+            if let Some(start) = arrange_ui::edit_clip(&c, t, i, what, value as f64) {
+                v.borrow_mut().selected = arrange_ui::find(&c, t, start).map(|i| (t, i));
+            }
+        });
+        let v = view.clone();
+        window.on_arr_fold(move |t| {
+            let mut v = v.borrow_mut();
+            let t = t as usize;
+            if !v.folded.remove(&t) {
+                v.folded.insert(t);
+            }
+        });
+        let (c, m) = (controls.clone(), monitor.clone());
+        window.on_arr_add_locator(move || arrange_ui::add_locator(&c, m.beat()));
+        let c = controls.clone();
+        window.on_arr_remove_locator(move |i| arrange_ui::remove_locator(&c, i.max(0) as usize));
+        let c = controls.clone();
+        window.on_arr_jump_locator(move |next| {
+            c.jump_to_locator(next);
+        });
+        let v = view.clone();
+        window.on_arr_pick_snap(move |i| v.borrow_mut().snap = i.max(0) as usize);
+        let c = controls.clone();
+        window.on_back_to_arrangement(move || c.back_to_arrangement());
+        let (c, v) = (controls.clone(), view.clone());
+        window.on_arr_delete(move |close_gap| {
+            let sel = v.borrow_mut().selected.take();
+            if let Some((t, i)) = sel {
+                arrange_ui::delete(&c, t, i, close_gap);
+            }
+        });
+        let (c, v, m) = (controls.clone(), view.clone(), monitor.clone());
+        window.on_arr_split(move || {
+            let sel = v.borrow().selected;
+            arrange_ui::split(&c, sel, m.beat());
         });
     }
     {
@@ -1267,6 +1548,44 @@ fn ui(
                 }
             }
             piano.tick(changed);
+            if changed {
+                w.set_metronome(controls.metronome());
+                let key = controls.key();
+                w.set_key_root(
+                    opendj_studio_engine::scale::NOTE_NAMES[key.root as usize % 12].into(),
+                );
+                w.set_key_scale(key.scale().name.into());
+            }
+            let tempo = monitor.tempo();
+            w.set_clock(
+                arrange_ui::clock(
+                    controls
+                        .timeline()
+                        .seconds_at(monitor.beat().max(0.0), tempo),
+                )
+                .into(),
+            );
+            if w.get_browser_shown() && w.get_left_tab() == 1 {
+                tracklist_ui::refresh(
+                    &w,
+                    &controls,
+                    &view.borrow(),
+                    &mut panel.borrow_mut(),
+                    tempo,
+                );
+            }
+            if w.get_arrangement_shown() {
+                w.set_arr_off(!monitor.all_arranged(n));
+                arrange_ui::refresh(
+                    &w,
+                    &controls,
+                    &mut view.borrow_mut(),
+                    tempo,
+                    monitor.playing(),
+                    monitor.beat(),
+                    &|t| monitor.arranged(t),
+                );
+            }
             w.set_main_level(meter(w.get_main_level(), monitor.take_main_peak()));
             let beat = monitor.beat();
             let bar = (beat / engine::QUANTUM).floor();
@@ -1315,6 +1634,7 @@ fn set_text(c: &Controls, returns: &[(String, u32)]) -> String {
         main_volume: c.main_volume(),
         returns: returns.to_vec(),
         tracks: c.snapshot(),
+        timeline: c.timeline(),
     };
     serde_json::to_string(&set).unwrap_or_default()
 }
@@ -1340,6 +1660,7 @@ fn save_set(
         main_volume: c.main_volume(),
         returns: returns.to_vec(),
         tracks,
+        timeline: c.timeline(),
     };
     set_file::write(path, &set)?;
     Ok(set_text(c, returns))

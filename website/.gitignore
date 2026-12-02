@@ -5,3 +5,4 @@ docs/.astro/
 # Written by tools/controllers.py when the site builds.
 docs/src/content/docs/controllers/
 docs/src/controllers.json
+docs/public/mapping-files/

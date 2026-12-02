@@ -35,6 +35,7 @@ use smooth::{FrameStats, FrameTimer, SmoothClock};
 
 slint::include_modules!();
 
+mod added_mappings;
 mod analysis_queue;
 mod app_menu;
 mod appearance;
@@ -55,6 +56,7 @@ mod cover_scan;
 mod coverart;
 mod diagnostics;
 mod dupe_scan;
+mod edition;
 mod file_drop;
 mod files;
 mod graphics;
@@ -107,6 +109,7 @@ mod remote;
 mod remote_deck;
 mod room_eq;
 mod sampler;
+mod sandbox;
 mod scrobble;
 mod session;
 mod settings;
@@ -135,6 +138,7 @@ mod ui_font;
 mod ui_load;
 mod ui_scale;
 mod update;
+mod usage;
 mod vocal_pass;
 mod wall_clock;
 mod wave_look;
@@ -628,6 +632,9 @@ const LAST_LAYOUT: i32 = LITE_LAYOUT;
 /// Whether `layout` is one the menu and controllers offer: Prep and
 /// 2-Deck Basic only while they are offered.
 fn layout_offered(layout: i32) -> bool {
+    if edition::LITE {
+        return layout == 0;
+    }
     (0..=LAST_LAYOUT).contains(&layout)
         && (layout != PREP_LAYOUT || PREP_OFFERED)
         && (layout != LITE_LAYOUT || LITE_OFFERED)
@@ -692,7 +699,7 @@ fn main() {
     // before the single-instance check, so they work beside a running app.
     if let Some(command) = std::env::args()
         .nth(1)
-        .filter(|a| opendj_mcp::is_command(a))
+        .filter(|a| !edition::LITE && opendj_mcp::is_command(a))
     {
         std::process::exit(library_command(&command));
     }
@@ -744,6 +751,8 @@ fn library_command(command: &str) -> i32 {
 }
 
 fn run(graphics: Rc<graphics::Choice>) -> Result<(), Box<dyn std::error::Error>> {
+    // openDJ Lite: the folders picked in earlier runs, readable again.
+    sandbox::open_saved();
     // Before any thread starts: Beat This! takes a few cores, not all.
     opendj_engine::background::configure();
     // Windows wakes sleeping threads only every 15.6 ms unless asked for
@@ -820,9 +829,12 @@ fn run(graphics: Rc<graphics::Choice>) -> Result<(), Box<dyn std::error::Error>>
         }
         settings::publish_tag_groups(db);
     }
+    // Every saved track shows as there at first: checking each file waits on
+    // a sleeping, slow or network drive, so the window opens first and the
+    // browser marks the missing ones once a background check is done.
     let saved: Vec<Arc<Track>> = db
         .as_ref()
-        .and_then(|db| db.all_tracks(Path::exists).ok())
+        .and_then(|db| db.all_tracks(|_| true).ok())
         .unwrap_or_default()
         .into_iter()
         .map(Arc::new)
@@ -840,6 +852,9 @@ fn run(graphics: Rc<graphics::Choice>) -> Result<(), Box<dyn std::error::Error>>
         // An image dropped on a deck playing an instrument becomes its art.
         let dropped = file_drop.files();
         instrument_art::install(&app, move || std::mem::take(&mut *dropped.borrow_mut()));
+        // openDJ Lite hides what its sandbox can't run (no remote, mic or
+        // Link in the top bar and MASTER panel).
+        app.global::<Edition>().set_lite(edition::LITE);
         // Dark, Light or Match system, as last picked.
         appearance::install(&app);
         list_text::install(&app);
@@ -961,6 +976,7 @@ fn run(graphics: Rc<graphics::Choice>) -> Result<(), Box<dyn std::error::Error>>
         let counter = app.global::<BeatCounter>();
         counter.set_mode(beat_counter_mode());
         counter.set_phrase_guide(settings::flag("phrase_guide", false));
+        counter.set_phase_meter(settings::flag("phase_meter", false));
         {
             let weak = app.as_weak();
             counter.on_toggle_phrase_guide(move || {
@@ -1026,6 +1042,7 @@ fn run(graphics: Rc<graphics::Choice>) -> Result<(), Box<dyn std::error::Error>>
         .set_mic_unit(opendj_engine::MIC_FX_UNIT as i32);
     app.global::<EffectList>()
         .set_builtin_rows(ModelRc::new(VecModel::from(audio_plugins::builtin_rows())));
+    audio_plugins::init_picker(&app);
     // Plugins the DJ ticked join the FX lists after the built-in effects.
     let audio_plugins = Rc::new(RefCell::new(audio_plugins::AudioPlugins::new(
         &app,
@@ -1050,6 +1067,7 @@ fn run(graphics: Rc<graphics::Choice>) -> Result<(), Box<dyn std::error::Error>>
         engine.clone(),
         &registry,
     );
+    browser.borrow_mut().check_missing();
     // Opening Prep shows the In Prep list (the layout menu; a controller's
     // VIEW is handled on the timer below).
     {
@@ -1098,6 +1116,14 @@ fn run(graphics: Rc<graphics::Choice>) -> Result<(), Box<dyn std::error::Error>>
             .takes_links(SPOTIFY_SITE)
             .unwrap_or_default();
         ui.set_downloads_to(to.into());
+        // "Download from TIDAL" on Wanted rows, when an add-on plays TIDAL.
+        let service = if sources.borrow().takes_links(browser::TIDAL_SITE).is_some() {
+            "TIDAL"
+        } else {
+            ""
+        };
+        app.global::<WantedUi>()
+            .set_downloads_service(service.into());
         let b = browser.clone();
         ui.on_open_playlist(move |i| {
             if let Some(link) = b.borrow().spotify_playlist_link(i as usize) {
@@ -1274,9 +1300,10 @@ fn run(graphics: Rc<graphics::Choice>) -> Result<(), Box<dyn std::error::Error>>
         )));
     }
     let controllers = match opendj_controllers::default_mappings_dir() {
-        Some(dir) => Some(Rc::new(opendj_controllers::Controllers::start(
+        Some(dir) => Some(Rc::new(opendj_controllers::Controllers::start_with_added(
             registry.clone(),
             dir,
+            added_mappings::dir(),
             settings::controller_mappings(),
             settings::controller_versions(),
         ))),
@@ -1457,6 +1484,80 @@ fn run(graphics: Rc<graphics::Choice>) -> Result<(), Box<dyn std::error::Error>>
         Duration::from_secs(3600),
         backup::run_if_due,
     );
+    // Weekly usage stats: a sample of the controls each minute, and a send
+    // once a week when no deck plays (see usage.rs).
+    let usage_timer = slint::Timer::default();
+    {
+        let weak = app.as_weak();
+        let registry = registry.clone();
+        let controllers = controllers.as_ref().map(Rc::downgrade);
+        let sample = move || {
+            let app = weak.upgrade()?;
+            let on =
+                |group: &str, key: &str| registry.get(group, key).is_some_and(|c| c.get() > 0.5);
+            let decks = (0..opendj_engine::NUM_DECKS).map(opendj_engine::deck_group);
+            let any = |key: &str| decks.clone().any(|g| on(&g, key));
+            let mut features = Vec::new();
+            for (seen, name) in [
+                (on("[AutoDJ]", "enabled"), "automix"),
+                (any("sync_enabled"), "sync"),
+                (any("loop_enabled"), "loops"),
+                (any("slip_enabled"), "slip"),
+                (any("slicer_enabled"), "slicer"),
+                (
+                    (1..=16).any(|n| on(&format!("[Sampler{n}]"), "play")),
+                    "sampler",
+                ),
+                (
+                    registry
+                        .get("[Recording]", "status")
+                        .is_some_and(|c| c.get() >= 2.0),
+                    "recording",
+                ),
+                (on("[Master]", "external_mixer"), "external_mixer"),
+            ] {
+                if seen {
+                    features.push(name);
+                }
+            }
+            let bundled = opendj_controllers::default_mappings_dir();
+            let controllers = controllers
+                .as_ref()
+                .and_then(|c| c.upgrade())
+                .map(|c| {
+                    c.ports()
+                        .into_iter()
+                        .filter(|p| p.running.is_some())
+                        .map(|p| {
+                            let ours = match (&bundled, &p.mapping_file) {
+                                (Some(dir), Some(file)) => dir.join(file).is_file(),
+                                _ => false,
+                            };
+                            p.running.filter(|_| ours)
+                        })
+                        .collect()
+                })
+                .unwrap_or_default();
+            Some(usage::Sample {
+                playing: any("play"),
+                layout: layouts::name(app.get_layout()),
+                features,
+                controllers,
+                dropouts: registry
+                    .get("[App]", "audio_latency_overload_count")
+                    .map_or(0, |c| c.get() as u64),
+            })
+        };
+        if let Some(s) = sample() {
+            usage::send_if_due(s.playing);
+        }
+        usage_timer.start(slint::TimerMode::Repeated, usage::SAMPLE_EVERY, move || {
+            if let Some(s) = sample() {
+                usage::sample(&s);
+                usage::send_if_due(s.playing);
+            }
+        });
+    }
     instruments::show_routes(&app, &engine.input_status(), &engine.status());
     let prefs = prefs::Prefs::install(
         &app,
@@ -1839,6 +1940,7 @@ fn run(graphics: Rc<graphics::Choice>) -> Result<(), Box<dyn std::error::Error>>
         let play = play_controls.clone();
         let recorder = recorder.clone();
         let broadcast = broadcast.clone();
+        usage::ask_consent(&app);
         quit_prompt::install(&app, move || quit_prompt::Busy {
             decks: play
                 .iter()
@@ -2071,6 +2173,8 @@ fn run(graphics: Rc<graphics::Choice>) -> Result<(), Box<dyn std::error::Error>>
                 if app.get_update_version() != shown.as_str() {
                     app.set_update_version(shown.into());
                 }
+                browser.borrow_mut().poll_missing();
+                browser.borrow_mut().poll_relink_files();
                 if let Ok(scanned) = scan_rx.try_recv() {
                     browser.borrow_mut().set_library(scanned);
                     // Started in Prep: the In Prep list, once the library is in.
@@ -2089,8 +2193,6 @@ fn run(graphics: Rc<graphics::Choice>) -> Result<(), Box<dyn std::error::Error>>
                 }
                 browser.borrow_mut().poll_mix_export(&app);
                 ui_load::lap("browser.poll_mix_export");
-                browser.borrow_mut().poll_mixed_set(&app);
-                ui_load::lap("browser.poll_mixed_set");
                 browser.borrow_mut().poll_streams();
                 ui_load::lap("browser.poll_streams");
                 browser.borrow_mut().poll_stores(&app);
@@ -2378,32 +2480,16 @@ fn run(graphics: Rc<graphics::Choice>) -> Result<(), Box<dyn std::error::Error>>
 /// files have changed since last time. The tracks as saved are then sent to `tx`,
 /// for the browser to show.
 fn sync_library(library_path: Option<PathBuf>, tx: std::sync::mpsc::Sender<Vec<Arc<Track>>>) {
-    let music: Vec<PathBuf> = settings::music_folders()
-        .into_iter()
-        .filter(|d| d.is_dir())
-        .collect();
+    // Read on the UI thread; everything that touches the drives (even
+    // whether a folder is there) waits on a thread of its own, as a
+    // sleeping or network drive can take seconds to answer.
+    let music_folders = settings::music_folders();
     let folders = settings::stage_folders();
-    // The music folders, the stage folders (the albums folder with them)
-    // and the mixed sets folder, each folder once: one inside another
-    // (Downloads/Soulseek, a stage folder in a music folder) is scanned
-    // with it.
-    let mut wanted: Vec<PathBuf> = Vec::new();
-    for dir in music.iter().cloned().chain(
-        folders
-            .all()
-            .into_iter()
-            .map(Path::to_path_buf)
-            .chain(settings::mixed_sets_folder())
-            .filter(|d| d.is_dir()),
-    ) {
-        if !wanted.contains(&dir) {
-            wanted.push(dir);
-        }
-    }
-    let dirs: Vec<PathBuf> = wanted
-        .iter()
-        .filter(|dir| !wanted.iter().any(|d| d != *dir && dir.starts_with(d)))
-        .cloned()
+    let other_folders: Vec<PathBuf> = folders
+        .all()
+        .into_iter()
+        .map(Path::to_path_buf)
+        .chain(settings::mixed_sets_folder())
         .collect();
     let move_files = settings::move_files();
     let importers = stores::enabled_importers();
@@ -2413,28 +2499,48 @@ fn sync_library(library_path: Option<PathBuf>, tx: std::sync::mpsc::Sender<Vec<A
         .map(|i| i.id().to_string())
         .filter(|id| settings::flag(&settings::import_remove_key(id), false))
         .collect();
-    // ~/Music before the scan noted its folders: the only one it could
-    // have looked through without the DJ choosing it.
-    let before = library_path
-        .as_deref()
-        .and_then(|p| Library::open(p).ok())
-        .map(|db| {
-            db.scanned_folders().unwrap_or_else(|| {
-                opendj_engine::scan::default_music_dir()
-                    .into_iter()
-                    .collect()
-            })
-        })
-        .unwrap_or_default();
-    // Folders scanned before and not now: what was found only there goes.
-    let dropped: Vec<PathBuf> = before
-        .into_iter()
-        .filter(|old| !dirs.iter().any(|d| old.starts_with(d)))
-        .collect();
-    if dirs.is_empty() && importers.is_empty() && removed.is_empty() && dropped.is_empty() {
-        return;
-    }
     std::thread::spawn(move || {
+        let music: Vec<PathBuf> = music_folders.into_iter().filter(|d| d.is_dir()).collect();
+        // The music folders, the stage folders (the albums folder with
+        // them) and the mixed sets folder, each folder once: one inside
+        // another (Downloads/Soulseek, a stage folder in a music folder) is
+        // scanned with it.
+        let mut wanted: Vec<PathBuf> = Vec::new();
+        for dir in music
+            .iter()
+            .cloned()
+            .chain(other_folders.into_iter().filter(|d| d.is_dir()))
+        {
+            if !wanted.contains(&dir) {
+                wanted.push(dir);
+            }
+        }
+        let dirs: Vec<PathBuf> = wanted
+            .iter()
+            .filter(|dir| !wanted.iter().any(|d| d != *dir && dir.starts_with(d)))
+            .cloned()
+            .collect();
+        // ~/Music before the scan noted its folders: the only one it could
+        // have looked through without the DJ choosing it.
+        let before = library_path
+            .as_deref()
+            .and_then(|p| Library::open(p).ok())
+            .map(|db| {
+                db.scanned_folders().unwrap_or_else(|| {
+                    opendj_engine::scan::default_music_dir()
+                        .into_iter()
+                        .collect()
+                })
+            })
+            .unwrap_or_default();
+        // Folders scanned before and not now: what was found only there goes.
+        let dropped: Vec<PathBuf> = before
+            .into_iter()
+            .filter(|old| !dirs.iter().any(|d| old.starts_with(d)))
+            .collect();
+        if dirs.is_empty() && importers.is_empty() && removed.is_empty() && dropped.is_empty() {
+            return;
+        }
         let mut scanned = Vec::new();
         for dir in &dirs {
             let next = SAMPLE_LIBRARY_SIZE + scanned.len();
@@ -2519,7 +2625,7 @@ fn sync_library(library_path: Option<PathBuf>, tx: std::sync::mpsc::Sender<Vec<A
                         Ok(Some(r)) => eprintln!(
                             "{}: {} tracks added, {} updated, {} matched to a copy already \
                              here; {} lists, folders and sessions ({} streamed tracks standing \
-                             in, {} already in the collection, {} entries without a file here \
+                             in, {} already in the library, {} entries without a file here \
                              left out)",
                             importer.id(),
                             r.added,
@@ -2561,7 +2667,7 @@ fn sync_library(library_path: Option<PathBuf>, tx: std::sync::mpsc::Sender<Vec<A
             Some(Err(e)) => {
                 eprintln!("can't update the library: {e}");
                 // The saved collection stays, as it was last time: the bare
-                // scan has no lists, stages or Collection Health.
+                // scan has no lists, stages or Library Health.
                 let saved = library_path
                     .as_deref()
                     .and_then(|p| Library::open(p).ok())
@@ -3666,6 +3772,9 @@ impl Gpu {
                 self.scrolling[d].set_lanes(None);
             }
             if let Some(w) = window {
+                // An earlier track's audio is no use to a live deck.
+                self.samples[d] = None;
+                self.scrolling[d].set_samples(None);
                 let leader = leader.map(|l| (l, clocks[l].0));
                 self.draw_live(d, w, leader, show_flags, tracks, decks, scale);
                 continue;

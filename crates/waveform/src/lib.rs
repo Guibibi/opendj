@@ -1396,6 +1396,8 @@ impl WaveformView {
 impl WaveformView {
     /// Zoomed right in on a scrolling view with the track's audio: works
     /// out the real wave's columns on screen and hands them to the shader.
+    /// Never on a live deck: its trace has no audio of its own, and an
+    /// earlier track's would draw as a ghost behind it.
     fn detail_columns(&mut self, queue: &wgpu::Queue, params: &mut Params, bins_per_second: f64) {
         let stems = self.style == Style::Stems && params.stems[3] > 0.5;
         let top = self
@@ -1406,6 +1408,7 @@ impl WaveformView {
         let w = params.bins_per_pixel;
         let Some(top) = top.filter(|_| {
             self.mode == Mode::Scrolling
+                && !self.live
                 && self.style != Style::Bands
                 && !stems
                 && w < DETAIL_FROM_BINS_PER_PIXEL

@@ -82,13 +82,14 @@ export component TourSetupDialog inherits Rectangle {
                 VerticalLayout {
                     padding: 20px;
                     spacing: 4px;
+                    // The full logo, as in the top bar; Light gets the darker inks.
                     HorizontalLayout {
-                        spacing: 8px;
-                        VerticalLayout {
-                            alignment: center;
-                            Image { source: @image-url("icons/opendj-mark.svg"); width: 26px; height: 16px; }
+                        alignment: start;
+                        Image {
+                            source: Theme.light ? @image-url("icons/opendj-logo-light.svg") : @image-url("icons/opendj-logo.svg");
+                            height: 22px;
+                            width: self.height * 1601 / 294.4;
                         }
-                        Text { text: "openDJ"; color: Theme.text; font-family: Theme.brand-font; font-size: 17px; vertical-alignment: center; }
                     }
                     Rectangle { height: 18px; }
                     for name[i] in TourSetup.parts: PartRow {

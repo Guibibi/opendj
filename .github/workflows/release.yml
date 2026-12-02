@@ -30,12 +30,18 @@ on:
       - scripts/bundle-*
       - res/windows/**
       - res/macos/opendj.entitlements
+      - res/macos/lite*
+      - scripts/notarize-macos.sh
   workflow_dispatch:
     inputs:
       nightly:
         description: Publish as the nightly pre-release (main only)
         type: boolean
         default: true
+      testflight:
+        description: Also send openDJ Lite to TestFlight (App Store Connect)
+        type: boolean
+        default: false
 
 # A new push to a pull request cancels the packaging run for the push before it.
 concurrency:
@@ -118,8 +124,8 @@ jobs:
           # doesn't compile everything again.
           cache-on-failure: true
       - run: |
-          cargo build --release -p opendj -p opendj-plugin-host --features opendj/pd,opendj-plugin-host/pd --target aarch64-apple-darwin
-          cargo build --release -p opendj -p opendj-plugin-host --features opendj/pd,opendj-plugin-host/pd --target x86_64-apple-darwin
+          cargo build --release -p opendj -p opendj-plugin-host -p opendj-studio --features opendj/pd,opendj-plugin-host/pd --target aarch64-apple-darwin
+          cargo build --release -p opendj -p opendj-plugin-host -p opendj-studio --features opendj/pd,opendj-plugin-host/pd --target x86_64-apple-darwin
           mkdir -p dist
           lipo -create -output dist/opendj \
             target/aarch64-apple-darwin/release/opendj \
@@ -127,6 +133,9 @@ jobs:
           lipo -create -output dist/opendj-plugin-host \
             target/aarch64-apple-darwin/release/opendj-plugin-host \
             target/x86_64-apple-darwin/release/opendj-plugin-host
+          lipo -create -output dist/opendj-studio \
+            target/aarch64-apple-darwin/release/opendj-studio \
+            target/x86_64-apple-darwin/release/opendj-studio
         env:
           MACOSX_DEPLOYMENT_TARGET: "11.0"
       - name: Import signing certificate
@@ -193,17 +202,172 @@ jobs:
           name: release-macos
           path: dist/openDJ-*-macos.zip
 
+  macos-lite:
+    # openDJ Lite as a download for testing (OpenSpec add-mac-app-store-lite):
+    # the App Store build's app, sandbox on, but signed with the Developer ID
+    # and notarized like the full app, so it opens from the nightly page.
+    # Not on release tags: those send Lite to App Store Connect instead
+    # (macos-appstore). A failure here doesn't hold back the nightly.
+    needs: version
+    if: needs.version.outputs.skip != 'true' && github.ref_type != 'tag'
+    runs-on: macos-15
+    env:
+      MACOS_CERTIFICATE: ${{ secrets.MACOS_CERTIFICATE }}
+      MACOS_CERTIFICATE_PASSWORD: ${{ secrets.MACOS_CERTIFICATE_PASSWORD }}
+      APPLE_ID: ${{ secrets.APPLE_ID }}
+      APPLE_APP_PASSWORD: ${{ secrets.APPLE_APP_PASSWORD }}
+      APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
+    steps:
+      - uses: actions/checkout@v7
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: aarch64-apple-darwin, x86_64-apple-darwin
+      - uses: Swatinem/rust-cache@v2
+        with:
+          key: lite
+          cache-on-failure: true
+      - run: |
+          cargo build --release -p opendj --features opendj/lite --target aarch64-apple-darwin
+          cargo build --release -p opendj --features opendj/lite --target x86_64-apple-darwin
+          mkdir -p dist
+          lipo -create -output dist/opendj-lite \
+            target/aarch64-apple-darwin/release/opendj \
+            target/x86_64-apple-darwin/release/opendj
+          # Lite can't carry Ableton Link's GPL code (opendj-engine's
+          # `no-link`): fail if any of it was linked in.
+          if nm dist/opendj-lite 2>/dev/null | grep -qi 'abl_link\|ableton'; then
+            echo "::error::Ableton Link code is in the openDJ Lite binary"
+            exit 1
+          fi
+        env:
+          MACOSX_DEPLOYMENT_TARGET: "11.0"
+      - name: Import signing certificate
+        if: env.MACOS_CERTIFICATE != ''
+        run: |
+          keychain="$RUNNER_TEMP/signing.keychain-db"
+          password=$(openssl rand -base64 24)
+          echo "$MACOS_CERTIFICATE" | base64 --decode > "$RUNNER_TEMP/cert.p12"
+          security create-keychain -p "$password" "$keychain"
+          security set-keychain-settings -lut 21600 "$keychain"
+          security unlock-keychain -p "$password" "$keychain"
+          security import "$RUNNER_TEMP/cert.p12" -k "$keychain" \
+            -P "$MACOS_CERTIFICATE_PASSWORD" -T /usr/bin/codesign
+          security set-key-partition-list -S apple-tool:,apple: -s -k "$password" "$keychain"
+          security list-keychains -d user -s "$keychain" $(security list-keychains -d user | tr -d '"')
+          rm "$RUNNER_TEMP/cert.p12"
+          echo "MACOS_SIGN_IDENTITY=Developer ID Application" >> "$GITHUB_ENV"
+      - run: scripts/bundle-macos-appstore.sh dist/opendj-lite "${{ needs.version.outputs.version }}" "${{ github.run_number }}"
+      - name: Notarize
+        if: env.MACOS_SIGN_IDENTITY != '' && env.APPLE_APP_PASSWORD != ''
+        run: scripts/notarize-macos.sh dist/openDJ-Lite-macos.zip "dist/openDJ Lite.app"
+      - run: |
+          mv dist/openDJ-Lite-macos.zip "dist/openDJ-Lite-${{ needs.version.outputs.version }}-macos.zip"
+      - uses: actions/upload-artifact@v7
+        with:
+          name: lite-macos
+          path: dist/openDJ-Lite-*-macos.zip
+
+  macos-appstore:
+    # openDJ Lite for the Mac App Store (OpenSpec add-mac-app-store-lite):
+    # built with `--features lite`, signed for the App Store and uploaded to
+    # App Store Connect, where it shows in TestFlight. Release tags, or a
+    # manual run with "testflight" ticked (a test build between releases),
+    # and only once the App Store secrets are set (see docs/macos-signing.md).
+    # Nothing here is attached to the GitHub release.
+    needs: version
+    if: startsWith(github.ref, 'refs/tags/v') || (github.event_name == 'workflow_dispatch' && inputs.testflight)
+    runs-on: macos-15
+    env:
+      APPSTORE_CERTIFICATES: ${{ secrets.APPSTORE_CERTIFICATES }}
+      APPSTORE_CERTIFICATES_PASSWORD: ${{ secrets.APPSTORE_CERTIFICATES_PASSWORD }}
+      APPSTORE_PROFILE_BASE64: ${{ secrets.APPSTORE_PROFILE }}
+      APPSTORE_API_KEY: ${{ secrets.APPSTORE_API_KEY }}
+      APPSTORE_API_KEY_ID: ${{ secrets.APPSTORE_API_KEY_ID }}
+      APPSTORE_API_ISSUER_ID: ${{ secrets.APPSTORE_API_ISSUER_ID }}
+    steps:
+      - name: Check for the App Store secrets
+        id: ready
+        run: |
+          if [ -n "$APPSTORE_CERTIFICATES" ] && [ -n "$APPSTORE_PROFILE_BASE64" ] && [ -n "$APPSTORE_API_KEY" ]; then
+            echo "ready=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "::notice::No App Store secrets yet, so openDJ Lite is not built"
+          fi
+      - if: steps.ready.outputs.ready == 'true'
+        uses: actions/checkout@v7
+      - if: steps.ready.outputs.ready == 'true'
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: aarch64-apple-darwin, x86_64-apple-darwin
+      - if: steps.ready.outputs.ready == 'true'
+        uses: Swatinem/rust-cache@v2
+        with:
+          key: appstore
+          cache-on-failure: true
+      - if: steps.ready.outputs.ready == 'true'
+        run: |
+          cargo build --release -p opendj --features opendj/lite --target aarch64-apple-darwin
+          cargo build --release -p opendj --features opendj/lite --target x86_64-apple-darwin
+          mkdir -p dist
+          lipo -create -output dist/opendj-lite \
+            target/aarch64-apple-darwin/release/opendj \
+            target/x86_64-apple-darwin/release/opendj
+          # Lite can't carry Ableton Link's GPL code (opendj-engine's
+          # `no-link`): fail if any of it was linked in.
+          if nm dist/opendj-lite 2>/dev/null | grep -qi 'abl_link\|ableton'; then
+            echo "::error::Ableton Link code is in the openDJ Lite binary"
+            exit 1
+          fi
+        env:
+          MACOSX_DEPLOYMENT_TARGET: "11.0"
+      - name: Import App Store certificates and profile
+        if: steps.ready.outputs.ready == 'true'
+        run: |
+          keychain="$RUNNER_TEMP/appstore.keychain-db"
+          password=$(openssl rand -base64 24)
+          echo "$APPSTORE_CERTIFICATES" | base64 --decode > "$RUNNER_TEMP/appstore.p12"
+          security create-keychain -p "$password" "$keychain"
+          security set-keychain-settings -lut 21600 "$keychain"
+          security unlock-keychain -p "$password" "$keychain"
+          security import "$RUNNER_TEMP/appstore.p12" -k "$keychain" \
+            -P "$APPSTORE_CERTIFICATES_PASSWORD" -T /usr/bin/codesign -T /usr/bin/productbuild
+          security set-key-partition-list -S apple-tool:,apple: -s -k "$password" "$keychain"
+          security list-keychains -d user -s "$keychain" $(security list-keychains -d user | tr -d '"')
+          rm "$RUNNER_TEMP/appstore.p12"
+          echo "$APPSTORE_PROFILE_BASE64" | base64 --decode > "$RUNNER_TEMP/appstore.provisionprofile"
+          echo "APPSTORE_PROFILE=$RUNNER_TEMP/appstore.provisionprofile" >> "$GITHUB_ENV"
+      - if: steps.ready.outputs.ready == 'true'
+        # App Store Connect takes plain numbers only, so a manual run from main
+        # (0.9.7-dev) uploads as 0.9.7; the tag's later, higher build wins.
+        env:
+          VERSION: ${{ needs.version.outputs.version }}
+        run: scripts/bundle-macos-appstore.sh dist/opendj-lite "${VERSION%%-*}" "${{ github.run_number }}"
+      - name: Upload to App Store Connect
+        if: steps.ready.outputs.ready == 'true'
+        run: |
+          mkdir -p ~/private_keys
+          echo "$APPSTORE_API_KEY" > ~/private_keys/AuthKey_$APPSTORE_API_KEY_ID.p8
+          for attempt in 1 2 3; do
+            xcrun altool --upload-app -f dist/openDJ-Lite.pkg -t macos \
+              --apiKey "$APPSTORE_API_KEY_ID" --apiIssuer "$APPSTORE_API_ISSUER_ID" && exit 0
+            echo "::warning::Upload to App Store Connect failed (attempt $attempt)"
+            sleep 30
+          done
+          exit 1
+
   linux:
-    # Built on the oldest supported Ubuntu, so the binary runs on any distro
-    # with glibc 2.35 or newer.
+    # Compiled in a Debian 12 container, so the binary runs on any distro
+    # with glibc 2.36 or newer (Debian 12+, Ubuntu 24.04+, Mint 22+, Fedora
+    # 37+). Debian 12 also has PipeWire 0.3.65, new enough for cpal's
+    # PipeWire host (needs 0.3.53 headers). Packaging runs on the host.
     needs: version
     if: needs.version.outputs.skip != 'true'
-    runs-on: ubuntu-22.04
+    runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v7
       - run: |
           sudo apt-get update
-          sudo apt-get install -y libfontconfig-dev libxkbcommon-dev libasound2-dev libudev-dev cmake libclang-dev imagemagick rpm
+          sudo apt-get install -y imagemagick rpm
       - name: Add swap
         # The runner was shut down mid-build without it: compiling the app
         # (its Slint UI is one generated module of over 800,000 lines) needs
@@ -215,9 +379,39 @@ jobs:
           sudo chmod 600 /mnt/swapfile
           sudo mkswap /mnt/swapfile
           sudo swapon /mnt/swapfile
-      - uses: dtolnay/rust-toolchain@stable
-      - uses: Swatinem/rust-cache@v2
-      - run: cargo build --release -p opendj -p opendj-plugin-host --features opendj/pd,opendj-plugin-host/pd
+      - uses: actions/cache@v4
+        with:
+          path: |
+            .cargo-home/registry
+            .cargo-home/git
+            target
+          key: linux-release-debian12-${{ hashFiles('Cargo.lock') }}
+          restore-keys: linux-release-debian12-
+      - name: Build in Debian 12
+        # The container is capped at 12 GB of memory, with the rest in swap,
+        # so the runner's own agent stays resident while rustc swaps (a run
+        # without the cap lost the runner), as ci.yml's app-build cgroup.
+        run: |
+          docker run --rm --memory 12g --memory-swap -1 -v "$PWD:/src" -w /src \
+            -e CARGO_HOME=/src/.cargo-home -e RUSTUP_HOME=/src/.rustup \
+            -e HOST_UID="$(id -u)" -e HOST_GID="$(id -g)" \
+            debian:12 bash -euc '
+              apt-get update
+              apt-get install -y --no-install-recommends build-essential pkg-config curl ca-certificates git \
+                libfontconfig-dev libxkbcommon-dev libasound2-dev libudev-dev cmake libclang-dev \
+                libpipewire-0.3-dev libspa-0.2-dev libdbus-1-dev
+              curl -fsSL https://sh.rustup.rs | sh -s -- -y --profile minimal --default-toolchain stable
+              . "$CARGO_HOME/env"
+              cargo build --release -p opendj -p opendj-plugin-host -p opendj-studio --features opendj/pd,opendj-plugin-host/pd
+              chown -R "$HOST_UID:$HOST_GID" target .cargo-home .rustup
+            '
+      - name: Check the glibc floor
+        # Fails the job if a symbol newer than Debian 12's glibc slipped in.
+        run: |
+          newest=$(objdump -T target/release/opendj target/release/opendj-plugin-host target/release/opendj-studio \
+            | grep -o 'GLIBC_[0-9.]*' | sed 's/GLIBC_//' | sort -uV | tail -1)
+          echo "newest glibc symbol: $newest"
+          [ "$(printf '%s\n2.36\n' "$newest" | sort -V | tail -1)" = 2.36 ]
       - run: scripts/bundle-linux.sh target/release/opendj "${{ needs.version.outputs.version }}"
       - uses: actions/upload-artifact@v7
         with:
@@ -233,7 +427,7 @@ jobs:
     # Releases and nightlies are signed through SignPath Foundation once the
     # SIGNPATH_API_TOKEN secret is set (docs/windows.md); without it, and on
     # pull requests, the files stay unsigned. Signing takes two requests:
-    # openDJ.exe and the plugin helper first, so the zip and the setup carry
+    # openDJ.exe, the plugin helper and openDJ Studio first, so the zip and the setup carry
     # signed copies, then the setup itself.
     needs: version
     if: needs.version.outputs.skip != 'true'
@@ -275,13 +469,13 @@ jobs:
           # A new runner image can move Visual Studio, and CMake caches in
           # target/ (whisper.cpp) would still point at the old compiler.
           key: ${{ env.IMAGE_VERSION }}
-      - run: cargo build --release -p opendj -p opendj-plugin-host --features opendj/pd,opendj-plugin-host/pd
+      - run: cargo build --release -p opendj -p opendj-plugin-host -p opendj-studio --features opendj/pd,opendj-plugin-host/pd
       - name: Collect the binaries to sign
         if: env.SIGN == 'true'
         shell: pwsh
         run: |
           New-Item -ItemType Directory -Force sign/binaries | Out-Null
-          Copy-Item target/release/opendj.exe, target/release/opendj-plugin-host.exe sign/binaries/
+          Copy-Item target/release/opendj.exe, target/release/opendj-plugin-host.exe, target/release/opendj-studio.exe sign/binaries/
       - id: unsigned-binaries
         if: env.SIGN == 'true'
         uses: actions/upload-artifact@v7
@@ -373,8 +567,11 @@ jobs:
     # Replaces the "nightly" pre-release with this build: the tag moves to
     # this commit, then the old release is deleted and made again, so the
     # page only ever holds one set of downloads.
-    if: needs.version.outputs.nightly == 'true' && needs.version.outputs.skip != 'true'
-    needs: [version, macos, linux, windows]
+    # Waits for openDJ Lite too, but publishes without it if it failed.
+    if: >-
+      !cancelled() && needs.version.outputs.nightly == 'true' && needs.version.outputs.skip != 'true'
+      && needs.macos.result == 'success' && needs.linux.result == 'success' && needs.windows.result == 'success'
+    needs: [version, macos, macos-lite, linux, windows]
     runs-on: ubuntu-24.04
     permissions:
       contents: write
@@ -391,6 +588,12 @@ jobs:
           # Only the downloads, not the unsigned files sent for signing.
           pattern: release-*
           merge-multiple: true
+      - uses: actions/download-artifact@v8
+        if: needs.macos-lite.result == 'success'
+        with:
+          path: dist
+          pattern: lite-*
+          merge-multiple: true
       - name: Publish
         run: |
           stable=$(git describe --tags --abbrev=0 --match 'v*' 2>/dev/null || true)
@@ -404,6 +607,10 @@ jobs:
             fi
             echo
             echo "The app's update check only offers releases, so install a newer nightly by downloading it again from this page."
+            if ls dist/openDJ-Lite-*-macos.zip >/dev/null 2>&1; then
+              echo
+              echo "**openDJ Lite** (openDJ-Lite-…-macos.zip) is the Mac App Store edition, for testing: the same app with the Store's sandbox on and only what the Store allows."
+            fi
           } > notes.md
           # Move the tag before touching the release, so a refused push
           # leaves the last nightly up. The job's token has no workflows

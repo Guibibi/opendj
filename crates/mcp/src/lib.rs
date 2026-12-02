@@ -16,6 +16,7 @@
 //! app watches, so it reloads rather than saving over the change.
 
 pub mod cli;
+mod history;
 mod plan;
 mod prep;
 pub mod server;

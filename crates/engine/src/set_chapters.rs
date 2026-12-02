@@ -1,7 +1,8 @@
 //! A recorded set's tracklist as chapters, for where the mix goes next: a
 //! Mixcloud tracklist, YouTube chapters for the description, and a `.cue`
 //! sheet. The times follow the quick fixes (see [`crate::set_fixes`]): a
-//! cut or trim moves everything after it earlier.
+//! cut or trim moves everything after it earlier. A set played without
+//! recording gets its chapters from its history session ([`from_plays`]).
 
 use crate::set_fixes::Edits;
 use crate::set_timeline::{CueTrack, SetTimeline};
@@ -59,6 +60,48 @@ pub fn from_cue(tracks: &[CueTrack]) -> Vec<Chapter> {
             title: c.title.clone(),
         })
         .collect()
+}
+
+/// A track played in a history session.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Play {
+    /// When it was played, in Unix seconds.
+    pub at: i64,
+    pub artist: String,
+    pub title: String,
+    /// Seconds; 0 when not known.
+    pub duration: f64,
+}
+
+/// A played set's chapters from its history session, timed from the
+/// first track, and how long the set ran: to the end of the last track.
+/// A track played again straight after itself (reloaded) stays one
+/// chapter.
+pub fn from_plays(plays: &[Play]) -> (Vec<Chapter>, f64) {
+    let mut plays: Vec<&Play> = plays.iter().collect();
+    plays.sort_by_key(|p| p.at);
+    let Some(first) = plays.first().map(|p| p.at) else {
+        return (Vec::new(), 0.0);
+    };
+    let mut out: Vec<Chapter> = Vec::new();
+    let mut last_length = 0.0;
+    for p in plays {
+        if out
+            .last()
+            .is_some_and(|c| c.artist == p.artist && c.title == p.title)
+        {
+            continue;
+        }
+        out.push(Chapter {
+            start: (p.at - first) as f64,
+            artist: p.artist.clone(),
+            title: p.title.clone(),
+        });
+        last_length = p.duration;
+    }
+    // A last track of unknown length still counts as one chapter.
+    let end = out.last().map_or(0.0, |c| c.start) + last_length.max(YOUTUBE_MIN_SECONDS);
+    (out, end)
 }
 
 /// The chapters moved to where they land after the fixes: one that starts
@@ -254,6 +297,37 @@ mod tests {
             "{:?}",
             moved[2]
         );
+    }
+
+    fn play(at: i64, title: &str, duration: f64) -> Play {
+        Play {
+            at,
+            artist: "Artist".into(),
+            title: title.into(),
+            duration,
+        }
+    }
+
+    #[test]
+    fn chapters_come_from_a_history_session() {
+        let start = 1_764_600_000;
+        // Out of order, as imported sessions can be, with a reload of B.
+        let plays = [
+            play(start + 400, "C", 300.0),
+            play(start, "A", 240.0),
+            play(start + 185, "B", 250.0),
+            play(start + 190, "B", 250.0),
+        ];
+        let (c, length) = from_plays(&plays);
+        assert_eq!(c, vec![ch(0.0, "A"), ch(185.0, "B"), ch(400.0, "C")]);
+        assert_eq!(length, 700.0);
+        let (text, notes) = youtube(&c, length);
+        assert_eq!(text, "0:00 Artist - A\n3:05 Artist - B\n6:40 Artist - C\n");
+        assert!(notes.is_empty(), "{notes:?}");
+        assert_eq!(from_plays(&[]), (Vec::new(), 0.0));
+        // A last track of unknown length isn't dropped as too short.
+        let (c, length) = from_plays(&[play(start, "A", 0.0), play(start + 60, "B", 0.0)]);
+        assert_eq!(youtube(&c, length).0, "0:00 Artist - A\n1:00 Artist - B\n");
     }
 
     #[test]

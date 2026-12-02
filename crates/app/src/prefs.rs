@@ -11,6 +11,7 @@ mod broadcasting;
 mod karaoke;
 mod keyboard;
 mod plugins;
+mod privacy;
 mod sources;
 mod storage;
 mod tags;
@@ -71,9 +72,9 @@ const CONTROLLERS: i32 = 4;
 const CONTROLLER_TABS: [&str; 3] = ["Controllers", "MIDI clock", "OSC"];
 const KEYBOARD: i32 = 5;
 const LIBRARY: i32 = 6;
-/// Settings › Collection, for opening it from elsewhere.
+/// Settings › Library, for opening it from elsewhere.
 pub const LIBRARY_PAGE: i32 = LIBRARY;
-/// Settings › Collection's tabs.
+/// Settings › Library's tabs.
 const LIBRARY_TABS: [&str; 6] = ["General", "Stages", "Tags", "Import", "Health", "Storage"];
 /// The Stages tab's place in LIBRARY_TABS.
 pub const STAGES_TAB: usize = 1;
@@ -107,21 +108,44 @@ const FOLDERS_TAB: usize = 2;
 const BROADCAST: i32 = 11;
 /// Settings › Broadcast's tabs.
 const BROADCAST_TABS: [&str; 2] = ["Stations", "Now playing"];
+/// The update check and usage stats.
+const PRIVACY: i32 = 12;
 /// The page list's names, by page number.
-const PAGE_NAMES: [&str; 12] = [
+const PAGE_NAMES: [&str; 13] = [
     "Audio",
     "Mixer",
     "Decks",
     "Appearance",
     "Controllers",
     "Keyboard",
-    "Collection",
+    "Library",
     "Analysis",
     "Sources",
     "Player",
     "Plugins",
     "Broadcast",
+    "Privacy",
 ];
+
+/// Whether this build has Settings page `p`: openDJ Lite has no Sources,
+/// Player (scrobbling), Plugins or Broadcast.
+fn page_offered(p: i32) -> bool {
+    !crate::edition::LITE || !matches!(p, SOURCES | PLAYER | AUDIO_PLUGINS | BROADCAST)
+}
+
+/// The page list as shown: a page this build doesn't have keeps its place,
+/// so page numbers stay the same, with no name (the list skips it).
+fn page_names() -> Vec<&'static str> {
+    (0..PAGE_NAMES.len() as i32)
+        .map(|p| {
+            if page_offered(p) {
+                PAGE_NAMES[p as usize]
+            } else {
+                ""
+            }
+        })
+        .collect()
+}
 
 /// Bitrates offered for a broadcast, in kb/s.
 const BITRATES: [u32; 7] = [64, 96, 128, 160, 192, 256, 320];
@@ -151,7 +175,7 @@ const FILTER_BAR: i32 = 16;
 /// grey, 1 green, 2 orange), what it's doing, and its In rail switch
 /// (`on`). `action` is its fold arrow, empty when there's nothing to open.
 const SOURCE_ROW: i32 = 17;
-/// A tag group on Settings › Collection › Tags: its name in `title`, how
+/// A tag group on Settings › Library › Tags: its name in `title`, how
 /// much it's used in `detail`, a text field to rename it (`value`; typing
 /// sends id), Several/One per track (`chosen`; picks send id) and ×
 /// (pressing id + "#remove").
@@ -167,6 +191,9 @@ const TRACK_COLOR: i32 = 22;
 const STORAGE: i32 = 23;
 /// The Room EQ editor (see room_eq.slint).
 const ROOM_EQ: i32 = 24;
+/// The accent color's swatches and picker (see accent.slint); picks go
+/// straight to appearance.rs through AccentUi.
+const ACCENT: i32 = 25;
 /// The Manage menu's clean-ups, in its order.
 const STORAGE_ACTIONS: [&str; 5] = [
     "Clear analysis cache…",
@@ -335,6 +362,7 @@ pub fn apply_saved(registry: &ControlRegistry) {
     beatthis::set_enabled(settings::flag("neural_beats", true));
     opendj_engine::gridfit::set_default_mode(grid_mode());
     separation::set_on_load(settings::flag("stems_on_load", true));
+    separation::set_hq_auto(settings::flag("hq_stems_auto", true));
     apply_stems_cache_limit();
     key::set_mixing(key_mixing());
     key::set_notation(settings::key_notation());
@@ -575,6 +603,8 @@ pub struct Prefs {
     chosen_rx: Receiver<(String, PathBuf)>,
     /// What the last Rescan or Clear did, shown on its row.
     library_note: String,
+    /// Settings › Privacy shows the next usage stats payload.
+    usage_shown: bool,
     /// Whether the Clean-up rules on the Health tab are open.
     cleanup_open: bool,
     /// What the last import change set going, shown on the Import tab.
@@ -641,6 +671,8 @@ pub struct Prefs {
     removing: Option<String>,
     /// What the last change of a shortcut's key did, shown on the page.
     shortcut_note: String,
+    /// What Add mapping from file did last (Settings › Controllers).
+    mapping_note: String,
     /// CLAP, VST3 and AU effects: folders, scan and the FX lists.
     audio_plugins: Rc<RefCell<AudioPlugins>>,
     /// How the plugin list on Settings › Plugins is narrowed.
@@ -707,7 +739,7 @@ impl Prefs {
             .map(|p| p.source().is_some_and(|s| s.plays()))
             .collect();
         let g = app.global::<Preferences>();
-        g.set_pages(strings(&PAGE_NAMES));
+        g.set_pages(strings(&page_names()));
         g.set_audio_page(AUDIO);
         g.set_plugins_page(AUDIO_PLUGINS);
         g.set_broadcast_page(BROADCAST);
@@ -720,6 +752,7 @@ impl Prefs {
             chosen_tx,
             chosen_rx,
             library_note: String::new(),
+            usage_shown: false,
             cleanup_open: false,
             import_note: String::new(),
             removing_group: None,
@@ -750,6 +783,7 @@ impl Prefs {
             wizard: None,
             removing: None,
             shortcut_note: String::new(),
+            mapping_note: String::new(),
             audio_plugins,
             plugin_view: PluginView::default(),
             filled: None,
@@ -857,6 +891,23 @@ impl Prefs {
                         s.describe()
                     ),
                     Err(e) => e,
+                };
+                self.refresh();
+                continue;
+            }
+            if id == "controllers_add_mapping" {
+                self.mapping_note = match (&self.controllers, crate::added_mappings::dir()) {
+                    (Some(c), Some(dir)) => match opendj_controllers::added::install(&path, &dir) {
+                        Ok(names) => {
+                            c.reload_mappings();
+                            format!(
+                                "Added {}. Plug the controller in, or press Reconnect.",
+                                names.join(", ")
+                            )
+                        }
+                        Err(e) => e,
+                    },
+                    _ => "There is no settings folder to keep the mapping in.".to_string(),
                 };
                 self.refresh();
                 continue;
@@ -1098,8 +1149,7 @@ impl Prefs {
             plugin.configure(&settings::plugin_config(id));
             (self.plugin_changed)(id);
         }
-        self.library_note =
-            "Updating… new tracks appear in your collection as they are found.".into();
+        self.library_note = "Updating… new tracks appear in your library as they are found.".into();
         self.refresh();
     }
 
@@ -1155,6 +1205,7 @@ impl Prefs {
         } else {
             let words: Vec<&str> = query.split_whitespace().collect();
             (0..PAGE_NAMES.len() as i32)
+                .filter(|&p| page_offered(p))
                 .flat_map(|p| {
                     let name = slint::Model::row_data(&pages, p as usize).unwrap_or_default();
                     self.page(&app, p, None).into_iter().map(move |mut item| {
@@ -1289,11 +1340,21 @@ impl Prefs {
                         "",
                         NOTE,
                         "",
-                        "No other DJ app found. Settings › Collection › Import has them later.",
+                        "No other DJ app found. Settings › Library › Import has them later.",
                     ));
                 }
                 if !self.library_note.is_empty() {
                     items.push(item("", NOTE, "", &self.library_note));
+                }
+                // Usage stats are on from the start, so the first run says so
+                // with the switch at hand (Settings › Privacy has it too).
+                if crate::usage::allowed() {
+                    items.push(item("", HEADING, "PRIVACY", ""));
+                    items.extend(
+                        self.privacy_items()
+                            .into_iter()
+                            .filter(|i| i.id == crate::usage::KEY),
+                    );
                 }
                 items
             }
@@ -1619,6 +1680,14 @@ impl Prefs {
                                  and names it.",
                             )
                         },
+                        switch(
+                            "phase_meter",
+                            "Phase meter",
+                            "In 2-Deck, a line under each overview shows how early or late the \
+                             deck's beats land against the master deck's, with arrows for which \
+                             way to move the tempo fader.",
+                            settings::flag("phase_meter", false),
+                        ),
                         PrefItem {
                             choices: strings(&crate::track_end::LABELS),
                             chosen: crate::track_end::chosen() as i32,
@@ -1662,6 +1731,7 @@ impl Prefs {
                 }
                 items
             }
+            PRIVACY => self.privacy_items(),
             PLAYER => {
                 let mut items = scrobble_items();
                 items.extend(lastfm_items());
@@ -1683,6 +1753,14 @@ impl Prefs {
                              computer's light or dark setting.",
                     )
                 }]);
+                items.push(item(
+                    crate::appearance::ACCENT_KEY,
+                    ACCENT,
+                    "Accent color",
+                    "The color of lit buttons, selected rows and highlights, in Dark \
+                     and Light. + picks any color; the last one you picked stays in \
+                     the row.",
+                ));
                 items.extend([PrefItem {
                     choices: strings(&crate::ui_scale::LABELS),
                     chosen: crate::ui_scale::step() as i32,
@@ -2278,15 +2356,40 @@ impl Prefs {
                 "When a controller is missing or stops answering.",
             )
         });
+        // A mapping downloaded from opendj.app (openDJ Lite ships only
+        // openDJ's own): the DJ picks the file, openDJ never fetches one.
+        let detail = if self.mapping_note.is_empty() {
+            "A mapping's zip from its controller page on opendj.app."
+        } else {
+            self.mapping_note.as_str()
+        };
+        items.push(PrefItem {
+            action: "Add…".into(),
+            ..item(
+                "controllers_add_mapping",
+                BUTTON,
+                "Add mapping from file",
+                detail,
+            )
+        });
+        items.push(PrefItem {
+            action: "Open".into(),
+            ..item(
+                "controllers_find",
+                BUTTON,
+                "Find your controller",
+                "Every mapping, with what it does, on opendj.app.",
+            )
+        });
         items
     }
 
-    /// Settings › Collection: the music folders, as a list with + and −.
+    /// Settings › Library: the music folders, as a list with + and −.
     fn music_folder_items(&self) -> Vec<PrefItem> {
         let env = std::env::var_os("OPENDJ_MUSIC").is_some();
         vec![folder_list(
             MUSIC_FOLDERS_LIST,
-            "Music Collection",
+            "Music Folders",
             if env {
                 "Set by OPENDJ_MUSIC for now."
             } else {
@@ -2298,7 +2401,7 @@ impl Prefs {
         )]
     }
 
-    /// Settings › Collection › Stages: the inbox folders, the triage and
+    /// Settings › Library › Stages: the inbox folders, the triage and
     /// collection folders, and what happens to files between them.
     fn stage_items(&self) -> Vec<PrefItem> {
         let folders = settings::stage_folders();
@@ -2402,8 +2505,8 @@ impl Prefs {
         items
     }
 
-    /// Settings › Collection › Health: looking tracks up online, and what
-    /// Collection Health's clean-up looks for.
+    /// Settings › Library › Health: looking tracks up online, and what
+    /// Library Health's clean-up looks for.
     fn health_items(&self, searching: bool) -> Vec<PrefItem> {
         let mut items = vec![
             item("cover_art", HEADING, "ONLINE LOOKUP", ""),
@@ -2458,7 +2561,7 @@ impl Prefs {
             "",
             NOTE,
             "",
-            "What Collection Health's \"Junk in names\" looks for. Clean up shows every change before \
+            "What Library Health's \"Junk in names\" looks for. Clean up shows every change before \
              it is made.",
         ));
         for (key, name, about, default) in opendj_library::cleanup::Rules::ALL {
@@ -2481,7 +2584,7 @@ impl Prefs {
         tabs.iter().map(|t| t.to_string()).collect()
     }
 
-    /// Settings › Collection: General, Stages, Tags, Health and Import. `tab` None
+    /// Settings › Library: General, Stages, Tags, Health and Import. `tab` None
     /// is every tab, for a search.
     fn library_page(&mut self, tab: Option<usize>) -> Vec<PrefItem> {
         let shows = |t: usize| tab.is_none_or(|x| x == t);
@@ -2508,7 +2611,7 @@ impl Prefs {
         items
     }
 
-    /// Settings › Collection › Import: each DJ app openDJ can bring a library
+    /// Settings › Library › Import: each DJ app openDJ can bring a library
     /// in from. One not set up offers Set up…; once it's on, its own
     /// settings open up under its name. Apps still to come say so.
     fn import_items(&self) -> Vec<PrefItem> {
@@ -2516,7 +2619,7 @@ impl Prefs {
             "",
             NOTE,
             "",
-            "Bring in another DJ app's library: its tracks, cues, grids and lists join your collection. openDJ \
+            "Bring in another DJ app's library: its tracks, cues, grids and lists join your library. openDJ \
              keeps them up to date while you still use that app.",
         )];
         if !self.import_note.is_empty() {
@@ -2580,6 +2683,15 @@ impl Prefs {
                  Prepare High Quality Stems still works.",
                 settings::flag("stems_on_load", true),
             ),
+            switch(
+                "hq_stems_auto",
+                "High quality stems",
+                "Analyze Track and loading a track also make high quality stems in the \
+                 background, a track on a deck first and from where it plays. Off: only \
+                 Prepare High Quality Stems makes them. Skipped when only the CPU can run \
+                 them, and for mixed sets.",
+                settings::flag("hq_stems_auto", true),
+            ),
             PrefItem {
                 choices: strings(&limits),
                 chosen: STEMS_CACHE_GB
@@ -2611,7 +2723,7 @@ impl Prefs {
         ]
     }
 
-    /// Settings › Collection › General: the music folders, the cache and
+    /// Settings › Library › General: the music folders, the cache and
     /// cover art.
     fn library_general(&self) -> Vec<PrefItem> {
         let mut items = self.music_folder_items();
@@ -2619,7 +2731,7 @@ impl Prefs {
             folder_list(
                 settings::ALBUMS_FOLDER,
                 "Albums",
-                "One folder per album, or Artist › Album folders. Albums are in your collection \
+                "One folder per album, or Artist › Album folders. Albums are in your library \
                  and under Albums in the rail, where they play gapless.",
                 &settings::albums_folder().into_iter().collect::<Vec<_>>(),
                 true,
@@ -2629,7 +2741,7 @@ impl Prefs {
                 settings::MIXED_SETS_FOLDER,
                 "Recordings",
                 &format!(
-                    "Whole DJ mixes, yours and others'. They stay out of your collection and show \
+                    "Whole DJ mixes, yours and others'. They stay out of your library and show \
                      under Recordings in the rail. Your recordings are saved in its \
                      \"{}\" folder.",
                     settings::RECORDINGS_SUBFOLDER
@@ -2840,7 +2952,7 @@ impl Prefs {
         self.show_tab(IMPORT_TAB);
         (self.rescan)();
         self.library_note = format!(
-            "Bringing in {}… tracks appear in your collection when it is done.",
+            "Bringing in {}… tracks appear in your library when it is done.",
             i.title()
         );
         self.import_note = self.library_note.clone();
@@ -2927,6 +3039,11 @@ impl Prefs {
             self.refresh();
             return;
         }
+        if id == crate::usage::KEY {
+            crate::usage::set_enabled(on);
+            self.refresh();
+            return;
+        }
         settings::set(id, json!(on));
         if [osc::ENABLED, osc::LOCAL_ONLY, osc::SEND_ONLY].contains(&id) {
             osc::apply();
@@ -2959,8 +3076,14 @@ impl Prefs {
             "pfl_on_load" => self.set("[Controls]", "pfl_on_load", f(on)),
             "bpm_match_on_load" => self.set("[Controls]", "bpm_match_on_load", f(on)),
             "sync_on_play" => self.set("[Controls]", "sync_on_play", f(on)),
+            "phase_meter" => {
+                if let Some(app) = self.app.upgrade() {
+                    app.global::<BeatCounter>().set_phase_meter(on);
+                }
+            }
             "auto_gain" => self.set("[ReplayGain]", "ReplayGainEnabled", f(on)),
             "stems_on_load" => separation::set_on_load(on),
+            "hq_stems_auto" => separation::set_hq_auto(on),
             crate::wave_look::GAIN_KEY => crate::wave_look::set_follows_gain(on),
             "auto_reset_fx" | "auto_reset_eq" | "auto_reset_gain" | "auto_reset_tempo" => {
                 self.set("[Controls]", id, f(on))
@@ -3491,7 +3614,7 @@ impl Prefs {
             self.refresh();
             return;
         }
-        if self.broadcast_pressed(id) || self.backup_pressed(id) {
+        if self.broadcast_pressed(id) || self.backup_pressed(id) || self.privacy_pressed(id) {
             return;
         }
         if id == "audio_devices_refresh" {
@@ -3503,6 +3626,19 @@ impl Prefs {
                 opendj_engine::rescan_devices(DeviceScan::All);
             }
             self.refresh();
+            return;
+        }
+        if id == "controllers_add_mapping" {
+            choose(
+                id,
+                "Choose a controller mapping (.zip or .midi.xml)",
+                false,
+                self.chosen_tx.clone(),
+            );
+            return;
+        }
+        if id == "controllers_find" {
+            crate::sandbox::open_url(crate::added_mappings::FIND_URL);
             return;
         }
         if id == "controllers_refresh" {
@@ -3600,8 +3736,8 @@ impl Prefs {
             }
             settings::set_music_folders(&folders);
             self.music_folders_changed();
-            self.library_note = "Its tracks leave your collection on the next update, except ones \
-                                 you rated, played, staged or put in a list: Collection Health shows \
+            self.library_note = "Its tracks leave your library on the next update, except ones \
+                                 you rated, played, staged or put in a list: Library Health shows \
                                  those under Outside folders. The files stay."
                 .into();
             self.refresh();
@@ -3717,7 +3853,7 @@ impl Prefs {
             "rescan" => {
                 (self.rescan)();
                 self.library_note =
-                    "Updating… new tracks appear in your collection as they are found.".into();
+                    "Updating… new tracks appear in your library as they are found.".into();
             }
             "report_bug" => {
                 crate::spotify::open_in_browser(&crate::diagnostics::issue_url("bug_report.yml"));
@@ -3990,10 +4126,10 @@ fn item(id: &str, kind: i32, title: &str, detail: &str) -> PrefItem {
     }
 }
 
-/// The Clean-up heading on Settings › Collection › Health, which folds.
+/// The Clean-up heading on Settings › Library › Health, which folds.
 const CLEANUP_FOLD: &str = "cleanup#fold";
 
-/// The music folders' list on Settings › Collection.
+/// The music folders' list on Settings › Library.
 const MUSIC_FOLDERS_LIST: &str = "music_folders";
 /// The plugin folders' list on Settings › Plugins › Folders.
 const PLUGIN_FOLDERS_LIST: &str = "audio_plugin_folders";
@@ -4258,7 +4394,7 @@ fn wizard_rows(importer: &dyn LibraryImport, w: &WizardState) -> Vec<PrefItem> {
                 &format!(
                     "Grids and cues you edit in openDJ stay either way. Import brings it in \
                      now. openDJ checks {title}'s files each time it starts and brings in \
-                     what changed; you can change these choices in Settings › Collection."
+                     what changed; you can change these choices in Settings › Library."
                 ),
             ),
         ],
@@ -4364,6 +4500,12 @@ pub fn choose_folder(prompt: &str, picked: impl FnOnce(PathBuf) + Send + 'static
 }
 
 fn open_dialog(prompt: &str, folder: bool, picked: impl FnOnce(PathBuf) + Send + 'static) {
+    // openDJ Lite on macOS: the sandbox's open panel, which also keeps
+    // access to what is picked (osascript can't run in the sandbox).
+    if crate::sandbox::PANEL {
+        crate::sandbox::open_panel(prompt, folder, picked);
+        return;
+    }
     let prompt = prompt.to_string();
     std::thread::spawn(move || {
         if let Some(path) = system_dialog(&prompt, folder) {

@@ -28,6 +28,8 @@ pub enum Action {
     ExportRekordboxXml,
     ExportMixcloud,
     ExportStemFiles,
+    /// A history set's or recording's tracklist as YouTube chapters.
+    ExportYoutubeChapters,
     RecordMix,
     MiniPlayer,
     KaraokeScreen,
@@ -37,6 +39,9 @@ pub enum Action {
     TallerWaveforms,
     ShorterWaveforms,
     ResetWaveformHeight,
+    /// Opens the waveforms' size and look panel, as a right-click on the
+    /// top bar's waveform icon does.
+    WaveformLook,
     /// The whole guided tour.
     Tour,
     /// One part of the tour, by its place in tour::PART_NAMES.
@@ -113,13 +118,13 @@ const _: () = assert!(TOUR_PARTS.len() == crate::tour::PART_NAMES.len());
 const _: () = assert!(TUTORIALS.len() == crate::tutorials::TUTORIALS.len());
 
 /// The setting Check for Updates ticks.
-const UPDATE_CHECK: &str = "update_check";
+pub const UPDATE_CHECK: &str = "update_check";
 
 /// Where the user guide is.
 const USER_GUIDE: &str = "https://opendj.app/docs";
 
 impl Action {
-    const ALL: [Action; 52] = [
+    const ALL: [Action; 54] = [
         Action::Settings,
         Action::Quit,
         Action::Undo,
@@ -157,6 +162,8 @@ impl Action {
         // Last, so the other items keep their numbers.
         Action::Remote,
         Action::OpenLiveSet,
+        Action::WaveformLook,
+        Action::ExportYoutubeChapters,
         Action::DjCoach,
         Action::Tutorial5,
         Action::Tutorial6,
@@ -236,6 +243,7 @@ impl Action {
                 | Action::TallerWaveforms
                 | Action::ShorterWaveforms
                 | Action::ResetWaveformHeight
+                | Action::WaveformLook
         )
     }
 }
@@ -319,6 +327,11 @@ pub const MENUS: &[Menu] = &[
                         title: "Mixcloud…",
                         key: None,
                     },
+                    Entry::Item {
+                        action: Action::ExportYoutubeChapters,
+                        title: "YouTube Chapters…",
+                        key: None,
+                    },
                 ],
             },
         ],
@@ -395,6 +408,12 @@ pub const MENUS: &[Menu] = &[
             Entry::Item {
                 action: Action::ResetWaveformHeight,
                 title: "Reset Waveform Height",
+                key: None,
+            },
+            Entry::Separator,
+            Entry::Item {
+                action: Action::WaveformLook,
+                title: "Waveform Look…",
                 key: None,
             },
         ],
@@ -586,6 +605,26 @@ pub const APP_ITEMS: &[Entry] = &[
     },
 ];
 
+/// Whether this build has `action`: openDJ Lite leaves out the remote,
+/// Live sets, the karaoke screen, exports other than M3U8 and the
+/// update check (the App Store updates it).
+fn in_edition(action: Action) -> bool {
+    !crate::edition::LITE
+        || !matches!(
+            action,
+            Action::OpenLiveSet
+                | Action::Remote
+                | Action::ExportUsb
+                | Action::ExportSpotify
+                | Action::ExportRekordboxXml
+                | Action::ExportMixcloud
+                | Action::ExportStemFiles
+                | Action::ExportYoutubeChapters
+                | Action::KaraokeScreen
+                | Action::CheckForUpdates
+        )
+}
+
 /// The entries this platform shows, without separators left at either end
 /// or doubled where items were left out.
 pub fn shown(entries: &'static [Entry]) -> Vec<&'static Entry> {
@@ -593,6 +632,7 @@ pub fn shown(entries: &'static [Entry]) -> Vec<&'static Entry> {
     for e in entries {
         match e {
             Entry::Submenu { entries, .. } if shown(entries).is_empty() => {}
+            Entry::Item { action, .. } if !in_edition(*action) => {}
             Entry::Separator if out.last().is_none_or(|l| matches!(l, Entry::Separator)) => {}
             _ => out.push(e),
         }
@@ -767,6 +807,11 @@ pub fn run(app: &AppWindow, action: Action) {
             .invoke_export_stem_files(app.get_current_folder()),
         // The mixed set picked in Recordings.
         Action::ExportMixcloud => crate::export_mixcloud(app),
+        // The history set picked in the sidebar, or the mixed set picked
+        // in Recordings.
+        Action::ExportYoutubeChapters => app
+            .global::<LibraryEdit>()
+            .invoke_export_youtube_chapters(app.get_current_folder(), app.get_current_track()),
         // [Recording],toggle_recording, as the REC button and controllers.
         Action::MiniPlayer => app.invoke_mini_player(),
         Action::KaraokeScreen => {
@@ -826,6 +871,10 @@ pub fn run(app: &AppWindow, action: Action) {
             let on = !crate::settings::flag(UPDATE_CHECK, true);
             crate::settings::set(UPDATE_CHECK, serde_json::json!(on));
             set_checked(action, on);
+        }
+        Action::WaveformLook => {
+            let look = app.global::<crate::WaveLook>();
+            look.set_open_requests(look.get_open_requests() + 1);
         }
         Action::Remote => {
             let remote = app.global::<crate::RemoteUi>();
@@ -933,14 +982,23 @@ pub struct Exports {
     pub mixcloud: bool,
     pub rekordbox: bool,
     pub stems: bool,
+    pub youtube: bool,
 }
 
 /// Greys File › Export's items out or back in.
 pub fn set_exports(e: Exports) {
     thread_local! {
-        static LAST: std::cell::Cell<Option<[bool; 6]>> = const { std::cell::Cell::new(None) };
+        static LAST: std::cell::Cell<Option<[bool; 7]>> = const { std::cell::Cell::new(None) };
     }
-    let now = [e.m3u, e.usb, e.spotify, e.mixcloud, e.rekordbox, e.stems];
+    let now = [
+        e.m3u,
+        e.usb,
+        e.spotify,
+        e.mixcloud,
+        e.rekordbox,
+        e.stems,
+        e.youtube,
+    ];
     if LAST.with(|l| l.replace(Some(now))) == Some(now) {
         return;
     }
@@ -950,6 +1008,7 @@ pub fn set_exports(e: Exports) {
     set_item(Action::ExportMixcloud, None, e.mixcloud);
     set_item(Action::ExportRekordboxXml, None, e.rekordbox);
     set_item(Action::ExportStemFiles, None, e.stems);
+    set_item(Action::ExportYoutubeChapters, None, e.youtube);
 }
 
 fn default_title(action: Action) -> String {
@@ -1028,7 +1087,7 @@ mod tests {
             .iter()
             .filter(|l| l.parent == export as i32 && l.kind == 0)
             .collect();
-        assert_eq!(inside.len(), 6);
+        assert_eq!(inside.len(), 7);
         // Settings… and Quit sit in the ☰ list itself, under the menus.
         for a in [Action::Settings, Action::Quit] {
             let line = lines.iter().find(|l| l.action == a.id()).unwrap();

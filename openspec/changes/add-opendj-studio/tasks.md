@@ -88,5 +88,16 @@
 
 ## 6. Arrangement
 
-- [ ] 6.1 Arrangement timeline and recording the Session into it
-- [ ] 6.2 Automation and export
+Recorded DJ sets open here in place of openDJ's Mixed Set Editor, and export to Live from here (add-set-view's and add-ableton-set-export's open steps moved in, 2026-11-29). Plan: design.md, Arrangement.
+
+- [x] 6.1 Arrangement engine: clips placed in song time on each track (MIDI, and audio with warp markers, gain and fades), automation lanes for mixer and device settings, a tempo lane, locators and a loop brace, all in the set file; tracks follow the Session or the Arrangement; long audio streamed from disk
+- [x] 6.2 Arrangement view: ruler in bars and time, locators, an overview of the whole set, tracks with clips and folding lanes; move, trim, slip, split, fade, ripple delete, snap to beat and phrase; Session and Arrangement switch with Back to Arrangement; every edit undoes
+- [x] 6.3 DJ Mixer device: openDJ's gain, 3-band EQ or isolator, filter and channel fader with openDJ's DSP, so a rebuilt set sounds like the recording
+- [ ] 6.4 Open a recording (from openDJ's Recordings and History sets): a track per deck with a DJ Mixer, clips from the original files cut at jumps, loops as looped clips, the log's lanes as automation (crossfader folded into each track's volume through its curve), FX on and off, the recording on a muted Reference track, a locator per track, scratches as clips of the recording (Keep) or left out (Bypass); a recording without a log opens as the mix on one track with locators from its cue sheet
+- [x] 6.5 The Mixed Set Editor removed from openDJ: Recordings and History sets get Open in Studio; pair mixes are still saved from a recording's transitions
+- [ ] 6.6 Mixed-set tools: a Tracklist tab beside the Browser with a Collection pane (drag a track between rows to add it, onto a row or clip to swap it, rows to reorder), Check my mix panel (a click jumps there), a transition as one object (both clips, fades and moves) with the Automix styles as presets, the as-played version kept in a take lane, loudness target and chapters (Mixcloud, YouTube, .cue) from locators on export
+- [ ] 6.7 Export to Ableton Live: an .als writer for the Live 11.0 schema from the arrangement (audio and MIDI tracks, warped and looped clips, tempo, locators, volume and pan automation, the DJ Mixer as EQ Three and Auto Filter); golden-file test; opens in Live 11 and Live 12
+- [ ] 6.8 A History set, playlist or crate opens as an arrangement: tracks alternating on two tracks, warped, overlapping by a chosen number of bars, a locator each
+- [ ] 6.9 Closer rebuilds: control changes stamped with their audio frame, plug-in settings and instrument notes in the log, Mic and Aux to their own files, the deck's place every block during a scratch; a rebuilt unedited set nulls against its recording
+- [ ] 6.10 Recording the Session into the Arrangement
+- [ ] 6.11 User guide page: opening and editing a recorded set, exporting it

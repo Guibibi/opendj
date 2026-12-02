@@ -6,7 +6,9 @@ edition.workspace = true
 license.workspace = true
 
 [dependencies]
-opendj-engine = { path = "../engine" }
+# Without Whisper: the library only reads and writes tracks. Apps that
+# want word timing turn it on through their own engine dependency.
+opendj-engine = { path = "../engine", default-features = false }
 rusqlite = { version = "0.40.2", features = ["bundled"] }
 regex = "1"
 roxmltree = "0.21"

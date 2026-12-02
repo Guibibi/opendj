@@ -115,8 +115,8 @@ impl Plugin for InternetArchive {
                 key: DOWNLOAD_FOLDER,
                 kind: SettingKind::Folder,
                 title: "Download folder".into(),
-                detail: "Left empty, downloads go to Downloaded/Internet Archive in your \
-                         music folder."
+                detail: "Left empty, downloads go to Internet Archive in the Inbox folder \
+                         (or Downloaded/Internet Archive in your music folder)."
                     .into(),
             },
         ]

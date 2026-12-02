@@ -7,7 +7,8 @@
   <meta name="description" content="What is new in each version of openDJ.">
   <meta name="color-scheme" content="dark">
   <meta name="theme-color" content="#0e0d17">
-  <link rel="icon" href="/assets/logo.svg" type="image/svg+xml">
+  <link rel="icon" href="/favicon.ico" sizes="48x48">
+  <link rel="icon" href="/assets/favicon.svg" type="image/svg+xml">
   <link rel="apple-touch-icon" href="/assets/apple-touch-icon.png">
   <meta property="og:title" content="Releases · openDJ">
   <meta property="og:description" content="What is new in each version of openDJ.">
@@ -23,19 +24,20 @@
 <header class="nav">
   <div class="wrap nav-inner">
     <a class="brand" href="/" aria-label="openDJ home">
-      <img src="/assets/logo.svg" alt="" width="32" height="32">
-      <span class="wordmark">openDJ</span>
+      <img class="lockup" src="/assets/lockup.svg" alt="openDJ" width="163" height="30">
     </a>
-    <nav class="nav-links" aria-label="Main">
+    <nav class="nav-links" aria-label="Main" onclick="if(event.target.closest('a'))this.closest('.nav').classList.remove('open')">
       <a href="/#features">Features</a>
       <a href="/#screenshots">Screenshots</a>
       <a href="/docs/">Docs</a>
+      <a href="/gear/">Gear</a>
       <a href="/releases/" aria-current="page">Releases</a>
       <a href="/about/">About</a>
       <a href="https://github.com/openwave-studio/opendj">GitHub</a>
       <a href="https://discord.gg/Q628RYTCy">Discord</a>
     </nav>
     <a class="btn btn-primary btn-sm" href="/#download">Download</a>
+    <button class="nav-toggle" type="button" aria-label="Menu" aria-expanded="false" onclick="var n=this.closest('.nav'),o=n.classList.toggle('open');this.setAttribute('aria-expanded',o)"><span></span><span></span><span></span></button>
   </div>
 </header>
 
@@ -46,7 +48,8 @@
     <h1 class="rn-title">Releases</h1>
     <p class="muted">What's new in each version of openDJ. To get it, see the <a href="/#download">download page</a>.</p>
     <ul class="rn-list">
-      <li><a class="rn-card" href="/releases/0.9.5/"><span class="rn-ver">openDJ 0.9.5 <span class="soon">Latest</span></span><span class="rn-sum">Tidier top bar and mixer, phase meter, simpler instrument deck and plugin panel, Session preview, Pure Data, HQ stems from the playhead, Reloop and DDJ-1000.</span><span class="rn-date">26 Nov 2026</span></a></li>
+      <li><a class="rn-card" href="/releases/0.9.6/"><span class="rn-ver">openDJ 0.9.6 <span class="soon">Latest</span></span><span class="rn-sum">New instrument deck waveform, preset picker and hardware synths, stems on the Neural Engine, command line and MCP server, on-screen jog scratching, Studio piano roll.</span><span class="rn-date">28 Nov 2026</span></a></li>
+      <li><a class="rn-card" href="/releases/0.9.5/"><span class="rn-ver">openDJ 0.9.5</span><span class="rn-sum">Tidier top bar and mixer, phase meter, simpler instrument deck and plugin panel, Session preview, Pure Data, HQ stems from the playhead, Reloop and DDJ-1000.</span><span class="rn-date">26 Nov 2026</span></a></li>
       <li><a class="rn-card" href="/releases/0.9/"><span class="rn-ver">openDJ 0.9</span><span class="rn-sum">A new look, Remix FX and the Remix deck, Mixed Set Editor mix again and swap, keyboard browsing, small screens, nearly 70 more controllers.</span><span class="rn-date">21 Nov 2026</span></a></li>
       <li><a class="rn-card" href="/releases/0.8/"><span class="rn-ver">openDJ 0.8</span><span class="rn-sum">Mixed Set Editor, Collection Health rebuilt, Beat FX on every controller, step sequencer, Room EQ.</span><span class="rn-date">18 Nov 2026 · 0.8.1 on 19 Nov</span></a></li>
     </ul>
@@ -64,7 +67,7 @@
 <footer class="footer">
   <div class="wrap footer-inner">
     <div class="footer-brand">
-      <a class="brand" href="/"><img src="/assets/logo.svg" alt="" width="28" height="28"><span class="wordmark">openDJ</span></a>
+      <a class="brand" href="/"><img class="lockup" src="/assets/lockup.svg" alt="openDJ" width="152" height="28"></a>
       <p>Free, open-source DJ software for macOS, Linux and Windows.</p>
       <p class="made">Built with love in Oakland, CA by DJ Nahuel.</p>
     </div>
@@ -78,6 +81,7 @@
       <h4>Learn</h4>
       <a href="/docs/">Docs</a>
       <a href="/tutorials/">Tutorials</a>
+      <a href="/gear/">Gear</a>
       <a href="https://github.com/openwave-studio/opendj/issues/new/choose">Report a problem</a>
     </div>
     <div class="footer-col">

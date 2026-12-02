@@ -17,6 +17,10 @@ use slint::ComponentHandle;
 use super::{columns, Browser, Contents, StoreRow};
 use crate::{AppWindow, WantedUi};
 
+/// The site of the service Wanted tracks can be downloaded from, when an
+/// add-on plays its tracks.
+pub const TIDAL_SITE: &str = "tidal.com";
+
 /// A track to want: its service or store, artist, title and page.
 #[derive(Clone, Debug, PartialEq)]
 pub(super) struct Want {
@@ -36,7 +40,7 @@ impl Want {
     }
 }
 
-fn search_text(artist: &str, title: &str) -> String {
+pub(super) fn search_text(artist: &str, title: &str) -> String {
     if artist.is_empty() {
         title.to_string()
     } else {
@@ -102,6 +106,24 @@ impl Browser {
             if let Some(b) = w.upgrade() {
                 b.borrow_mut()
                     .unwant_rows(first.max(0) as usize, last.max(0) as usize);
+            }
+        });
+        let w = Rc::downgrade(b);
+        ui.on_open_text(move |row| {
+            w.upgrade()
+                .and_then(|b| Some(b.try_borrow().ok()?.open_text(row.max(0) as usize)))
+                .unwrap_or_else(|| "Open Page".into())
+                .into()
+        });
+        let w = Rc::downgrade(b);
+        ui.on_download_from(move |first, last| {
+            if let Some(b) = w.upgrade() {
+                b.borrow_mut().fetch_wanted(
+                    first.max(0) as usize,
+                    last.max(0) as usize,
+                    TIDAL_SITE,
+                    "TIDAL",
+                );
             }
         });
         let w = Rc::downgrade(b);
@@ -301,7 +323,7 @@ impl Browser {
     fn want_list(&mut self, index: usize) {
         match self.list_wants(index, true) {
             Some(ListWants::Now(wants)) if wants.is_empty() => {
-                self.wanted_note("Your collection has every track of this list.".into())
+                self.wanted_note("Your library has every track of this list.".into())
             }
             Some(ListWants::Now(wants)) => {
                 let added = self.want(&wants);
@@ -528,7 +550,17 @@ impl Browser {
         app.set_current_track(at.map_or(-1, |i| i as i32));
     }
 
-    /// "Open Page" on a row of the Wanted list.
+    /// What opening a Wanted row's page is called: "Open in Spotify".
+    pub(super) fn open_text(&self, row: usize) -> String {
+        match self.store.rows.get(row) {
+            Some(StoreRow::Wanted(w)) if !w.store.trim().is_empty() => {
+                format!("Open in {}", w.store.trim())
+            }
+            _ => "Open Page".into(),
+        }
+    }
+
+    /// "Open in …" on a row of the Wanted list.
     fn open_wanted(&mut self, row: usize) {
         if let Some(StoreRow::Wanted(w)) = self.store.rows.get(row) {
             crate::spotify::open_in_browser(&w.page_url);

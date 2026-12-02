@@ -130,8 +130,7 @@ The readings are green within 1 LU of your target, amber within 3 and red
 further off. **Reset** starts integrated loudness, the range and the true peak
 again. They also start again when you press **Rec** or go on air.
 
-While recording, the **Rec** button in the top bar shows the short-term
-loudness next to the time.
+While recording, the red dot in the top bar shows the time recorded.
 
 ## Choosing a target
 

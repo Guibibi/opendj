@@ -50,14 +50,14 @@ The menu at the top left of the window switches layouts:
   shows it in lilac, such as **⤵ 32 bars · Cut**.
   Click the artist on the bar, an artist in the search box's results, or
   **Go to Artist** in a track's menu, and their **page** opens over the
-  list: their tracks in your collection, most played first, and their
+  list: their tracks in your library, most played first, and their
   albums, newest first. Click an album (or **Go to Album**) for its page,
   with its tracks in order. **Play** plays the page now, **Shuffle** in a
   random order, and **Mix** in the order that mixes best by key and
   tempo; clicking a track plays it now (on an album, with the rest after
   it). The arrow at the top left goes back; picking a list closes the page.
   Player opens on **Home**: what you played and added lately, your
-  crates and playlists, and mixes made from your collection by genre and
+  crates and playlists, and mixes made from your library by genre and
   decade (each a page of up to 50 tracks in the order that mixes best).
   Crates and mixes show four of their tracks' covers with their name on
   a bar. The
@@ -149,6 +149,20 @@ they read best there. Lilac text turns a deeper lilac so it stays readable
 on white, and the Player layout drops its striped rows. **Match system**
 follows your computer's light or dark setting, also when it changes while
 openDJ is open. The mini player and the karaoke screen stay dark.
+
+### Accent color
+
+**Settings › Appearance › Accent color** changes openDJ's lilac to
+another color: lit buttons and switches, selected rows, tabs, key marks
+and other highlights all follow it, in Dark and in Light. Click a dot to
+pick **Lilac**, **Blue**, **Cyan**, **Mint**, **Lime**, **Amber**,
+**Coral** or **Pink**. They are all as light as lilac, so text stays as
+easy to read. **+** opens a picker for any color: drag in the square and
+along the rainbow strip, or type a hex code such as `#7CB4FF` and press
+Return; **Reset** goes back to lilac. The last color you picked yourself
+stays as a dot after the others. The list waveforms' **Accent shades**
+follow the accent too. The logo, the deck waveforms, cue and track colors
+and the karaoke screen's colors keep their own.
 
 ## Prep
 

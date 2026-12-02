@@ -14,6 +14,10 @@ const DEBOUNCE: Duration = Duration::from_millis(400);
 /// in the `addons` folder of the app's config folder (and any named in
 /// `OPENDJ_ADDONS`).
 pub fn plugins() -> Vec<Box<dyn Plugin>> {
+    // Lite has no store, music server or add-on sources.
+    if crate::edition::LITE {
+        return Vec::new();
+    }
     let mut all = opendj_plugins::builtin();
     all.extend(addons());
     all
@@ -50,6 +54,10 @@ pub fn configured() -> Vec<Box<dyn Plugin>> {
 /// The other DJ apps whose libraries the app can bring in (see
 /// [`opendj_plugins::LibraryImport`]), turned on or not.
 pub fn importers() -> Vec<Box<dyn LibraryImport>> {
+    // Other apps' libraries sit outside Lite's sandbox.
+    if crate::edition::LITE {
+        return Vec::new();
+    }
     opendj_plugins::importers()
 }
 

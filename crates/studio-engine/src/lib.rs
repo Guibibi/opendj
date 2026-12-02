@@ -7,11 +7,13 @@
 //! the UI's end: commands in, the [`engine::Monitor`] to read.
 
 pub mod als;
+pub mod arrangement;
 pub mod autofilter;
 pub mod clip;
 pub mod control;
 pub mod conv;
 pub mod devices;
+pub mod dj_mixer;
 pub mod engine;
 pub mod fx;
 pub mod kit;
@@ -42,6 +44,7 @@ pub mod plugins;
 #[cfg(test)]
 mod quality;
 pub mod rack;
+pub mod recording;
 pub mod saturator;
 pub mod scale;
 pub mod session;
@@ -49,4 +52,6 @@ pub mod set_file;
 pub mod simpler;
 pub mod sound;
 pub mod steps;
+pub mod stream;
 pub mod synth_profile;
+pub mod tracklist;

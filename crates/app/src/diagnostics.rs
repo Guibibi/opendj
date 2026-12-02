@@ -269,6 +269,15 @@ thread_local! {
         const { std::cell::RefCell::new(None) };
 }
 
+/// The graphics backend the window renders with ("Metal", "Vulkan",
+/// "Dx12", "Gl"), once known; for usage stats, which send no adapter name.
+pub fn graphics_backend() -> Option<&'static str> {
+    let g = GRAPHICS.lock().ok()?;
+    ["Metal", "Vulkan", "Dx12", "Gl"]
+        .into_iter()
+        .find(|b| g.ends_with(&format!("({b})")))
+}
+
 /// Remembers the graphics adapter, e.g. "Apple M2 (Metal)", for bug reports.
 pub fn set_graphics(adapter: String) {
     if let Ok(mut g) = GRAPHICS.lock() {

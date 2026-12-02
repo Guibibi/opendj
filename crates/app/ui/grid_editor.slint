@@ -15,6 +15,102 @@ export global GridEditorUi {
     in-out property <string> group: "[Channel1]";
 }
 
+// Whether the Stems bar shows in 2-Deck. It shares the slot under the FX
+// bar with the grid editor, which wins while shown.
+export global StemsUi {
+    in-out property <bool> shown;
+    // The slot was last showing the grid editor (what the top bar's
+    // button brings back).
+    in-out property <bool> last-grid;
+}
+
+// Four lines: the stems.
+export component StemsIcon inherits Path {
+    in property <color> ink;
+    width: 14px;
+    height: 12px;
+    viewbox-width: 14;
+    viewbox-height: 12;
+    fill: transparent;
+    stroke: ink;
+    stroke-width: 1.4px;
+    stroke-line-cap: round;
+    commands: "M 1 1.5 L 13 1.5 M 1 4.5 L 13 4.5 M 1 7.5 L 13 7.5 M 1 10.5 L 13 10.5";
+}
+
+// Beat lines with the waveform's pencil: the grid editor.
+export component GridEditIcon inherits Path {
+    in property <color> ink;
+    width: 16px;
+    height: 14px;
+    viewbox-width: 16;
+    viewbox-height: 14;
+    fill: transparent;
+    stroke: ink;
+    stroke-width: 1.4px;
+    stroke-line-cap: round;
+    commands: "M 2 3 L 2 13 M 6 3 L 6 13 M 10 3 L 10 13 M 9.5 9.5 L 14 1.5 L 15.3 2.3 L 10.8 10.3 L 9.3 10.9 Z";
+}
+
+// One side of the Stems | Grid switch.
+component SlotChoice inherits Rectangle {
+    in property <bool> picked;
+    in property <string> text;
+    in property <bool> stems;
+    callback clicked();
+    property <color> ink: picked ? Theme.text : ta.has-hover ? Theme.text-dim : Theme.pill-off-text;
+    horizontal-stretch: 1;
+    border-radius: 6px;
+    background: picked ? Theme.segment-pick : ta.has-hover ? Theme.n-ffffff10 : transparent;
+    HorizontalLayout {
+        alignment: center;
+        spacing: 7px;
+        VerticalLayout {
+            alignment: center;
+            if stems: StemsIcon { ink: root.ink; }
+            if !stems: GridEditIcon { ink: root.ink; }
+        }
+        Text { text: root.text; color: root.ink; font-size: 13px; font-weight: picked ? 600 : 400; vertical-alignment: center; }
+    }
+    ta := TouchArea { mouse-cursor: pointer; clicked => { root.clicked(); } }
+}
+
+// The middle of the slot under the FX bar in 2-Deck: picks the Stems bar
+// or the grid editor. As wide as the mixer under it, so each side lines
+// up with its deck.
+export component SlotSwitch inherits Rectangle {
+    width: 254px;
+    Rectangle {
+        x: 24px;
+        width: parent.width - 48px;
+        height: 32px;
+        border-radius: 8px;
+        background: Theme.segment-track;
+        HorizontalLayout {
+            padding: 2px;
+            spacing: 2px;
+            SlotChoice {
+                stems: true;
+                text: "Stems";
+                picked: !GridEditorUi.shown;
+                clicked => {
+                    GridEditorUi.shown = false;
+                    StemsUi.shown = true;
+                    StemsUi.last-grid = false;
+                }
+            }
+            SlotChoice {
+                text: "Grid";
+                picked: GridEditorUi.shown;
+                clicked => {
+                    GridEditorUi.shown = true;
+                    StemsUi.last-grid = true;
+                }
+            }
+        }
+    }
+}
+
 // The icons are 14 px tall and drawn on whole pixels, so their edges stay
 // crisp: 1 px beat lines, 2 px bars and a 5 by 8 triangle centred on them.
 
@@ -152,7 +248,7 @@ component CellText inherits Text {
     vertical-alignment: center;
 }
 
-component VLine inherits Rectangle {
+export component VLine inherits Rectangle {
     width: 1px;
     background: Theme.n-2c2c31;
 }
@@ -367,7 +463,7 @@ export component GridEditorBar inherits Rectangle {
     HorizontalLayout {
         if !one: GridEditorSide { group: "[Channel1]"; info: decks[0]; horizontal-stretch: 1; }
         if !one: VLine { }
-        if !one: GridEditorName { }
+        if !one: SlotSwitch { }
         if !one: VLine { }
         if !one: GridEditorSide { group: "[Channel2]"; info: decks[1]; reset-left: false; horizontal-stretch: 1; }
         if one: GridEditorName { }

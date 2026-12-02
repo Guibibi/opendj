@@ -23,7 +23,7 @@ opendj-engine = { path = "../engine" }
 # Ableton Link (it follows the master deck).
 opendj-studio-engine = { path = "../studio-engine", default-features = false }
 rtrb = "0.4"
-opendj-library = { version = "0.9.6-dev", path = "../library" }
+opendj-library = { version = "0.9.7-dev", path = "../library" }
 opendj-export = { path = "../export" }
 opendj-plugins = { path = "../plugins" }
 opendj-remote = { path = "../remote" }
@@ -33,6 +33,7 @@ opendj-mcp = { path = "../mcp" }
 md5 = "0.8"
 mdns-sd = "0.21"
 opendj-waveform = { path = "../waveform" }
+serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 # Arturia's preset library (read only) and Audio Unit class info for its presets.
 rusqlite = { version = "0.40.2", features = ["bundled"] }
@@ -43,7 +44,7 @@ read-fonts = "0.41"
 ring = "0.17"
 rusty-chromaprint = "0.3"
 skrifa = "0.44"
-# The disk's size and free room, for Settings › Collection › Storage.
+# The disk's size and free room, for Settings › Library › Storage.
 sysinfo = { version = "0.38", default-features = false, features = ["disk"] }
 slint = { version = "~1.18", features = ["unstable-wgpu-30", "unstable-fontique-011", "unstable-winit-030", "renderer-femtovg-wgpu"] }
 ureq = { version = "3", features = ["json"] }
@@ -75,8 +76,8 @@ x11-dl = "2.21"
 
 [target.'cfg(target_os = "macos")'.dependencies]
 objc2 = "0.6"
-objc2-app-kit = { version = "0.3", default-features = false, features = ["std", "NSApplication", "NSButton", "NSCell", "NSControl", "NSEvent", "NSMenu", "NSMenuItem", "NSResponder", "NSView", "NSWindow"] }
-objc2-foundation = { version = "0.3", default-features = false, features = ["std", "NSGeometry", "NSObject", "NSString"] }
+objc2-app-kit = { version = "0.3", default-features = false, features = ["std", "NSApplication", "NSButton", "NSCell", "NSControl", "NSEvent", "NSMenu", "NSMenuItem", "NSResponder", "NSView", "NSWindow", "NSPanel", "NSSavePanel", "NSOpenPanel", "NSWorkspace"] }
+objc2-foundation = { version = "0.3", default-features = false, features = ["std", "NSGeometry", "NSObject", "NSString", "NSURL", "NSData", "NSError", "NSArray"] }
 
 [target.'cfg(windows)'.dependencies]
 # The system's own Open dialog (macOS and Linux ask osascript and zenity).
@@ -94,7 +95,16 @@ winresource = { version = "0.1", default-features = false }
 hound = "3"
 
 [features]
+default = ["usage-stats"]
+# Weekly anonymous usage totals to opendj.app (see src/usage.rs); on by
+# default, with a switch in Settings. Packagers can build without it.
+usage-stats = []
 # Experimental: list Pure Data patches from the Pd folder as effects and
 # instruments. Needs the plugin helper built with its `pd` feature:
 # `cargo build -p opendj-plugin-host --features pd`.
 pd = []
+# openDJ Lite, the sandboxed Mac App Store build (src/edition.rs): no
+# add-ons, store or streaming sources, imports, updater or command line, and
+# only the 2-Deck layout. No Ableton Link either: its GPL code stays out
+# of the binary (opendj-engine's `no-link`).
+lite = ["opendj-engine/no-link"]

@@ -219,3 +219,112 @@ Tracks have an activator and a solo, saved in the set and read from a
 Live set's mixer. While any track is soloed only soloed ones sound; the
 audio thread gets the tracks that sound as one mask and fades each track
 over 128 frames when it changes.
+
+## Arrangement
+
+Recorded DJ sets move here from openDJ's Mixed Set Editor: editing a set
+after playing it is production work. Research and decisions:
+https://claude.ai/artifact/APBnGUCygEqYYnbLzvmDbY
+
+- **Model.** Each track gets an arrangement list beside its Session slots:
+  clips with a start in beats, a length and an offset into their source
+  (MIDI notes, or audio with warp markers, gain and fades). Automation
+  lanes name a target (mixer volume or pan, any device setting) and hold
+  (beat, value, curve) points. The set holds a tempo lane, locators and a
+  loop brace. Like Live, a track plays its Session clip or the Arrangement.
+- **Engine.** A timeline player per track finds the clips under the
+  playhead each block and plays them through the existing audio clip
+  player and note scheduler. Automation goes through the same setting
+  paths knobs use, smoothed across the block. Long audio streams from a
+  read-ahead thread, a few seconds per clip, so only clips near the
+  playhead are decoded.
+- **How it plays (built).** The audio thread plays a track's Arrangement
+  clip `k` as if it were scene `ARRANGED + k` launched on the beat its
+  clip beat 0 falls on, so notes, stage locks, audio warping and clip
+  switches reuse the Session's code. Each block, a track on the
+  Arrangement looks up the clip under the playhead and queues a switch
+  where it ends or the next one starts. A clip placed once plays its
+  content from its first beat; a looped one plays its loop round. A clip
+  placed over another cuts the earlier one short. A jump (locate or the
+  loop brace) restarts the clips under the new place; the brace splits a
+  block so the loop lands on its frame. The tempo lane sets the own
+  clock's tempo each block (with Link or a leader their tempo wins). A
+  track's fader now glides across each block, so automation and fader
+  moves don't step. Stopping goes back to where play started.
+- **Streaming (built).** An Arrangement audio clip whose file is over a
+  minute plays from disk (`stream.rs`): the file is cut into chunks of
+  65,536 frames and eight buffers per file hold the chunk under the
+  playhead, one behind, four ahead and two where the clip comes in. A
+  loader thread decodes the nearest missing chunk across all files,
+  reading on without seeking while playback runs forward. Buffers are
+  atomics and a read checks its buffer still holds its chunk, so the
+  audio thread never waits; a chunk not loaded yet (just after a jump)
+  plays as silence. About 4 MB a file instead of the whole decode.
+- **The view (built).** The top bar holds the browser switch, Link,
+  tempo, Tap, 4/4, Click, launch quantize and the key on the left, the
+  transport and song time in the middle, the set, CPU and the Session /
+  Arrangement switch on the right. The Arrangement shows an overview of
+  the whole song (the view's box in it; click or drag to go there), the
+  ruler (bars, the time under them; click to locate), locators (◀ ▶ step,
+  + Add at the song position, right-click removes), then a row per track
+  with the track headers on the right as in Live: activator, solo, arm,
+  volume, and a fold arrow for its lanes. A lane shows only when its
+  value changes. The app lays out only what is in view and draws the
+  waveforms (from a background overview, 100 peaks a second), notes and
+  lane curves at screen resolution, so a two-hour set stays light.
+  Dragging a clip moves it (its lane points go with it), its edges trim,
+  Alt or Cmd-drag slips its content, the dots at its top corners set the
+  fades; all snap to the grid picked (Off, 1/16, 1/4, 1 Bar, 8 Bars).
+  Delete removes a clip, Shift+Delete also takes its time out of the
+  whole song (a song in the tracklist comes out of it instead, the songs
+  after it laid out again); Cmd+E splits the selected clip (or every clip) at the song
+  position. Each edit is one undo step, locators included. The view
+  follows the song while it plays; a track playing a Session clip greys
+  its clips and Back to Arrangement shows.
+- **Tracklist (built).** A Tracklist tab beside the Browser: a row per
+  song (cover, title and artist, when it comes in and its length, BPM,
+  key), a click selects its clip and jumps there. A song is every audio
+  clip on a track other than the Reference, in the order they come in.
+  Under it a Collection pane, styled like openDJ's Sidelist, reads
+  openDJ's library on a thread of its own, with filter chips: BPM (within
+  3 of the selected song, else the last), Key (keys that mix with it,
+  by openDJ's mixing rule) and Genre. Songs are dragged in: between rows
+  adds one, onto a row or a clip swaps it, and rows drag to reorder. A
+  song dropped in is warped to its beat grid from its first beat, and
+  read (streamed from disk when long) before it goes in. Every change
+  lays the set out again: each song keeps its length and how long it
+  overlaps the one before (32 beats for one added, with a crossfade on
+  its volume lane), the decks take turns in order, and its lane points
+  and locator go with it. A swap plays on the same beat, as long as the
+  old song or the new one if shorter, and pulls the rest in. Every
+  change is one undo step. The style each song mixes in with and Check
+  my mix's warnings join the rows with Check my mix.
+- **Recordings (built, but for FX).** `opendj-engine`'s `set_timeline`
+  reads the control log into deck clips, lanes, transitions, loops and
+  hard moves; the studio turns those into tracks (File › Open on the
+  recording's audio file). The song runs at one tempo, the one the set
+  starts at, so song time is the recording's time: each clip is warped,
+  with a marker wherever the pitch fader moved, to play where and as its
+  deck played it. A loop is one looped clip; a scratch is a clip of the
+  recording on its deck; a stretch played backwards is left out. A
+  setting's log changes become lane points, thinned to 10 ms, with a
+  point holding the old value before a jump. Clips use the original files (the default
+  chosen), the recording sits muted on a Reference track. The DJ Mixer
+  device runs openDJ's own EQ, isolator and filter code, one per deck
+  track. The crossfader is not a device: its position goes through the
+  crossfader curve into each track's volume lane, which keeps each track
+  self-contained and maps straight onto Live.
+- **Shipping (built).** openDJ Studio ships inside openDJ's downloads
+  (beside `opendj` in the Mac app, the Windows folder and setup, and the
+  Linux packages) and the Mixed Set Editor is gone: a recording in Mixed
+  Sets, or a History session's, has Open in Studio (openDJ runs the
+  `opendj-studio` beside it with the recording's file) and Save Pair
+  Mixes (each transition mixed over 4 bars or more, not a cut).
+- **What replaces the Mixed Set Editor's tools.** Mix it again and Swap a
+  track become plain edits (move a fade, drop another file on the lane);
+  quick fixes become clip gain, fades, ripple delete and a loudness step
+  on export; chapters and tracklists come from locators. Pair mixes stay
+  in openDJ's Automix.
+- **Export.** The .als writer saves what the arrangement holds, in the
+  Live 11.0 schema, with device XML copied from sets Live saved.
+  DAWproject can follow from the same model.

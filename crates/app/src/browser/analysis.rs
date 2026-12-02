@@ -220,6 +220,12 @@ impl Browser {
 
     /// Queues library tracks (by index) to be analysed afresh.
     pub(super) fn analyze(&mut self, indices: &[usize]) {
+        // Files shown in Folders join the collection first, as loading one
+        // does: the analysis is kept with the collection's tracks, so a
+        // browsed file was left out and nothing was analysed.
+        if self.adopt(indices) > 0 {
+            self.refresh_rows();
+        }
         let tracks: Vec<Arc<Track>> = indices
             .iter()
             .filter_map(|&i| self.library.get(i))
@@ -227,6 +233,13 @@ impl Browser {
             .cloned()
             .collect();
         self.analysis.add_fresh(&tracks);
+        // High-quality stems too, in the background tasks panel's queue
+        // (Settings › Analysis › High quality stems); not for mixed sets.
+        for t in &tracks {
+            if !self.is_mixed_set(t) {
+                self.engine.prepare_hq_stems_auto(t, false);
+            }
+        }
         self.show_analysis();
     }
 

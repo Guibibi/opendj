@@ -1,0 +1,135 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>DJ Controllers and Gear · openDJ</title>
+  <meta name="description" content="Every DJ controller, mixer and pad controller openDJ works with: search by name, pick a brand, see what is supported.">
+    <meta name="color-scheme" content="dark">
+  <meta name="theme-color" content="#0e0d17">
+  <link rel="icon" href="/favicon.ico" sizes="48x48">
+  <link rel="icon" href="/assets/favicon.svg" type="image/svg+xml">
+  <link rel="apple-touch-icon" href="/assets/apple-touch-icon.png">
+  <meta property="og:title" content="DJ Controllers and Gear · openDJ">
+  <meta property="og:description" content="Every DJ controller, mixer and pad controller openDJ works with.">
+  <meta property="og:image" content="https://opendj.app/assets/og.png">
+  <meta property="og:url" content="https://opendj.app/gear/">
+  <meta name="twitter:card" content="summary_large_image">
+  <link rel="stylesheet" href="/style.css?v=202611110731">
+  <link rel="stylesheet" href="/gear/gear.css?v=202612011">
+</head>
+<body>
+<a class="skip" href="#main">Skip to content</a>
+
+<header class="nav">
+  <div class="wrap nav-inner">
+    <a class="brand" href="/" aria-label="openDJ home">
+      <img class="lockup" src="/assets/lockup.svg" alt="openDJ" width="163" height="30">
+    </a>
+    <nav class="nav-links" aria-label="Main" onclick="if(event.target.closest('a'))this.closest('.nav').classList.remove('open')">
+      <a href="/#features">Features</a>
+      <a href="/#screenshots">Screenshots</a>
+      <a href="/docs/">Docs</a>
+      <a href="/gear/" aria-current="page">Gear</a>
+      <a href="/#releases">Releases</a>
+      <a href="/about/">About</a>
+      <a href="https://github.com/openwave-studio/opendj">GitHub</a>
+      <a href="https://discord.gg/Q628RYTCy">Discord</a>
+    </nav>
+    <a class="btn btn-primary btn-sm" href="/#download">Download</a>
+    <button class="nav-toggle" type="button" aria-label="Menu" aria-expanded="false" onclick="var n=this.closest('.nav'),o=n.classList.toggle('open');this.setAttribute('aria-expanded',o)"><span></span><span></span><span></span></button>
+  </div>
+</header>
+
+
+
+<main id="main" class="gear">
+  <section class="wrap gear-head">
+    <div>
+      <h1>DJ Controllers and Gear</h1>
+      <p class="lede">Plug it in and play. Every controller here loads its mapping by itself, with nothing to set up.</p>
+    </div>
+    <div class="stats" aria-live="polite"><div><b id="sTotal">–</b>controllers</div><div><b id="sBrands">–</b>brands</div><div><b id="sSupported">–</b>supported</div></div>
+  </section>
+
+  <section class="wrap" id="featured" hidden></section>
+
+  <section class="wrap">
+    <div class="testers">
+      <div class="tl"><b>Got Beta gear? Help us test it.</b><span><span id="nBeta">Some</span> controllers are waiting for someone with the hardware. Try the nightly build, check each control against its guide, and tell us what works. Testers get early builds and their name in the mapping's credits.</span></div>
+      <div class="tb"><button class="btn btn-ghost btn-sm" type="button" id="showBeta">See Beta gear</button><a class="btn btn-sm btn-cyan" href="/about/#stewards">Become a tester</a></div>
+    </div>
+  </section>
+
+  <div class="bar">
+    <div class="wrap bar-inner">
+      <label class="search"><svg viewBox="0 0 24 24" fill="none" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>
+        <input id="q" type="search" placeholder="Search, e.g. FLX4, Kontrol S2, Xone" autocomplete="off" aria-label="Search controllers"><kbd>/</kbd></label>
+      <select id="brand" aria-label="Brand"><option value="">All brands</option></select>
+      <select id="type" aria-label="Type"><option value="">All types</option><option value="controller">DJ controllers</option><option value="mixer">Mixers</option><option value="keys">Pads, keys and knobs</option></select>
+      <select id="sort" aria-label="Sort"><option value="pop">Popular first</option><option value="az">A to Z</option></select>
+      <div class="chips" role="group" aria-label="Show">
+        <button class="chip" type="button" data-f="all" aria-pressed="true">All</button>
+        <button class="chip" type="button" data-f="supported" aria-pressed="false">Supported</button>
+        <button class="chip" type="button" data-f="beta" aria-pressed="false">Beta</button>
+        <button class="chip" type="button" data-f="planned" aria-pressed="false">Coming soon</button>
+      </div>
+      <div class="seg" role="group" aria-label="View">
+        <button id="vGrid" type="button" aria-pressed="true" title="Pictures"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="3" width="8" height="8" rx="2"/><rect x="13" y="3" width="8" height="8" rx="2"/><rect x="3" y="13" width="8" height="8" rx="2"/><rect x="13" y="13" width="8" height="8" rx="2"/></svg></button>
+        <button id="vList" type="button" aria-pressed="false" title="List"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="4" width="6" height="4" rx="1"/><rect x="11" y="5" width="10" height="2" rx="1"/><rect x="3" y="10" width="6" height="4" rx="1"/><rect x="11" y="11" width="10" height="2" rx="1"/><rect x="3" y="16" width="6" height="4" rx="1"/><rect x="11" y="17" width="10" height="2" rx="1"/></svg></button>
+      </div>
+      <div class="count"><span id="count">Loading…</span><button type="button" id="clear" hidden>Clear filters</button></div>
+    </div>
+  </div>
+
+  <section class="wrap" id="out"></section>
+
+  <section class="help">
+    <div class="wrap help-inner">
+      <div><h3>Don't see yours?</h3><p>Tell us the model and we'll look at mapping it. Popular requests go first.</p><a href="https://github.com/openwave-studio/opendj/issues/new?template=controller.yml">Request a controller →</a></div>
+      <div><h3>Map it yourself</h3><p>Any MIDI device works with the Controller Editor: press a control, pick what it does.</p><a href="/docs/guide/controllers.html#controller-editor">Controller Editor guide →</a></div>
+      <div><h3>Test a Beta controller</h3><p>Beta mappings work but haven't been tried on the hardware yet. Plug yours in, check it against its guide, and report what you find. One test can move it to Supported.</p><a href="/about/#stewards">Become a tester →</a></div>
+    </div>
+  </section>
+  <p class="wrap fine-note">Product photos belong to their makers. Other names are trademarks of their owners.</p>
+</main>
+
+<script src="/gear/gear.js?v=202612011" defer></script>
+<footer class="footer">
+  <div class="wrap footer-inner">
+    <div class="footer-brand">
+      <a class="brand" href="/"><img class="lockup" src="/assets/lockup.svg" alt="openDJ" width="152" height="28"></a>
+      <p>Free, open-source DJ software for macOS, Linux and Windows.</p>
+      <p class="made">Built with love in Oakland, CA by DJ Nahuel.</p>
+    </div>
+    <div class="footer-col">
+      <h4>Product</h4>
+      <a href="/#features">Features</a>
+      <a href="/#download">Download</a>
+      <a href="https://github.com/openwave-studio/opendj/releases">Release notes</a>
+    </div>
+    <div class="footer-col">
+      <h4>Learn</h4>
+      <a href="/docs/">Docs</a>
+      <a href="/tutorials/">Tutorials</a>
+      <a href="/gear/">Gear</a>
+      <a href="https://github.com/openwave-studio/opendj/issues/new/choose">Report a problem</a>
+    </div>
+    <div class="footer-col">
+      <h4>Project</h4>
+      <a href="/about/">About</a>
+      <a href="https://github.com/openwave-studio/opendj">Source code</a>
+      <a href="https://discord.gg/Q628RYTCy">Discord</a>
+      <a href="https://github.com/openwave-studio/opendj/blob/main/LICENSE">Licence (GPL-2.0+)</a>
+      <a href="https://github.com/openwave-studio/opendj#building-from-source">Build from source</a>
+      <a href="https://buymeacoffee.com/opendj">Buy me a coffee</a>
+      <a href="/privacy/">Privacy</a>
+    </div>
+  </div>
+  <div class="wrap fine">
+    <p>openDJ is not affiliated with or endorsed by the Mixxx project. Ableton Link is a trademark of Ableton AG. Other names are trademarks of their owners.</p>
+  </div>
+</footer>
+
+</body>
+</html>

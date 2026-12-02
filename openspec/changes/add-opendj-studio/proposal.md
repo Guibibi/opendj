@@ -15,6 +15,7 @@ openDJ Studio is a separate app in this workspace that reuses those crates.
 - **MIDI clips first**: looping note clips play built-in sounds (openDJ's Groove Box kits and a small synth), then plugin instruments through `opendj-plugin-host`.
 - **Audio clips next**: clips warped to the tempo from openDJ's library, with its beatgrids and stems.
 - **Later**: piano roll and recording into slots, save and open sets, a shared transport crate split out of `opendj-engine`, an Arrangement timeline, automation, export.
+- **Recorded DJ sets in the Arrangement** (a user request, 2026-11-29): a recording from openDJ opens as an arrangement rebuilt from its control log, a track per deck with clips from the original files, the mixer moves as automation on a DJ Mixer device and the recording on a muted Reference track. It replaces openDJ's Mixed Set Editor, which is removed, and takes over the open steps of add-set-view (editing) and add-ableton-set-export (writing a Live set, now from the arrangement).
 - **Shared engine**: the studio's engine is its own crate with no sound card or UI (`opendj-studio-engine`). The Studio app is for production (arrangement, editing, deep device editing, saving). openDJ plays a set on a Session deck for performance: the clip grid, mixer, devices, MIDI effects, controllers and recording into clips, but no arrangement or clip editing. openDJ never uses the Studio app crate.
 
 ## Out of scope
@@ -31,4 +32,5 @@ openDJ Studio is a separate app in this workspace that reuses those crates.
 ## Impact
 
 - New crate `crates/studio` (binary `opendj-studio`), depending on `opendj-engine` (kits, samples), Slint, cpal, rtrb and rusty_link.
-- `opendj-engine`: `Sample::frame` becomes public for the studio's drum tracks.
+- `opendj-engine`: `Sample::frame` becomes public for the studio's drum tracks; the set timeline reader and the mixer's EQ and filter DSP are used by the studio.
+- openDJ: the Mixed Set Editor is removed once recordings open in the studio.

@@ -1,7 +1,11 @@
 ## ADDED Requirements
 
 ### Requirement: Phase meter
-In the 2-Deck layout each deck SHALL show, under its overview, a line spanning half a beat early to half a beat late with a marker at the deck's beat offset from its reference deck, colored by how close it is. The reference deck SHALL be the sync leader, else another playing deck. Tracks at half or double the reference tempo SHALL be compared beat for beat at the matching multiple. When the deck sits whole beats off the reference's bar, a readout SHALL say how many beats; otherwise no number SHALL show. The reference deck's own line SHALL be muted and labelled MASTER.
+The phase meter SHALL be off by default and switched on by a Phase meter setting in Settings › Decks; the tempo guide SHALL follow the same setting. While it is on, in the 2-Deck layout each deck SHALL show, under its overview, a line spanning half a beat early to half a beat late with a marker at the deck's beat offset from its reference deck, colored by how close it is. The reference deck SHALL be the sync leader, else another playing deck. Tracks at half or double the reference tempo SHALL be compared beat for beat at the matching multiple. When the deck sits whole beats off the reference's bar, a readout SHALL say how many beats; otherwise no number SHALL show. The reference deck's own line SHALL be muted and labelled MASTER.
+
+#### Scenario: Off by default
+- **WHEN** the Phase meter setting has never been changed
+- **THEN** no phase line, readout or tempo arrows show
 
 #### Scenario: A deck drifting late
 - **WHEN** deck 1 plays 18 ms behind the master deck's beats, on the same beat of the bar
@@ -23,7 +27,7 @@ Beside the phase meter each deck SHALL show an up and a down arrow; the arrow po
 - **THEN** deck 1's down arrow lights
 
 ### Requirement: Beat counter in the strip
-In the 2-Deck layout the beat counter SHALL show in the strip under the overview, on the side next to the mixer, and not beside the title.
+In the 2-Deck layout the beat counter SHALL show in the strip under the overview, on the side next to the mixer, and not beside the title. It SHALL show only while the overview's phrases are shown; when neither it nor the phase meter shows, the strip SHALL hide and the overview SHALL take its room.
 
 #### Scenario: Countdown only
 - **WHEN** the deck is 10 bars from a Drop
@@ -32,3 +36,7 @@ In the 2-Deck layout the beat counter SHALL show in the strip under the overview
 #### Scenario: Phrases off
 - **WHEN** the beat counter is set to Beats
 - **THEN** the strip shows the beat number and BEAT over the beat dots, without the countdown
+
+#### Scenario: Phrases hidden
+- **WHEN** the overview's phrases are hidden and the phase meter is off
+- **THEN** the strip does not show and the overview fills its room

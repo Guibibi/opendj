@@ -19,6 +19,14 @@ bottom of the list: openDJ closes every controller and connects them again.
 When a controller goes away, openDJ lets go of whatever it held on a deck: a
 touched jog, a brake or spinback, reverse, or a pitch bend button.
 
+Every MIDI mapping can also be downloaded from its page under [Supported
+controllers](../controllers/index.md), as a zip. To add one, for openDJ Lite
+(which comes with only openDJ's own mappings) or on another computer, press
+**Add mapping from file · Add…** at the bottom of the list and pick the zip.
+openDJ keeps it in its settings folder, and a controller plugged in picks it
+up at once. **Find your controller · Open** opens that list on opendj.app.
+openDJ never downloads a mapping by itself.
+
 USB HID controllers work too: Native Instruments' Traktor Kontrol S2 (MK1,
 MK2 and MK3), S3, S4 (MK2 and MK3), S5, S8, D2, F1, X1 MK3, Z1 (and MK2)
 and MX2, and the Maschine Mikro MK3 for the [Groove Box](groove-box.md).

@@ -37,7 +37,17 @@ fn system_dialog(prompt: &str, save_as: Option<&str>) -> Option<PathBuf> {
             )
             .save_file(),
         None => dialog
-            .add_filter("Sets", &[opendj_studio_engine::set_file::EXTENSION, "als"])
+            .add_filter(
+                "Sets and recordings",
+                &[
+                    opendj_studio_engine::set_file::EXTENSION,
+                    "als",
+                    "wav",
+                    "flac",
+                    "mp3",
+                    "aiff",
+                ],
+            )
             .pick_file(),
     }
 }

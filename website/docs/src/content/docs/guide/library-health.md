@@ -1,11 +1,11 @@
 ---
-title: Collection Health
+title: Library Health
 ---
 
-**Collection Health**, the cross under Collection in the rail, checks the
-whole collection for what needs fixing.
+**Library Health**, the cross under Library in the rail, checks the
+whole library for what needs fixing.
 
-**Overview** starts with one bar of your collection split by stage (Inbox,
+**Overview** starts with one bar of your library split by stage (Inbox,
 In Prep and Play Ready, adding up to 100%), with your Wanted list as a grey
 bar under it on the same scale. Then the clean score: a track is clean when
 no check in Files, Location, Duplicates or Metadata flags it (Prep doesn't
@@ -46,9 +46,9 @@ check to leave alone (I on the card) are under **Ignored**;
 **Bring back** lets every check see them again.
 
 **Quarantine**, the last row, lists every track taken out of your
-collection: merged copies, tracks moved to quarantine and ones you
+library: merged copies, tracks moved to quarantine and ones you
 removed, newest first, with where each file is. **Bring back** on a row
-(or on the tracks you pick) puts it back in your collection; a file that
+(or on the tracks you pick) puts it back in your library; a file that
 went to quarantine moves to your In Prep folder, to be looked at again.
 A track you removed keeps its file where it was, and openDJ's scan leaves
 it out from then on; **Move files to quarantine** moves those files out of
@@ -58,8 +58,8 @@ opens the quarantine folder.
 | Check | Finds | Fixes |
 |---|---|---|
 | Not music | Audiobooks, podcasts and spoken word: Apple Books and Podcasts folders, `.m4b` files, genres such as Audiobook, "(Unabridged)" albums, and chapters (several tracks in one folder sharing a title) | Remove from library, It's music |
-| Strays | Files outside your Inbox, In Prep and Play Ready folders | Move to In Prep, Remove from collection |
-| Outside folders | Files outside your music folders and stage folders, such as ones that came in with a VirtualDJ import | Move to In Prep, Remove from collection |
+| Strays | Files outside your Inbox, In Prep and Play Ready folders | Move to In Prep, Remove from library |
+| Outside folders | Files outside your music folders and stage folders, such as ones that came in with a VirtualDJ import | Move to In Prep, Remove from library |
 | Duplicates | The same track more than once: same artist, title and remix | Merge the sure ones, Keep this copy, Link as versions (see [Duplicates](#duplicates)) |
 | Not analyzed | No tempo or key | Analyze, in the background |
 | Missing information | No artist, title, album, year or genre, or one that says nothing, like "Unknown Artist", "Untitled" or "Track 01" | Look up online (see [Online lookup](#online-lookup)); Fill from file name… (`Artist - Title.mp3`, shown in the review table before anything is written). The page says what the flagged tracks lack, such as "80 no genre, 12 no artist or title" |
@@ -67,14 +67,14 @@ opens the quarantine folder.
 | Junk in names | Track numbers, web sites, "(Official Video)", underscores, or a remix or guest in the title | Clean up… (see [Clean-up](#clean-up)), Look up online |
 | No cover | No picture in the file's tags or its folder | Find covers online, or one by one from the track's info panel |
 | Unrated | No stars; never counts against the score | Rate them in the list |
-| Missing files | The file isn't where your collection expects it | Relink the sure ones relinks a file found under the same name in your stage folders and music folders, when there is only one; Look in a folder… searches a folder you pick (another drive, a backup) and relinks the files it finds for sure; Find file… for one track; Move to Wanted puts the track on the Wanted list with a store search, to buy again, and takes it out of your collection; Remove from collection |
+| Missing files | The file isn't where your library expects it | Relink the sure ones relinks a file found under the same name in your stage folders and music folders, when there is only one; Look in a folder… searches a folder you pick (another drive, a backup) and relinks the files it finds for sure; Find file… for one track; Move to Wanted puts the track on the Wanted list with a store search, to buy again, and takes it out of your library; Remove from library |
 | Long tracks | Over 20 minutes: recorded sets and long pieces | Tag as #mix |
 
 **Ignore for** in the right-click menu tells a check to leave a track
 alone. A track that isn't music is left out of the other checks, so an
 audiobook doesn't also show up as missing its cover.
 
-**Remove from collection** keeps the file where it is. The track no longer
+**Remove from library** keeps the file where it is. The track no longer
 shows, and a rescan or a VirtualDJ import doesn't bring it back; adding the
 file again does, and so does **Bring back** at the bottom of the page.
 
@@ -84,10 +84,10 @@ Each check is also a search: `is:notmusic`, `is:stray`, `is:outside`, `is:unanal
 
 Covers are looked for in the background, and a file is looked at again
 only when it changes. On a Mac, files that iCloud has taken off the disk
-are skipped, so the check doesn't download your whole collection.
+are skipped, so the check doesn't download your whole library.
 
 **Find covers** looks online (Cover Art Archive, iTunes, and Discogs with
-a Discogs token in Settings › Collection) for each track, one at a time in the
+a Discogs token in Settings › Library) for each track, one at a time in the
 background, and embeds the largest cover found, scaled down to 1024 pixels
 when it is bigger. Tracks it finds nothing for stay in the list: search
 those from the track's info panel.
@@ -97,7 +97,7 @@ those from the track's info panel.
 **Clean up…** on Junk in names (or a right-click on some of its tracks)
 shows every change before anything happens: the track, the field, what it
 says now and what it becomes. Untick a change to leave it, then **Apply**.
-The changes go to your collection and to the files' tags. **Undo** in the bar
+The changes go to your library and to the files' tags. **Undo** in the bar
 or the track menu takes the whole batch back.
 
 | Rule | Example |
@@ -110,7 +110,7 @@ or the track menu takes the whole batch back.
 | Featured artists | `Road (feat. Arctic Lake)` by Lane 8 becomes `Road` by `Lane 8 feat. Arctic Lake` |
 | Title Case (off) | `CARBON BASED LIFEFORMS` becomes `Carbon Based Lifeforms` |
 
-Each rule can be turned off in Settings › Collection › Health, under
+Each rule can be turned off in Settings › Library › Health, under
 Clean-up. Titles that start with a number, such as `99 Luftballons`, stay
 as they are.
 
@@ -132,7 +132,7 @@ spelled alike (lilac) and the ones used once.
   one is filled in) and **Merge**.
 
 Genres are written to the files' tags too; tag groups live in your
-collection. **Undo** takes a roll-up or merge back. In Settings › Collection
+library. **Undo** takes a roll-up or merge back. In Settings › Library
 › Tags, a tag's × also offers **Merge into…** another tag of its group.
 
 ## Lists
@@ -140,7 +140,7 @@ collection. **Undo** takes a roll-up or merge back. In Settings › Collection
 **Lists**, under Organization, shows how many of your lists and crates are
 tidy, then a row per problem:
 
-- entries for tracks taken out of your collection;
+- entries for tracks taken out of your library;
 - tracks listed more than once (a crate holds each track once);
 - empty lists, except a gig's lists and ones you made in the last month,
   which often start empty;
@@ -162,7 +162,7 @@ year (of the recording's first release) and genre, and with a Discogs token
 also the label and style (as the genre). Next to each track is where the
 match came from and how sure it is.
 
-To match more of a DJ collection, openDJ searches for the title as tagged
+To match more of a DJ library, openDJ searches for the title as tagged
 first, then without bracketed parts and guests ("Kerala (Original Mix)
 [Ninja Tune]" by "Bonobo feat. X" is also searched as "Kerala" by
 "Bonobo"), then by the words in any order. "Unknown Artist", "Track 01" and
@@ -177,7 +177,7 @@ artist or title. A genre that is the artist's rather than the track's is
 shown unticked. A change to something the track already has is shown
 unticked, so nothing you named yourself is overwritten unless you tick it.
 Fields you typed in the track's info panel are never proposed. **Apply**
-writes the ticked changes to your collection and the files, and Undo takes
+writes the ticked changes to your library and the files, and Undo takes
 them back.
 
 When it's done, the status line says how many were found (and how many by
@@ -187,7 +187,7 @@ or MusicBrainz was busy (try those again later), and how many are in iCloud
 only, so they were looked up by name and not by their sound.
 
 With an **AcoustID key** (free on acoustid.org; paste it in Settings ›
-Collection › Health under Online lookup) openDJ recognises tracks by their sound, so
+Library › Health under Online lookup) openDJ recognises tracks by their sound, so
 files called `track01.mp3` are found too. Without one, tracks are looked up
 by artist and title (from the tags or the file name), and those with
 neither are skipped.
@@ -233,10 +233,10 @@ which folder each copy is in.
 loses nothing: the kept copy takes the others' lists and history, cues and
 grid (when it has none), links, the highest rating, all their plays, the
 earliest date added, and any tags it lacks. The other copies leave your
-collection and their files go to `_Quarantine/<date>/`, next to your
-Play Ready folder. With **Move files** off in Settings › Collection, the moves
+library and their files go to `_Quarantine/<date>/`, next to your
+Play Ready folder. With **Move files** off in Settings › Library, the moves
 wait until you turn it on. openDJ never deletes anything there: the bottom
-of the Collection Health page shows how many files are waiting, and
+of the Library Health page shows how many files are waiting, and
 **Show folder** opens it, so you can empty it once you're sure.
 
 **Undo** in the bar (or the track menu) brings the copies back and moves
@@ -248,10 +248,10 @@ each shows the others on its Related tab, and they leave the Duplicates list.
 ## Quarantine
 
 To put away a track you don't want, without deleting it, right-click it and
-choose **Move to Quarantine**. It leaves your collection and its file goes to the
+choose **Move to Quarantine**. It leaves your library and its file goes to the
 same `_Quarantine/<date>/` folder as duplicates, and **Undo** brings it back.
 
-Settings › Collection › Storage › Manage has **Clear analyses of files
+Settings › Library › Storage › Manage has **Clear analyses of files
 gone…**: it deletes the waveforms, tempo and key kept for files that are no
-longer in your collection (deleted, moved or changed), once they've been
+longer in your library (deleted, moved or changed), once they've been
 untouched for a month.

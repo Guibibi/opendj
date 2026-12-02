@@ -505,6 +505,47 @@ impl SetTimeline {
             .then(|| self.values.at(control, t, 0.0))
     }
 
+    /// A control's changes as `(seconds, value)`, the snapshot's first;
+    /// empty for one the log never names.
+    pub fn points(&self, control: &str) -> &[(f64, f64)] {
+        self.values.times(control)
+    }
+
+    /// The deck's speed at `t` (1 = the track's own tempo), negative in
+    /// reverse.
+    pub fn speed_at(&self, deck: usize, t: f64) -> f64 {
+        self.speed(deck, t)
+    }
+
+    /// What the crossfader lets through of the deck at `t`, through its
+    /// curve and the deck's side (1 for a deck in the middle, or with the
+    /// crossfader off).
+    pub fn crossfader_gain(&self, deck: usize, t: f64) -> f64 {
+        let g = deck_group(deck);
+        let v = |name: String, d: f64| self.values.at(&name, t, d);
+        if v(control("[Mixer]", "crossfader_enabled"), 1.0) < 0.5 {
+            return 1.0;
+        }
+        let orientation = v(
+            control(&g, "orientation"),
+            if deck.is_multiple_of(2) { 0.0 } else { 2.0 },
+        );
+        let mut x = v(control("[Master]", "crossfader"), 0.0);
+        if v(control("[Mixer Profile]", "xFaderReverse"), 0.0) > 0.5 {
+            x = -x;
+        }
+        let gains = xfader_gains(
+            x as f32,
+            v(control("[Mixer Profile]", "xFaderShape"), 0.0).round() as u8,
+            v(control("[Mixer Profile]", "xFaderCutIn"), 0.02) as f32,
+        );
+        match orientation.round() as i32 {
+            0 => gains[0] as f64,
+            2 => gains[1] as f64,
+            _ => 1.0,
+        }
+    }
+
     /// Decks (from 0) that played something.
     pub fn decks(&self) -> Vec<usize> {
         let mut decks: Vec<usize> = self.clips.iter().map(|c| c.deck).collect();
@@ -792,28 +833,7 @@ impl SetTimeline {
         let g = deck_group(deck);
         let v = |name: String, d: f64| self.values.at(&name, t, d);
         let volume = v(control(&g, "volume"), 1.0);
-        let xfader = if v(control("[Mixer]", "crossfader_enabled"), 1.0) < 0.5 {
-            1.0
-        } else {
-            let orientation = v(
-                control(&g, "orientation"),
-                if deck.is_multiple_of(2) { 0.0 } else { 2.0 },
-            );
-            let mut x = v(control("[Master]", "crossfader"), 0.0);
-            if v(control("[Mixer Profile]", "xFaderReverse"), 0.0) > 0.5 {
-                x = -x;
-            }
-            let gains = xfader_gains(
-                x as f32,
-                v(control("[Mixer Profile]", "xFaderShape"), 0.0).round() as u8,
-                v(control("[Mixer Profile]", "xFaderCutIn"), 0.02) as f32,
-            );
-            match orientation.round() as i32 {
-                0 => gains[0] as f64,
-                2 => gains[1] as f64,
-                _ => 1.0,
-            }
-        };
+        let xfader = self.crossfader_gain(deck, t);
         let eqg = eq_group(deck);
         let eq: f64 = (1..=3)
             .map(|n| {

@@ -30,7 +30,7 @@ export default defineConfig({
   build: { format: 'file' },
   trailingSlash: 'never',
   redirects: {
-    '/guide/library-health': '/docs/guide/collection-health.html',
+    '/guide/collection-health': '/docs/guide/library-health.html',
     '/controllers/index': '/docs/controllers.html',
   },
   markdown: {
@@ -57,7 +57,7 @@ export default defineConfig({
             'guide/install',
             'guide/music',
             'guide/filtering',
-            'guide/collection-health',
+            'guide/library-health',
             'guide/usb-export',
             'guide/decks',
             'guide/pads',
@@ -71,7 +71,7 @@ export default defineConfig({
             'guide/automix',
             'guide/remote',
             'guide/broadcasting',
-            'guide/mixed-set-editor',
+            'guide/recorded-sets',
             {
               label: 'Controllers',
               items: [{ label: 'Overview', slug: 'guide/controllers' }, 'guide/controllers/ddj-flx4'],

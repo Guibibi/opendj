@@ -249,6 +249,10 @@ pub(crate) struct DeckControls {
     /// Set to N to move the beat grid N seconds later (negative: earlier),
     /// as a drag of the waveform does; the engine zeroes it.
     pub(crate) grid_move: ControlHandle,
+    /// Not in Mixxx: sets the track's tempo where the deck is to this many
+    /// BPM (a typed BPM, as `bpm_tap` does by tapping). Zero means no
+    /// pending request.
+    pub(crate) grid_set_bpm: ControlHandle,
     pub(crate) eject: ControlHandle,
     pub(crate) beatsync: ControlHandle,
     /// beatlooproll_N_activate by size, plus beatlooproll_activate as size 0
@@ -538,6 +542,7 @@ impl DeckControls {
             loop_move: ["loop_move", "loop_move_loops"]
                 .map(|k| reg.create(g, k, 0.0, -512.0, 512.0, Behavior::Free)),
             grid_move: reg.create(g, "beats_translate_by", 0.0, -60.0, 60.0, Behavior::Free),
+            grid_set_bpm: reg.create(g, "beats_set_bpm", 0.0, 0.0, 300.0, Behavior::Free),
             eject: reg.push(g, "eject"),
             beatsync: reg.push(g, "beatsync"),
             rolls,

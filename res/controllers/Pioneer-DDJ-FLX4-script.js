@@ -448,20 +448,16 @@ PioneerDDJFLX4.beatFxOnOffShiftPressed = function(_channel, _control, value) {
     PioneerDDJFLX4.pushBeatFxUnit("release");
 };
 
-PioneerDDJFLX4.beatFxChannel1 = function(_channel, _control, value) {
-    let enableChannel = 0;
-
-    if (value === 0x7f) { enableChannel = 1; }
-
-    engine.setValue(PioneerDDJFLX4.beatFxUnit, "group_[Channel1]_enable", enableChannel);
-};
-
-PioneerDDJFLX4.beatFxChannel2 = function(_channel, _control, value) {
-    let enableChannel = 0;
-
-    if (value === 0x7f) { enableChannel = 1; }
-
-    engine.setValue(PioneerDDJFLX4.beatFxUnit, "group_[Channel2]_enable", enableChannel);
+// CH SELECT: the switch sends a note on for the position it moves to (and
+// a note off for the one it leaves). That position alone sets the Beat FX
+// unit's route: deck 1 or deck 2. The note off is ignored, so the effect
+// never drops off the deck the switch now points at.
+PioneerDDJFLX4.beatFxChannel = function(_channel, control, value) {
+    if (value === 0x00) { return; }
+    const route = {0x10: 1, 0x11: 2}[control];
+    if (route !== undefined) {
+        engine.setValue(PioneerDDJFLX4.beatFxUnit, "route", route);
+    }
 };
 
 //

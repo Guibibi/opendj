@@ -13,7 +13,7 @@ Club players show a phase meter: how far a deck's beats are ahead of or behind t
 - **EARLY / LATE line** on the strip's outer side: a line half a beat each way with a marker at this deck's offset from the master deck, colored by how close it is. Whole beats off (the wrong beat of the bar) read "+1 BEAT" or "−1 BEAT". Green within 10 ms, yellow within 35 ms, orange beyond or when whole beats off.
 - **Tempo arrows** beside it: ▲ or ▼ points the way to move this deck's tempo fader until its BPM matches the master's (following the fader direction setting); both dark within 0.05 BPM.
 - **What a deck compares with**: the deck with the MASTER badge, else the other playing deck. Half and double tempo count as matched. The master deck's line is drawn muted with a MASTER label; with nothing to compare with, it is muted and blank.
-- The strip always shows, at a fixed height, so the deck never changes height.
+- The strip has a fixed height, so the deck never changes height. The phase meter and tempo arrows are off by default (Settings › Decks › Phase meter); the counter shows and hides with the overview's phrases; with both hidden the strip goes and the overview takes its room.
 
 ## Out of scope
 

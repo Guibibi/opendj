@@ -26,7 +26,7 @@ const MANIFEST: Manifest = Manifest {
 const THUMB: u32 = 96;
 
 /// A chevron, as a generic rail icon.
-const ICON: &[u8] = br##"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 30 30"><rect width="30" height="30" rx="7" fill="#282a2d"/><path d="M11 7h4.6l5.4 8-5.4 8H11l5.4-8z" fill="#e5a00d"/></svg>"##;
+const ICON: &[u8] = br##"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 30 30"><rect x=".5" y=".5" width="29" height="29" rx="6.5" fill="#000" stroke="#38383c"/><path d="M11 7h4.6l5.4 8-5.4 8H11l5.4-8z" fill="#e5a00d"/></svg>"##;
 
 pub struct Plex {
     source: ServerSource<PlexServer>,
@@ -62,7 +62,7 @@ impl Plugin for Plex {
                 SettingKind::Note,
                 "Your own Plex Media Server",
                 "Searches open the albums, artists and playlists in its music libraries, \
-                 and downloads bring the original files into your collection.",
+                 and downloads bring the original files into your library.",
             ),
             Setting::new(
                 "server",

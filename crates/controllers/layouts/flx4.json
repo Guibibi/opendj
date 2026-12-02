@@ -1,5 +1,6 @@
 {
  "file": "Pioneer-DDJ-FLX4.midi.xml",
+ "also": ["Pioneer-DDJ-FLX4-Lite.midi.xml"],
  "width": 1600,
  "height": 925,
  "panels": [[0, 0, 1600, 925, 40], [542, 0, 514, 925, 0]],

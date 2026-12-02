@@ -54,7 +54,7 @@ impl Browser {
                 Direction::Up | Direction::Down => {
                     // Only the highlight moves now; the source opens once
                     // the moves stop, so a fast turn doesn't wait for each
-                    // source (Collection Health above all) to load.
+                    // source (Library Health above all) to load.
                     let (source, health) = match self.rail_pending {
                         Some((entry, _)) => (entry.max(0), entry < 0),
                         None => (app.global::<StoreUi>().get_source(), self.health_view),

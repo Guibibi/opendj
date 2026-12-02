@@ -1,0 +1,57 @@
+# Controller mappings bundled with openDJ Lite, the Mac App Store build
+# (scripts/bundle-macos-appstore.sh): openDJ's own MIDI mappings and their
+# scripts only, no Mixxx mappings. res/macos/lite-common-controller-scripts.js
+# stands in for Mixxx's common-controller-scripts.js. HID mappings are left
+# out (Lite has no HID), and so is every mapping whose script is built on
+# Mixxx's DDJ-400/DDJ-FLX4 scripts: the FLX4, FLX2, FLX6, REV5, XP1, XP2 and
+# the XDJ/OMNIS units on Pioneer-all-in-one-script.js. Lite's own DDJ-FLX4
+# mapping, res/macos/lite/Pioneer-DDJ-FLX4-Lite.midi.xml (task 1.4 of
+# add-mac-app-store-lite), replaces the FLX4's; the bundle script copies
+# everything in res/macos/lite/ as well as this list.
+# crates/controllers/tests/lite.rs checks this list.
+AlphaTheta-euphonia.midi.xml
+Hercules DJControl Mix Ultra.midi.xml
+Hercules-DJControl-Mix-Ultra-scripts.js
+Pioneer-DDJ-ERGO.midi.xml
+Pioneer-DDJ-WeGO-script.js
+Pioneer-DDJ-WeGO.midi.xml
+Pioneer-DDJ-WeGO2.midi.xml
+Pioneer-DDJ-WeGO3.midi.xml
+Pioneer-DDJ-WeGO4.midi.xml
+Pioneer-DJM-250MK2.midi.xml
+Pioneer-DJM-450.midi.xml
+Pioneer-DJM-750MK2.midi.xml
+Pioneer-DJM-900NXS2.midi.xml
+Pioneer-DJM-A9.midi.xml
+Pioneer-DJM-S11.midi.xml
+Pioneer-DJM-S7.midi.xml
+Pioneer-DJM-S9.midi.xml
+Pioneer-DJM-T1.midi.xml
+Pioneer-DJM-TOUR1.midi.xml
+Pioneer-DJM-V10.midi.xml
+Pioneer-DJM-V5.midi.xml
+Pioneer-DJM-script.js
+Pioneer-PLX-CRSS12.midi.xml
+Reloop Beatmix.midi.xml
+Reloop Beatpad 2.midi.xml
+Reloop Buddy.midi.xml
+Reloop Elite.midi.xml
+Reloop Mixon 4.midi.xml
+Reloop Mixon 8 Pro.midi.xml
+Reloop Mixtour Pro.midi.xml
+Reloop Mixtour.midi.xml
+Reloop RP-8000 MK2.midi.xml
+Reloop RP-8000.midi.xml
+Reloop Ready.midi.xml
+Reloop-Beatmix-scripts.js
+Reloop-Beatpad-2-scripts.js
+Reloop-Buddy-scripts.js
+Reloop-Elite-scripts.js
+Reloop-Mixon-4-scripts.js
+Reloop-Mixon-8-Pro-scripts.js
+Reloop-Mixtour-Pro-scripts.js
+Reloop-Mixtour-scripts.js
+Reloop-RP-8000-MK2-scripts.js
+Reloop-RP-8000-scripts.js
+Reloop-Ready-scripts.js
+Reloop-djay-scripts.js
