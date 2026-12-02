@@ -300,6 +300,12 @@ pub(crate) struct DeckControls {
     pub(crate) file_key: ControlHandle,
     pub(crate) sync_key: ControlHandle,
     pub(crate) sync_key_edge: Edge,
+    /// The deck's KEY button (openDJ's own): shifts the key, up to two
+    /// semitones, to mix with the other deck's; pressed again, back to the
+    /// track's own key. `key_matched` is 1 while that shift holds.
+    pub(crate) key_match: ControlHandle,
+    pub(crate) key_match_edge: Edge,
+    pub(crate) key_matched: ControlHandle,
 }
 
 impl DeckControls {
@@ -582,6 +588,9 @@ impl DeckControls {
             file_key: reg.indicator(g, "file_key", 24.0),
             sync_key: reg.push(g, "sync_key"),
             sync_key_edge: Edge::default(),
+            key_match: reg.push(g, "key_match"),
+            key_match_edge: Edge::default(),
+            key_matched: reg.indicator(g, "key_matched", 1.0),
         }
     }
 }

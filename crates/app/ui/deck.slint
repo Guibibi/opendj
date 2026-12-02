@@ -17,17 +17,6 @@ import { HardwareUi, InstrumentsUi, KnobLabel, LiveIcon, MixerStripInfo, PickerR
 import { LineEdit } from "std-widgets.slint";
 import { ListView, ScrollView } from "scroll.slint";
 
-// A line of the key menu: a key shift and the key it gives.
-export struct KeyItem {
-    shift: int,
-    // e.g. "-1  Em"
-    text: string,
-    // Mixes with the other deck's key.
-    compatible: bool,
-    // The shift in use.
-    current: bool,
-}
-
 // The overview tooltip for a phrase.
 export struct PhraseTip {
     title: string,
@@ -55,9 +44,6 @@ export struct DeckInfo {
     remaining-seconds: string,
     // The key shift in semitones, e.g. "-1"; empty when not shifted.
     key-shift: string,
-    // Shifts from -3 to +3, and the full menu from -6 to +6.
-    key-menu: [KeyItem],
-    key-menu-all: [KeyItem],
     total: string,
     // Track length in seconds, for the minute dots on the overview.
     duration: float,
@@ -766,21 +752,61 @@ component KeyBox inherits VerticalLayout {
     in property <color> tint;
     in property <bool> compact;
     in property <bool> slim;
-    property <bool> more;
-    property <int> pitch-index: Controls.resolve(group, "pitch");
     property <int> up-index: Controls.resolve(group, "pitch_up");
     property <int> down-index: Controls.resolve(group, "pitch_down");
-    width: 88px;
+    property <int> match-index: Controls.resolve(group, "key_match");
+    property <bool> matched: Controls.value(Controls.resolve(group, "key_matched"), Controls.tick) > 0;
+    width: 76px;
     alignment: center;
-    spacing: compact || slim ? 1px : 2px;
-    // ‹ key ›: the arrows shift the key a semitone down or up; a press on
-    // the key opens the key menu.
-    // No box: the arrows sit either side of the key, and only the key
-    // under the pointer gets a faint backdrop. A shifted key keeps its
-    // white and gains a filled tag, orange up and blue down.
+    spacing: compact ? 1px : 3px;
+    // The key on top: a press switches every key in the app between
+    // Camelot ("8A") and notes ("Am"). A shifted key keeps its white and
+    // gains a filled tag, orange up and blue down.
+    Rectangle {
+        height: compact || slim ? 17px : 19px;
+        border-radius: 5px;
+        background: kta.has-hover ? Theme.pill-hover : transparent;
+        HorizontalLayout {
+            alignment: center;
+            spacing: 4px;
+            Text {
+                text: info.loaded ? info.key : "--";
+                color: Theme.text;
+                font-size: compact ? 13px : 15px;
+                font-weight: 600;
+                vertical-alignment: center;
+            }
+            if info.key-shift != "": VerticalLayout {
+                alignment: center;
+                Rectangle {
+                    property <bool> up: info.key-shift.to-float() > 0;
+                    height: 13px;
+                    width: shift-text.preferred-width + 6px;
+                    border-radius: 3px;
+                    background: up ? Theme.key-up : Theme.key-down;
+                    shift-text := Text {
+                        text: info.key-shift;
+                        color: Theme.f-000000;
+                        font-size: 10px;
+                        font-weight: 800;
+                        horizontal-alignment: center;
+                        vertical-alignment: center;
+                    }
+                }
+            }
+        }
+        kta := TouchArea {
+            mouse-cursor: pointer;
+            clicked => { KeyNotation.camelot = !KeyNotation.camelot; }
+        }
+    }
+    // ‹ KEY ›: the arrows shift the key a semitone down or up; KEY shifts
+    // it, up to two semitones, to mix with the other deck, lit while that
+    // holds, and pressed again puts the track back in its own key.
     HorizontalLayout {
-        height: slim ? 24px : 26px;
+        height: compact ? 15px : 16px;
         StepArrow {
+            width: 20px;
             map-key: group + ",pitch_down";
             clicked => {
                 Controls.set-value(down-index, 1);
@@ -788,96 +814,37 @@ component KeyBox inherits VerticalLayout {
             }
         }
         Rectangle {
-            horizontal-stretch: 1;
-            border-radius: 6px;
-            background: kta.has-hover ? Theme.pill-hover : transparent;
-            HorizontalLayout {
-                alignment: center;
-                spacing: 5px;
-                Text {
-                    text: info.loaded ? info.key : "--";
-                    color: Theme.text;
-                    font-size: 15px;
-                    font-weight: 600;
-                    vertical-alignment: center;
-                }
-                if info.key-shift != "": VerticalLayout {
-                    alignment: center;
-                    Rectangle {
-                        property <bool> up: info.key-shift.to-float() > 0;
-                        height: 15px;
-                        width: shift-text.preferred-width + 8px;
-                        border-radius: 4px;
-                        background: up ? Theme.key-up : Theme.key-down;
-                        shift-text := Text {
-                            text: info.key-shift;
-                            color: Theme.f-000000;
-                            font-size: 11px;
-                            font-weight: 800;
-                            horizontal-alignment: center;
-                            vertical-alignment: center;
-                        }
-                    }
-                }
+            width: 36px;
+            border-radius: 4px;
+            border-width: 1px;
+            border-color: matched ? Theme.accent : mta.has-hover ? Theme.text-dim : Theme.n-48484c;
+            background: matched ? Theme.accent.with-alpha(0.18) : mta.has-hover ? Theme.pill-hover : transparent;
+            Text {
+                text: "KEY";
+                color: matched ? Theme.lilac-text : Theme.n-a8a8ad;
+                font-size: 9px;
+                font-weight: 700;
+                letter-spacing: 0.6px;
+                horizontal-alignment: center;
+                vertical-alignment: center;
             }
-            kta := TouchArea {
+            mta := TouchArea {
                 mouse-cursor: pointer;
+                enabled: info.loaded;
                 clicked => {
-                    more = false;
-                    menu.show();
+                    Controls.set-value(match-index, 1);
+                    Controls.set-value(match-index, 0);
                 }
             }
+            MapMark { key: group + ",key_match"; }
         }
         StepArrow {
+            width: 20px;
             next: true;
             map-key: group + ",pitch_up";
             clicked => {
                 Controls.set-value(up-index, 1);
                 Controls.set-value(up-index, 0);
-            }
-        }
-    }
-    // Key shifts with the key each gives, matching, and how keys show.
-    menu := PopupWindow {
-        x: (root.width - 220px) / 2;
-        y: 30px;
-        width: 220px;
-        close-policy: close-on-click-outside;
-        TitledList {
-            title: "Key";
-            for item in more ? info.key-menu-all : info.key-menu: ink-row := ListRow {
-                selected: item.current;
-                clicked => {
-                    Controls.set-value(pitch-index, item.shift);
-                    menu.close();
-                }
-                HorizontalLayout {
-                    padding-left: 10px;
-                    padding-right: 8px;
-                    spacing: 6px;
-                    Text { text: item.text; color: ink-row.ink; font-size: 12px; vertical-alignment: center; }
-                    Text { text: item.compatible ? "Compatible" : ""; color: Theme.text-dim; font-size: 11px; vertical-alignment: center; horizontal-alignment: right; horizontal-stretch: 1; }
-                }
-            }
-            if !more && info.key-menu.length > 0: ListRow {
-                clicked => { more = true; }
-                Text { x: 10px; text: "More…"; color: parent.ink; font-size: 12px; vertical-alignment: center; }
-            }
-            Rectangle { height: 9px; Rectangle { height: 1px; background: Theme.border; } }
-            ListRow {
-                clicked => {
-                    Controls.set-value(Controls.resolve(group, "sync_key"), 1);
-                    Controls.set-value(Controls.resolve(group, "sync_key"), 0);
-                    menu.close();
-                }
-                Text { x: 10px; text: "Match key to the other deck"; color: parent.ink; font-size: 12px; vertical-alignment: center; }
-            }
-            ListRow {
-                clicked => {
-                    KeyNotation.camelot = !KeyNotation.camelot;
-                    menu.close();
-                }
-                Text { x: 10px; text: KeyNotation.camelot ? "Show keys as notes" : "Show keys as numbers"; color: parent.ink; font-size: 12px; vertical-alignment: center; }
             }
         }
     }
@@ -897,6 +864,8 @@ export struct BeatCount {
     // "phrase.bar.beat", and "↓ 6 › DROP" in the next phrase's color.
     label: string,
     countdown: string,
+    // The header's "↓ 6 DROP" (or "↓ 3" without phrases).
+    next-text: string,
     next-color: color,
     // The 2-Deck strip: the phrase playing now ("DROP", "BEAT" without
     // phrases) over the dots, lit in its color.
@@ -1013,64 +982,95 @@ component TempoArrows inherits VerticalLayout {
     Path { width: 8px; height: 5px; commands: "M 0 0 L 8 0 L 4 5 Z"; fill: arrow < 0 ? Theme.phase-off : Theme.n-2c2c2f; }
 }
 
-// The beat in the 2-Deck strip: a big beat number, then the phrase playing
-// now ("BEAT" without phrases) over four dots lit in its color, all lilac
-// in the last bar before the next phrase.
-component StripBeat inherits HorizontalLayout {
+// The phrase counter in the 2-Deck header, between the time and the key:
+// the bars to the next phrase and its name in its color, over four squares
+// lit beat by beat (the downbeat white, the others in the playing phrase's
+// color), and the beat number beside them. A fixed width, so the time
+// doesn't move as the names change.
+component PhraseCounter inherits HorizontalLayout {
     in property <BeatCount> count;
     in property <color> tint;
-    property <color> lit: count.last-bar ? Theme.accent : count.has-kind ? count.kind-color : tint;
-    horizontal-stretch: 0;
+    property <color> lit: count.has-kind ? count.kind-color : tint;
+    width: 104px;
+    padding-left: 6px;
+    padding-right: 4px;
     spacing: 5px;
-    Text { text: count.beat + 1; color: Theme.text; font-size: 15px; font-weight: 800; vertical-alignment: center; }
+    Text {
+        width: 12px;
+        text: count.beat + 1;
+        color: Theme.text;
+        font-size: 20px;
+        font-weight: 700;
+        horizontal-alignment: center;
+        vertical-alignment: center;
+    }
     VerticalLayout {
         alignment: center;
-        spacing: 2px;
-        Text { text: count.kind-name; color: count.has-kind ? count.kind-color : Theme.text-dim; font-size: 7px; font-weight: 800; letter-spacing: 0.6px; }
+        spacing: 4px;
+        Text {
+            text: BeatCounter.mode == 2 ? count.next-text : "";
+            color: count.next-color;
+            font-size: 10.5px;
+            font-weight: 600;
+            overflow: elide;
+        }
         HorizontalLayout {
-            spacing: 2px;
+            spacing: 3px;
             for i in 4: Rectangle {
-                width: 7px;
-                height: 3px;
-                border-radius: 1px;
-                background: i == count.beat ? lit : Theme.n-3a3a3e;
+                height: 8px;
+                border-radius: 2px;
+                background: i != count.beat ? Theme.n-3a3a3e : (i == 0 ? Theme.text : lit);
                 opacity: i == count.beat && !count.playing ? 0.5 : 1;
             }
         }
     }
 }
 
-// The 2-Deck strip under a deck's overview: on the outer side the phase
-// meter, its offset and the tempo guide; on the side by the mixer the
-// countdown to the next phrase and the beat (each as the beat counter
-// setting picks). Always there, so the deck keeps its height.
+// The 2-Deck strip under a deck's overview, while the phase meter is on:
+// on the outer side the phase meter, its offset and the tempo guide.
 component BeatStrip inherits Rectangle {
     in property <BeatCount> count;
-    in property <color> tint;
     in property <bool> mirrored;
     in property <bool> loaded;
-    property <bool> counter: loaded && count.shown && PhraseView.visible;
     property <bool> meter: loaded && BeatCounter.phase-meter;
-    property <bool> phrases: counter && BeatCounter.mode == 2;
     property <color> tone: count.phase-tone == 0 ? Theme.phase-tight : count.phase-tone == 1 ? Theme.phase-close : Theme.phase-off;
     height: 14px;
     HorizontalLayout {
         padding-left: mirrored ? 2px : 0px;
         padding-right: mirrored ? 0px : 2px;
         spacing: 8px;
-        // Left deck: phase outside (left), counter by the mixer (right).
+        // Left deck: phase outside (left); right deck: the same, mirrored.
         if !mirrored && meter: PhaseLine { count: count; tone: tone; }
         if !mirrored && meter: Text { min-width: 44px; horizontal-stretch: 0; text: count.phase == 2 ? count.phase-text : ""; color: tone; font-size: 10px; font-weight: 700; vertical-alignment: center; }
         if !mirrored && meter: TempoArrows { arrow: count.phase == 2 ? count.tempo-arrow : 0; }
-        if mirrored && counter: StripBeat { count: count; tint: tint; }
-        if mirrored && phrases: Text { text: count.countdown; color: count.next-color; font-size: 11px; font-weight: 600; vertical-alignment: center; }
         Rectangle { horizontal-stretch: 1; }
-        if !mirrored && phrases: Text { text: count.countdown; color: count.next-color; font-size: 11px; font-weight: 600; vertical-alignment: center; }
-        if !mirrored && counter: StripBeat { count: count; tint: tint; }
-        // Right deck: the same, mirrored.
         if mirrored && meter: TempoArrows { arrow: count.phase == 2 ? count.tempo-arrow : 0; }
         if mirrored && meter: Text { min-width: 44px; horizontal-stretch: 0; text: count.phase == 2 ? count.phase-text : ""; color: tone; font-size: 10px; font-weight: 700; horizontal-alignment: right; vertical-alignment: center; }
         if mirrored && meter: PhaseLine { count: count; tone: tone; }
+    }
+}
+
+// The 2-Deck overview's phrase bar: a block per phrase with its name where
+// it fits, the playing one filled and the ones played faded.
+component PhraseBar inherits Rectangle {
+    in property <int> deck;
+    height: 14px;
+    for b in PhraseBars.blocks: Rectangle {
+        visible: b.deck == deck;
+        x: b.start * root.width;
+        width: max(1px, (b.end - b.start) * root.width - 2px);
+        border-radius: 2px;
+        background: b.color.with-alpha(b.current ? 0.9 : b.past ? 0.18 : 0.32);
+        Text {
+            visible: parent.width > self.preferred-width + 10px;
+            text: b.name;
+            color: b.current ? Theme.text : b.past ? b.color.with-alpha(0.8) : b.color.brighter(0.45);
+            font-size: 10px;
+            font-weight: 600;
+            letter-spacing: 0.5px;
+            horizontal-alignment: center;
+            vertical-alignment: center;
+        }
     }
 }
 
@@ -1084,12 +1084,17 @@ component TimeKey inherits HorizontalLayout {
     in property <bool> show-time: true;
     // A shorter key box, for a header with the beat strip.
     in property <bool> slim: false;
+    // The 2-Deck phrase counter between the time and the key.
+    in property <bool> counter: false;
+    in property <BeatCount> count;
     spacing: 12px;
     if show-time: VerticalLayout {
         alignment: center;
         Text { text: info.loaded ? "-" + info.remaining-seconds : "-0:00"; color: info.end-flash-time ? Theme.danger : Theme.text; font-size: 23px; font-weight: 500; horizontal-alignment: right; }
     }
     if show-time: EdgeVLine { top: 6px; bottom: 6px; line-color: Theme.n-2c2c2f; }
+    if counter: PhraseCounter { count: count; tint: tint; }
+    if counter: EdgeVLine { top: 6px; bottom: 6px; line-color: Theme.n-2c2c2f; }
     KeyBox { group: group; info: info; tint: tint; compact: !show-time; slim: slim; }
 }
 
@@ -1740,7 +1745,16 @@ export component Header inherits Rectangle {
                     alignment: center;
                     LiveIcon { kind: looper ? 6 : InstrumentsUi.live-icon(live); tint: tint; size: compact ? 24px : 30px; }
                 }
-                if !groove && !looper && live == 0: TimeKey { group: group; info: info; tint: tint; show-time: !compact; slim: beat-strip; }
+                if !groove && !looper && live == 0: TimeKey {
+                    group: group;
+                    info: info;
+                    tint: tint;
+                    show-time: !compact;
+                    slim: beat-strip;
+                    // Shows and hides with the overview's phrases.
+                    counter: beat-strip && beat-counter && info.loaded && BeatCounter.decks[deck].shown && PhraseView.visible;
+                    count: BeatCounter.decks[deck];
+                }
             }
             // Out to the header's edge on the side away from the cover.
             EdgeLine { left: mirrored ? 6px : 0px; right: mirrored ? 0px : 6px; line-color: Theme.n-2c2c2f; }
@@ -1868,9 +1882,12 @@ export component Header inherits Rectangle {
             // Right under the phrase colours.
             // Only while it has something to show: the phase meter, or the
             // counter, which shows and hides with the phrases.
-            if beat-strip && (BeatCounter.phase-meter || PhraseView.visible): BeatStrip {
+            if beat-strip && PhraseView.visible && info.loaded: Rectangle {
+                height: 17px;
+                PhraseBar { y: 3px; deck: deck; }
+            }
+            if beat-strip && BeatCounter.phase-meter: BeatStrip {
                 count: BeatCounter.decks[deck];
-                tint: tint;
                 mirrored: mirrored;
                 loaded: info.loaded;
             }
@@ -1888,6 +1905,22 @@ export component Header inherits Rectangle {
 // Phrase bars on the deck overviews and phrase flags on the large
 // waveforms (a line and a name at each phrase start), for every deck at
 // once; picked with Phrases in the waveforms button's drop-down.
+// A phrase on a 2-Deck overview's phrase bar: where it starts and ends,
+// as fractions of the track.
+export struct PhraseBlock {
+    deck: int,
+    start: float,
+    end: float,
+    name: string,
+    color: color,
+    current: bool,
+    past: bool,
+}
+
+export global PhraseBars {
+    in property <[PhraseBlock]> blocks;
+}
+
 export global PhraseView {
     in property <bool> visible: true;
     in property <bool> waveform-visible: true;
