@@ -182,6 +182,8 @@ impl Mapper {
         let e = m.clone();
         g.on_select(move |i| e.borrow_mut().select(i));
         let e = m.clone();
+        g.on_toggle_light(move |i| e.borrow_mut().toggle_light(i.max(0) as usize));
+        let e = m.clone();
         g.on_filter(move || e.borrow_mut().fill());
         let e = m.clone();
         g.on_set_learning(move |on| e.borrow_mut().set_learning(on));
@@ -1217,10 +1219,16 @@ impl Mapper {
             let s = &r.sources[0];
             (s.status & 0x0F, s.status & 0xF0, s.number, r.layer.clone())
         });
+        let lights: HashSet<(u8, u8)> = t
+            .view
+            .as_ref()
+            .map(|v| v.lights.iter().map(|l| l.key).collect())
+            .unwrap_or_default();
         let entries: Vec<MapEntry> = shown
             .iter()
             .map(|(_, r)| {
                 let s = &r.sources[0];
+                let light = lights.contains(&(edit::light_status(s.status), s.number));
                 MapEntry {
                     ch: (s.status & 0x0F) as i32 + 1,
                     control: control_text(s.status, s.number).into(),
@@ -1236,6 +1244,7 @@ impl Mapper {
                         .unwrap_or_default()
                         .into(),
                     fresh: fresh == Some(s.message()),
+                    light,
                 }
             })
             .collect();
@@ -1304,6 +1313,79 @@ impl Mapper {
             key.1 as i32,
             layer.clone().into(),
         );
+    }
+
+    /// Turns the light of the row at `index` of the table off when it has
+    /// one, else on, following the row's function. Undone as a change.
+    fn toggle_light(&mut self, index: usize) {
+        let (Some(app), Some(dir)) = (self.app.upgrade(), settings::own_mappings_dir()) else {
+            return;
+        };
+        let g = app.global::<MapMode>();
+        let Some((row, lit)) = self.table.as_ref().and_then(|t| {
+            let v = t.view.as_ref()?;
+            let row = v.rows.get(*t.shown.get(index)?)?.clone();
+            let s = row.sources.first()?;
+            let key = (edit::light_status(s.status), s.number);
+            let lit = v.lights.iter().any(|l| l.key == key);
+            Some((row, lit))
+        }) else {
+            return;
+        };
+        let s = &row.sources[0];
+        let follow =
+            (s.is_control() && !s.key.is_empty()).then(|| format!("{},{}", s.group, s.key));
+        if !lit && follow.is_none() {
+            return;
+        }
+        let file = self
+            .table
+            .as_ref()
+            .map(|t| t.file.clone())
+            .unwrap_or_default();
+        let Some(mut mine) = self.own_for(&file) else {
+            g.set_status("Couldn't make a mapping of your own.".into());
+            return;
+        };
+        let before = mine.mapping.clone();
+        edit::set_light(
+            &mut mine.mapping,
+            (s.status, s.number),
+            if lit { None } else { follow.as_deref() },
+        );
+        if let Err(e) = own::save(&dir, &mine) {
+            g.set_status(format!("Couldn't save the mapping: {e}").into());
+            return;
+        }
+        if let Some(c) = &self.controllers {
+            c.reload(&file);
+        }
+        let name = format!("{} {}", control_text(s.status, s.number), row.function.name);
+        self.steps.push(Step {
+            file,
+            id: mine.id.clone(),
+            before,
+            heard: Heard {
+                midi: Midi::new(s.status, s.number),
+                options: Vec::new(),
+            },
+            control: String::new(),
+            name: name.clone(),
+            walk_at: None,
+            removed: true,
+        });
+        g.set_last(
+            if lit {
+                format!("Light off: {name}.")
+            } else {
+                format!("Light on: {name}.")
+            }
+            .into(),
+        );
+        g.set_replaced("".into());
+        g.set_can_undo(true);
+        self.read_table();
+        self.edit_chosen();
     }
 
     /// Takes the mapping away from the row at `index` of the table.

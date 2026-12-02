@@ -318,6 +318,8 @@ impl Editor {
         let e = editor.clone();
         g.on_set_invert(move |on| e.borrow_mut().change(|b| b.invert = on));
         let e = editor.clone();
+        g.on_toggle_light(move |i| e.borrow_mut().toggle_light(i.max(0) as usize));
+        let e = editor.clone();
         g.on_set_smooth(move |i| {
             let s = SMOOTHING[(i.max(0) as usize).min(SMOOTHING.len() - 1)].1;
             e.borrow_mut().change(|b| b.feel.smooth = s);
@@ -1324,6 +1326,10 @@ impl Editor {
                     .unwrap_or_else(|| r.control.clone())
                     .into();
                 row.chip = map_mode::layer_chip(&r.layer).into();
+                row.light = midi.is_some_and(|(st, n)| {
+                    let key = (edit::light_status(st), n);
+                    v.lights.iter().any(|l| l.key == key)
+                });
                 row.target = target.into();
                 rows.push((i, row));
             }
@@ -1697,6 +1703,31 @@ impl Editor {
         let mut b = Binding::of(row);
         f(&mut b);
         self.apply(move |own, row| edit::set(own, row, &b));
+    }
+
+    /// Turns the light of the table's row at `model_index` off when it has
+    /// one, else on, following the row's function; the row is selected.
+    fn toggle_light(&mut self, model_index: usize) {
+        let Some(Shown::Row(i)) = self.shown.get(model_index).cloned() else {
+            return;
+        };
+        let Some((key, lit, follow)) = self.view.as_ref().and_then(|v| {
+            let r = v.rows.get(i)?;
+            let k = *r.keys.first()?;
+            let lit = v
+                .lights
+                .iter()
+                .any(|l| l.key == (edit::light_status(k.0), k.1));
+            Some((k, lit, Binding::of(r).control))
+        }) else {
+            return;
+        };
+        if !lit && follow.is_none() {
+            return;
+        }
+        self.selected = Some((0, i));
+        let follow = if lit { None } else { follow };
+        self.apply(move |own, _| edit::set_light(own, key, follow.as_deref()));
     }
 
     /// Changes the selected row in the own mapping in use, making one first

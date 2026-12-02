@@ -19,7 +19,7 @@
 
 ## 4. Lights
 
-- [ ] 4.1 Light column: what each light follows, on/off, with defaults (Play and Cue lit while active, hot cue pads in the cue colour)
+- [x] 4.1 Light column: which controls have a light, on/off; turning one on makes it follow the control's own function (lit while on)
 - [ ] 4.2 Light popover: follows, on and off colour from the controller's colours, Test light, None; light capabilities (on/off, 3-colour, RGB by velocity or SysEx) in controller profiles for the FLX4, Xone K2 and Midi Fighter Twister first
 
 ## 5. Docs

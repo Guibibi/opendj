@@ -50,6 +50,8 @@ export struct EditorRow {
     ch: int,
     note: string,
     chip: string,
+    // The control's light follows something.
+    light: bool,
 }
 
 // A control on the picture, in the layout's units.
@@ -239,6 +241,8 @@ export global ControllerEditor {
     callback set-buttons(index: int);
     callback set-encoder(index: int);
     callback set-invert(on: bool);
+    // Turns the light of the row at `index` of the table on or off.
+    callback toggle-light(index: int);
     callback set-smooth(index: int);
     callback set-speed(index: int);
     callback set-range(min: int, max: int);
@@ -466,6 +470,35 @@ component FunctionRow inherits Rectangle {
     }
 }
 
+// The Light column: a dot when the control's light follows something,
+// a dash when it has none. A click turns it on (following the control's
+// own function) or off.
+export component LightSwatch inherits Rectangle {
+    in property <bool> lit;
+    in property <bool> can-light;
+    callback toggled();
+    width: 26px;
+    if lit: Rectangle {
+        width: 10px;
+        height: 10px;
+        border-radius: 5px;
+        background: Theme.c-30d158;
+        border-width: sta.has-hover ? 2px : 0px;
+        border-color: Theme.n-ffffff;
+    }
+    if !lit: Text {
+        text: sta.has-hover && can-light ? "○" : "–";
+        color: sta.has-hover ? Theme.text : Theme.n-6a6a70;
+        font-size: 12px;
+        horizontal-alignment: center;
+        vertical-alignment: center;
+    }
+    sta := TouchArea {
+        mouse-cursor: can-light || lit ? pointer : default;
+        clicked => { if can-light || lit { root.toggled(); } }
+    }
+}
+
 // The Controls table's columns, as in Map mode's: the kind, Ch, Control,
 // Target and Action.
 global EditorCols {
@@ -480,6 +513,7 @@ component TableRow inherits Rectangle {
     in property <EditorRow> item;
     in property <bool> alt;
     callback clicked();
+    callback light-toggled();
     height: 32px;
     background: item.selected ? Theme.selection : ta.has-hover ? Theme.n-2a2a2e : alt ? Theme.row-alt : Theme.row;
     ta := TouchArea {
@@ -538,12 +572,18 @@ component TableRow inherits Rectangle {
             vertical-alignment: center;
             overflow: elide;
         }
-        if item.edited: VerticalLayout {
-            alignment: center;
-            Rectangle { width: 6px; height: 6px; border-radius: 3px; background: Theme.lilac; }
+        LightSwatch {
+            lit: item.light;
+            can-light: item.function != "" && !item.off;
+            toggled => { root.light-toggled(); }
+        }
+        Rectangle {
+            width: 8px;
+            if item.edited: Rectangle { width: 6px; height: 6px; border-radius: 3px; background: Theme.lilac; }
         }
     }
 }
+
 
 // Normal | SHIFT over the Controls table.
 component LayerSwitch inherits Rectangle {
@@ -1358,6 +1398,7 @@ export component ControllerEditorOverlay inherits Rectangle {
                             Text { width: EditorCols.control; text: "Control"; color: Theme.text-dim; font-size: 11px; font-weight: 600; vertical-alignment: center; }
                             Text { width: EditorCols.target; text: "Target"; color: Theme.text-dim; font-size: 11px; font-weight: 600; vertical-alignment: center; }
                             Text { horizontal-stretch: 1; text: "Action"; color: Theme.text-dim; font-size: 11px; font-weight: 600; vertical-alignment: center; }
+                            Text { width: 34px; text: "Light"; color: Theme.text-dim; font-size: 11px; font-weight: 600; vertical-alignment: center; }
                         }
                         Rectangle { y: parent.height - 1px; height: 1px; background: Theme.border; }
                     }
@@ -1373,6 +1414,7 @@ export component ControllerEditorOverlay inherits Rectangle {
                             item: r;
                             alt: mod(i, 2) == 1;
                             clicked => { ControllerEditor.row-clicked(0, i); }
+                            light-toggled => { ControllerEditor.toggle-light(i); }
                         }
                     }
                     if ControllerEditor.tab == 1: ListView {

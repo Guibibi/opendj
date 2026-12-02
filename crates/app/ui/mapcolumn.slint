@@ -8,7 +8,7 @@ import { Theme } from "theme.slint";
 import { MapMode, MapEntry } from "mapmark.slint";
 import { SearchField } from "preferences.slint";
 import { ListView } from "scroll.slint";
-import { ControllerEditor, RowEditor } from "controller_editor.slint";
+import { ControllerEditor, RowEditor, LightSwatch } from "controller_editor.slint";
 
 // The kind of control, as a small grey glyph: a button, a fader, a knob
 // or a jog wheel.
@@ -177,6 +177,11 @@ component MapRow inherits Rectangle {
         }
         Text { width: MapCols.target; text: entry.target; color: Theme.text; font-size: 12.5px; vertical-alignment: center; overflow: elide; }
         Text { horizontal-stretch: 1; text: entry.action; color: Theme.text; font-size: 12.5px; vertical-alignment: center; overflow: elide; }
+        LightSwatch {
+            lit: entry.light;
+            can-light: entry.key != "";
+            toggled => { MapMode.toggle-light(index); }
+        }
         rm := TouchArea {
             width: MapCols.remove;
             mouse-cursor: pointer;
@@ -318,6 +323,7 @@ export component MapColumn inherits Rectangle {
                 Text { width: MapCols.control; text: "Control"; color: Theme.text-dim; font-size: 11px; font-weight: 600; vertical-alignment: center; }
                 Text { width: MapCols.target; text: "Target"; color: Theme.text-dim; font-size: 11px; font-weight: 600; vertical-alignment: center; }
                 Text { horizontal-stretch: 1; text: "Action"; color: Theme.text-dim; font-size: 11px; font-weight: 600; vertical-alignment: center; }
+                Text { width: 26px; text: "Light"; color: Theme.text-dim; font-size: 9.5px; font-weight: 600; vertical-alignment: center; horizontal-alignment: center; }
                 Rectangle { width: MapCols.remove; }
             }
             Rectangle { y: parent.height - 1px; height: 1px; background: Theme.border; }

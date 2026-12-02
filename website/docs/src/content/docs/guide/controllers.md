@@ -91,7 +91,8 @@ To see what every control does, press **Edit** next to a controller in
 pick another at the top. Its controls are in the same table as in Map mode:
 **Ch** (the MIDI channel), **Control** (the note, such as D#2, or CC 21, with
 a chip for SHIFT or another layer), **Target** (Deck 1, Mixer, Library…) and
-**Action**, sorted by channel. **Normal | SHIFT** switches to what the
+**Action**, sorted by channel, and the **Light** column as in Map mode.
+**Normal | SHIFT** switches to what the
 controls do with SHIFT held, the chips over the table pick a target, with
 how many controls each has, and the search finds a row by any of its words.
 
@@ -170,7 +171,9 @@ most DJ controllers groups it by deck. The chips over it pick a target, with
 how many controls each has; **Normal | SHIFT** switches to what the controls
 do with SHIFT held; the search finds a control by any of its columns. Point
 at a row and its control lights up on screen, and the other way round; ×
-takes a mapping away. The column folds away with ›, and the tab on the
+takes a mapping away. The **Light** column has a green dot when the
+control's light shows something and a dash when it has none: click it to
+turn the light off, or on, lit while the control's own function is on. The column folds away with ›, and the tab on the
 window's edge brings it back. When the window is wide enough the column sits
 beside everything else; otherwise it covers the right side.
 

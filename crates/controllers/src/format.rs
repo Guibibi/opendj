@@ -79,7 +79,7 @@ impl Midi {
         }
     }
 
-    fn key(&self) -> (u8, u8) {
+    pub fn key(&self) -> (u8, u8) {
         (self.status, self.number)
     }
 }
@@ -1256,7 +1256,8 @@ impl OpenDjMapping {
 
         for light in lights.iter().filter(|l| !l.off) {
             let key = light.midi.key();
-            if !matches!(light.source, LightSource::Js(_) | LightSource::Nothing) {
+            // `Nothing` turns the base's light on this message off.
+            if !matches!(light.source, LightSource::Js(_)) {
                 m.outputs.retain(|o| (o.status, o.control) != key);
             }
         }

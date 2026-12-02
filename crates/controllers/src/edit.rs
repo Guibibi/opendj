@@ -6,8 +6,9 @@
 use opendj_control::{Behavior, ControlRegistry};
 
 use crate::catalog::{describe, Function};
-use crate::format::{Action, Midi, OpenDjMapping, Row};
+use crate::format::{Action, Light, LightSource, Midi, OpenDjMapping, Row};
 use crate::mapping::{Options, When};
+use crate::probe::MessageKey;
 use crate::view;
 
 /// What a row is set to: its function, when it acts and how the value is
@@ -283,6 +284,41 @@ pub fn set(own: &mut OpenDjMapping, row: &view::Row, b: &Binding) {
         new.speed = b.feel.speed;
     }
     own.rows.push(new);
+}
+
+/// The light on the message `key` in the own mapping: lit while `follow`
+/// (`[Channel1],play`) is on, with the controller's full and no velocity,
+/// or kept dark for `None`. Takes the own mapping's earlier light there
+/// away first, so the newest wins.
+pub fn set_light(own: &mut OpenDjMapping, key: MessageKey, follow: Option<&str>) {
+    let midi = Midi::new(light_status(key.0), key.1);
+    own.lights.retain(|l| l.midi.key() != midi.key());
+    let source = match follow {
+        Some(control) => LightSource::Bind {
+            control: control.to_string(),
+            min: 0.5,
+            max: 1.0e9,
+            on: 0x7F,
+            off: 0x00,
+        },
+        None => LightSource::Nothing,
+    };
+    own.lights.push(Light::new(midi, source));
+}
+
+/// The light on `key` back as the base mapping has it.
+pub fn reset_light(own: &mut OpenDjMapping, key: MessageKey) {
+    let status = light_status(key.0);
+    own.lights.retain(|l| l.midi.key() != (status, key.1));
+}
+
+/// A note's light is set with a Note On, whatever the button sends.
+pub fn light_status(status: u8) -> u8 {
+    if status & 0xF0 == 0x80 {
+        0x90 | (status & 0x0F)
+    } else {
+        status
+    }
 }
 
 /// What a control can do besides a function: an openDJscript line, or be a
@@ -655,6 +691,19 @@ mod tests {
             off: false,
             note: String::new(),
         }
+    }
+
+    #[test]
+    fn a_light_is_set_dark_and_reset() {
+        let mut own = OpenDjMapping::default();
+        set_light(&mut own, (0x80, 0x0B), Some("[Channel1],play"));
+        assert_eq!(own.lights.len(), 1);
+        assert_eq!(own.lights[0].midi.key(), (0x90, 0x0B));
+        set_light(&mut own, (0x90, 0x0B), None);
+        assert_eq!(own.lights.len(), 1);
+        assert_eq!(own.lights[0].source, LightSource::Nothing);
+        reset_light(&mut own, (0x90, 0x0B));
+        assert!(own.lights.is_empty());
     }
 
     #[test]
