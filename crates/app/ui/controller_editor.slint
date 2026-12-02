@@ -9,7 +9,7 @@ import { Theme } from "theme.slint";
 import { MenuField } from "mixer.slint";
 import { SearchField, CloseButton, Switch } from "preferences.slint";
 import { ListView, ScrollView } from "scroll.slint";
-import { MapMode } from "mapmark.slint";
+import { MapMode, MapChip } from "mapmark.slint";
 
 // A row of the Controls or Lights list, or a heading above them: a group
 // (Deck, Pads, Mixer…) or a category within it (Hot cues, Loops…).
@@ -45,6 +45,11 @@ export struct EditorRow {
     // Kept but doing nothing (an import couldn't translate it); `detail`
     // says why.
     off: bool,
+    // The Controls table: the MIDI channel (0 for none), the note or CC
+    // ("D#2", "CC 21") and the layer's chip ("SHIFT").
+    ch: int,
+    note: string,
+    chip: string,
 }
 
 // A control on the picture, in the layout's units.
@@ -126,6 +131,10 @@ export global ControllerEditor {
     in-out property <int> tab;
     in-out property <string> query;
     in property <[EditorRow]> rows;
+    // The Controls table's Normal | SHIFT switch (0, 1) and target chip.
+    in-out property <int> layer;
+    in-out property <string> chip;
+    in property <[MapChip]> chips;
     in property <[EditorRow]> lights;
     in property <[EditorOption]> options;
     in property <[EditorSetting]> playing;
@@ -445,6 +454,115 @@ component FunctionRow inherits Rectangle {
     }
 }
 
+// The Controls table's columns, as in Map mode's: the kind, Ch, Control,
+// Target and Action.
+global EditorCols {
+    out property <length> icon: 26px;
+    out property <length> ch: 34px;
+    out property <length> control: 140px;
+    out property <length> target: 100px;
+}
+
+// A row of the Controls table.
+component TableRow inherits Rectangle {
+    in property <EditorRow> item;
+    in property <bool> alt;
+    callback clicked();
+    height: 32px;
+    background: item.selected ? Theme.selection : ta.has-hover ? Theme.n-2a2a2e : alt ? Theme.row-alt : Theme.row;
+    ta := TouchArea {
+        mouse-cursor: pointer;
+        clicked => { root.clicked(); }
+    }
+    HorizontalLayout {
+        padding-left: 10px;
+        padding-right: 10px;
+        VerticalLayout {
+            width: EditorCols.icon;
+            alignment: center;
+            KindIcon { kind: item.kind; color: item.selected ? Theme.on-row-selection-dim : Theme.n-6a6a70; }
+        }
+        Text {
+            width: EditorCols.ch;
+            text: item.ch > 0 ? item.ch : "–";
+            color: item.selected ? Theme.on-row-selection-dim : Theme.text-dim;
+            font-size: 12.5px;
+            vertical-alignment: center;
+        }
+        HorizontalLayout {
+            width: EditorCols.control;
+            spacing: 5px;
+            if item.chip != "": VerticalLayout {
+                alignment: center;
+                Rectangle {
+                    height: 16px;
+                    width: ct.preferred-width + 10px;
+                    border-radius: 4px;
+                    background: Theme.lilac.with-alpha(0.18);
+                    ct := Text { text: item.chip; color: Theme.lilac-text; font-size: 9.5px; font-weight: 700; }
+                }
+            }
+            Text {
+                text: item.note;
+                color: item.selected ? Theme.on-row-selection : Theme.text;
+                font-size: 12.5px;
+                vertical-alignment: center;
+                overflow: elide;
+            }
+        }
+        Text {
+            width: EditorCols.target;
+            text: item.target;
+            color: item.selected ? Theme.on-row-selection : Theme.text;
+            font-size: 12.5px;
+            vertical-alignment: center;
+            overflow: elide;
+        }
+        Text {
+            horizontal-stretch: 1;
+            text: item.off ? item.function + " (off)" : item.function;
+            color: item.selected ? Theme.on-row-selection : item.off ? Theme.text-dim : Theme.text;
+            font-size: 12.5px;
+            vertical-alignment: center;
+            overflow: elide;
+        }
+        if item.edited: VerticalLayout {
+            alignment: center;
+            Rectangle { width: 6px; height: 6px; border-radius: 3px; background: Theme.lilac; }
+        }
+    }
+}
+
+// Normal | SHIFT over the Controls table.
+component LayerSwitch inherits Rectangle {
+    height: 26px;
+    width: sl.preferred-width;
+    border-radius: 7px;
+    background: Theme.control;
+    sl := HorizontalLayout {
+        padding: 2px;
+        for name[i] in ["Normal", "SHIFT"]: Rectangle {
+            width: lt.preferred-width + 20px;
+            border-radius: 5px;
+            background: ControllerEditor.layer == i ? Theme.accent : transparent;
+            lt := Text {
+                text: name;
+                color: ControllerEditor.layer == i ? Theme.n-141416 : Theme.text-dim;
+                font-size: 11px;
+                font-weight: 700;
+            }
+            TouchArea {
+                mouse-cursor: pointer;
+                clicked => {
+                    ControllerEditor.layer = i;
+                    ControllerEditor.chip = "";
+                    ControllerEditor.searched();
+                }
+            }
+        }
+    }
+}
+
 // The controller, drawn from its layout and scaled to fit.
 component Picture inherits Rectangle {
     property <float> scale: min(self.width / 1px / ControllerEditor.picture-width, self.height / 1px / ControllerEditor.picture-height);
@@ -464,14 +582,16 @@ component Picture inherits Rectangle {
     for part in ControllerEditor.parts: Rectangle {
         property <bool> hover: pta.has-hover;
         property <bool> vertical: part.h >= part.w;
+        // Mapped controls filled lilac, free ones only outlined, the
+        // selected one glowing, as Map mode marks them on screen.
         property <color> edge: part.flash ? Theme.lilac
-            : part.lit ? Theme.lilac
+            : part.lit ? Theme.n-ffffff
             : hover ? Theme.n-a0a0a8
-            : part.mapped ? Theme.n-5a5a60 : Theme.n-333337;
+            : part.mapped ? Theme.lilac.with-alpha(0.75) : Theme.n-3a3a3e;
         property <color> face: part.flash ? Theme.lilac
-            : part.lit ? Theme.lilac.with-alpha(0.28)
+            : part.lit ? Theme.lilac.with-alpha(0.55)
             : hover ? Theme.n-3a3a3f
-            : part.mapped ? Theme.n-2a2a2e : Theme.n-1f1f22;
+            : part.mapped ? Theme.lilac.with-alpha(0.24) : Theme.n-19191c;
         x: root.ox + part.x * root.scale * 1px;
         y: root.oy + part.y * root.scale * 1px;
         width: part.w * root.scale * 1px;
@@ -502,6 +622,8 @@ component Picture inherits Rectangle {
             background: face;
             border-width: part.lit || part.flash ? 2px : 1px;
             border-color: edge;
+            drop-shadow-blur: part.lit ? 12px : 0px;
+            drop-shadow-color: Theme.lilac.with-alpha(0.8);
         }
         // A jog wheel's centre, a knob's pointer.
         if part.kind == "jog": Rectangle {
@@ -1117,7 +1239,68 @@ export component ControllerEditorOverlay inherits Rectangle {
                         font-size: 12px;
                         wrap: word-wrap;
                     }
-                    if ControllerEditor.tab == 0: ColumnHeads { first: "CONTROL"; second: "FUNCTION"; third: "MIDI IN"; }
+                    if ControllerEditor.tab == 0: HorizontalLayout {
+                        spacing: 6px;
+                        LayerSwitch { }
+                        Flickable {
+                            height: 26px;
+                            content-width: cl.preferred-width;
+                            cl := HorizontalLayout {
+                                spacing: 6px;
+                                Rectangle {
+                                    height: 26px;
+                                    width: an.preferred-width + 20px;
+                                    border-radius: 13px;
+                                    background: ControllerEditor.chip == "" ? Theme.accent : ata.has-hover ? Theme.n-3a3a3e : Theme.n-2a2a2e;
+                                    an := Text {
+                                        text: "All";
+                                        color: ControllerEditor.chip == "" ? Theme.n-141416 : Theme.text;
+                                        font-size: 11px;
+                                        font-weight: 600;
+                                    }
+                                    ata := TouchArea {
+                                        mouse-cursor: pointer;
+                                        clicked => {
+                                            ControllerEditor.chip = "";
+                                            ControllerEditor.searched();
+                                        }
+                                    }
+                                }
+                                for c in ControllerEditor.chips: Rectangle {
+                                    height: 26px;
+                                    width: cn.preferred-width + 20px;
+                                    border-radius: 13px;
+                                    background: ControllerEditor.chip == c.name ? Theme.accent : cta.has-hover ? Theme.n-3a3a3e : Theme.n-2a2a2e;
+                                    cn := Text {
+                                        text: c.name + "  " + c.count;
+                                        color: ControllerEditor.chip == c.name ? Theme.n-141416 : Theme.text;
+                                        font-size: 11px;
+                                        font-weight: 600;
+                                    }
+                                    cta := TouchArea {
+                                        mouse-cursor: pointer;
+                                        clicked => {
+                                            ControllerEditor.chip = c.name;
+                                            ControllerEditor.searched();
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                    if ControllerEditor.tab == 0: Rectangle {
+                        height: 24px;
+                        HorizontalLayout {
+                            padding-left: 10px;
+                            padding-right: 10px;
+                            Rectangle { width: EditorCols.icon; }
+                            Text { width: EditorCols.ch; text: "Ch"; color: Theme.text-dim; font-size: 11px; font-weight: 600; vertical-alignment: center; }
+                            Text { width: EditorCols.control; text: "Control"; color: Theme.text-dim; font-size: 11px; font-weight: 600; vertical-alignment: center; }
+                            Text { width: EditorCols.target; text: "Target"; color: Theme.text-dim; font-size: 11px; font-weight: 600; vertical-alignment: center; }
+                            Text { horizontal-stretch: 1; text: "Action"; color: Theme.text-dim; font-size: 11px; font-weight: 600; vertical-alignment: center; }
+                        }
+                        Rectangle { y: parent.height - 1px; height: 1px; background: Theme.border; }
+                    }
                     if ControllerEditor.tab == 1: ColumnHeads { first: "LIGHT"; second: "SHOWS"; third: "MIDI OUT"; }
                     if ControllerEditor.tab == 0: list := ListView {
                         vertical-stretch: 1;
@@ -1126,7 +1309,7 @@ export component ControllerEditorOverlay inherits Rectangle {
                         changed serial => {
                             self.content-y = max(min(0px, self.visible-height / 2 - ControllerEditor.scroll-to - 22px), min(0px, self.visible-height - self.content-height));
                         }
-                        for r[i] in ControllerEditor.rows: FunctionRow {
+                        for r[i] in ControllerEditor.rows: TableRow {
                             item: r;
                             alt: mod(i, 2) == 1;
                             clicked => { ControllerEditor.row-clicked(0, i); }

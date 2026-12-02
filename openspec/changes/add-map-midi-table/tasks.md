@@ -11,7 +11,7 @@
 ## 2. Show Advanced and Settings
 
 - [x] 2.1 Show Advanced drawer in the column for the selected row (type, acts on, button mode, invert, only when, does)
-- [ ] 2.2 The Controller Editor uses the same table and drawer beside the picture; the picture marks mapped, free and selected; the old tabs and function-grouped list go
+- [x] 2.2 The Controller Editor uses the same table and drawer beside the picture; the picture marks mapped, free and selected; the function-grouped list goes (the Lights and Options tabs stay until the Light column, 4.1)
 
 ## 3. Feel
 

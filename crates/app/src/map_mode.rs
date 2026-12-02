@@ -1420,7 +1420,7 @@ fn describe(control: &str) -> String {
 }
 
 /// A note by name, middle C (60) as C3 as in Ableton Live: 0 is C-2.
-fn note_name(n: u8) -> String {
+pub(crate) fn note_name(n: u8) -> String {
     const NAMES: [&str; 12] = [
         "C", "C#", "D", "D#", "E", "F", "F#", "G", "G#", "A", "A#", "B",
     ];
@@ -1428,7 +1428,7 @@ fn note_name(n: u8) -> String {
 }
 
 /// The table's Control column: the note ("D#2"), "CC 21" or "Pitch bend".
-fn control_text(status: u8, number: u8) -> String {
+pub(crate) fn control_text(status: u8, number: u8) -> String {
     match status & 0xF0 {
         0x80 | 0x90 => note_name(number),
         0xB0 => format!("CC {number}"),
@@ -1440,13 +1440,13 @@ fn control_text(status: u8, number: u8) -> String {
 }
 
 /// A row on the SHIFT layer: its layer names SHIFT.
-fn is_shift(layer: &str) -> bool {
+pub(crate) fn is_shift(layer: &str) -> bool {
     layer.to_uppercase().contains("SHIFT")
 }
 
 /// The chip beside the control: SHIFT for the shift layer, otherwise the
 /// layer's own name (a pad mode), with SHIFT left out.
-fn layer_chip(layer: &str) -> String {
+pub(crate) fn layer_chip(layer: &str) -> String {
     if layer.is_empty() {
         return String::new();
     }
@@ -1457,7 +1457,7 @@ fn layer_chip(layer: &str) -> String {
 }
 
 /// What a row acts on, for the Target column and the chips.
-fn target_of(r: &Row) -> String {
+pub(crate) fn target_of(r: &Row) -> String {
     let t = r.function.target.trim();
     if t.is_empty() {
         match r.function.category {
@@ -1471,7 +1471,7 @@ fn target_of(r: &Row) -> String {
 
 /// The chips' order: decks first, then the mixer and effects, then the
 /// rest.
-fn target_order(t: &str) -> u8 {
+pub(crate) fn target_order(t: &str) -> u8 {
     if t.starts_with("Deck") {
         0
     } else if t.starts_with("Mixer") || t == "Main" || t == "Headphones" {

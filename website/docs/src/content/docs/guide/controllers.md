@@ -88,17 +88,19 @@ presets, with its screen showing what plays. See its page under
 
 To see what every control does, press **Edit** next to a controller in
 **Settings › Controllers**. The editor opens on that controller's mapping;
-pick another at the top. Its controls are listed in three columns: the control
-you press (with the layer it works in, such as SHIFT, a pad mode or a bank),
-what it does, and the MIDI message it sends. They're grouped into sections
-(Deck, Pads, Mixer, Effects, Browser, More) with smaller sections inside, such
-as Hot cues and Loops under Pads. Click a heading to open or close it. Search
-the list by any of those words.
+pick another at the top. Its controls are in the same table as in Map mode:
+**Ch** (the MIDI channel), **Control** (the note, such as D#2, or CC 21, with
+a chip for SHIFT or another layer), **Target** (Deck 1, Mixer, Library…) and
+**Action**, sorted by channel. **Normal | SHIFT** switches to what the
+controls do with SHIFT held, the chips over the table pick a target, with
+how many controls each has, and the search finds a row by any of its words.
 
 - **Picture.** For the [popular controllers](../controllers/index.md#popular-controllers),
   a drawing of the controller is on the left, with every control in about the
-  place it sits. Point at a part to name it, and click it to list only what
-  it does, with the messages it sends and the lights it shows.
+  place it sits: filled lilac when the mapping uses it, only outlined when it
+  doesn't, glowing when its row is selected. Point at a part to name it, and
+  click it to list only what it does, with the messages it sends and the
+  lights it shows.
 - **Press to find.** With the controller plugged in, press or turn a control
   and the list jumps to it.
 - **Lights** lists what each LED shows, and **Options** how the controller

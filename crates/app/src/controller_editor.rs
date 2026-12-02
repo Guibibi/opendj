@@ -27,8 +27,8 @@ use opendj_controllers::{jog_feel, pickup, support};
 use slint::{ComponentHandle, ModelRc, SharedString, VecModel};
 
 use crate::{
-    settings, short_port_name, AppWindow, ControllerEditor, EditorOption, EditorPanel, EditorPart,
-    EditorRow, EditorSetting,
+    map_mode, settings, short_port_name, AppWindow, ControllerEditor, EditorOption, EditorPanel,
+    EditorPart, EditorRow, EditorSetting, MapChip,
 };
 
 /// What a row can do, in the row editor's Does menu (see [`Does`]).
@@ -47,6 +47,8 @@ pub const DECK_ORDERS: [(&str, [u8; 4]); 2] =
 const FLASH: Duration = Duration::from_millis(350);
 /// The list's row heights (FunctionRow in controller_editor.slint).
 const ROW_HEIGHT: f32 = 44.0;
+/// A row of the Controls table (TableRow).
+const TABLE_ROW_HEIGHT: f32 = 32.0;
 const GROUP_HEIGHT: f32 = 38.0;
 const CATEGORY_HEIGHT: f32 = 30.0;
 
@@ -473,6 +475,7 @@ impl Editor {
         };
         let g = app.global::<ControllerEditor>();
         g.set_chosen(index as i32);
+        g.set_chip("".into());
         g.set_name(name.into());
         self.versions(&file);
         g.set_author("".into());
@@ -1091,6 +1094,7 @@ impl Editor {
             return;
         };
         let row = &v.rows[index];
+        let shift = map_mode::is_shift(&row.layer);
         let part = row.part.clone().unwrap_or_else(|| row.control.clone());
         let same = self.part.as_deref() == Some(part.as_str()) && self.selected == Some((0, index));
         self.flash = Some((part.clone(), Instant::now()));
@@ -1101,6 +1105,9 @@ impl Editor {
                 let g = app.global::<ControllerEditor>();
                 g.set_tab(0);
                 g.set_query("".into());
+                // The table shows the row's layer, all targets.
+                g.set_layer(i32::from(shift));
+                g.set_chip("".into());
             }
             self.fill();
             self.scroll_to_selected();
@@ -1116,9 +1123,11 @@ impl Editor {
             return;
         };
         let mut y = 0.0;
+        let table = app.global::<ControllerEditor>().get_tab() == 0;
         for s in &self.shown {
             match s {
                 Shown::Row(i) if *i == sel => break,
+                Shown::Row(_) if table => y += TABLE_ROW_HEIGHT,
                 Shown::Row(_) => y += ROW_HEIGHT,
                 Shown::Heading(key) if key.matches('/').count() == 1 => y += GROUP_HEIGHT,
                 Shown::Heading(_) => y += CATEGORY_HEIGHT,
@@ -1235,6 +1244,63 @@ impl Editor {
                     found.push((r.function.category, i, row));
                 }
             }
+        }
+        // The Controls tab: one table, as in Map mode, by channel, then
+        // notes before CCs, then number; the Normal | SHIFT switch and the
+        // target chips narrow it.
+        if tab == 0 {
+            let shift = g.get_layer() == 1;
+            let chip = g.get_chip().to_string();
+            let mut chips: Vec<(String, i32)> = Vec::new();
+            let mut rows: Vec<(usize, EditorRow)> = Vec::new();
+            for (_, i, row) in found {
+                let r = &v.rows[i];
+                if map_mode::is_shift(&r.layer) != shift {
+                    continue;
+                }
+                let target = map_mode::target_of(r);
+                match chips.iter_mut().find(|(t, _)| *t == target) {
+                    Some((_, n)) => *n += 1,
+                    None => chips.push((target.clone(), 1)),
+                }
+                if !chip.is_empty() && target != chip {
+                    continue;
+                }
+                let midi = r.keys.first().copied().filter(|k| k.0 != view::HID_STATUS);
+                let mut row = row;
+                row.ch = midi.map_or(0, |(st, _)| (st & 0x0F) as i32 + 1);
+                row.note = midi
+                    .map(|(st, n)| map_mode::control_text(st, n))
+                    .unwrap_or_else(|| r.control.clone())
+                    .into();
+                row.chip = map_mode::layer_chip(&r.layer).into();
+                row.target = target.into();
+                rows.push((i, row));
+            }
+            rows.sort_by_key(|(i, _)| {
+                let r = &v.rows[*i];
+                let k = r.keys.first().copied().unwrap_or((0xFF, 0xFF));
+                (k.0 & 0x0F, k.0 & 0xF0, k.1, r.layer.clone())
+            });
+            chips.sort_by(|a, b| {
+                map_mode::target_order(&a.0)
+                    .cmp(&map_mode::target_order(&b.0))
+                    .then(a.0.cmp(&b.0))
+            });
+            g.set_chips(ModelRc::new(VecModel::from(
+                chips
+                    .into_iter()
+                    .map(|(name, count)| MapChip {
+                        name: name.into(),
+                        count,
+                    })
+                    .collect::<Vec<_>>(),
+            )));
+            for (i, row) in rows {
+                model.push(row);
+                self.shown.push(Shown::Row(i));
+            }
+            found = Vec::new();
         }
         // Searching or narrowing to a part shows everything found; otherwise
         // closed sections show only their heading.
@@ -2151,6 +2217,7 @@ fn function_row(r: &Row, selected: bool) -> EditorRow {
         selected,
         edited: r.edited,
         off: r.off,
+        ..Default::default()
     }
 }
 
@@ -2190,6 +2257,7 @@ fn light_row(v: &MappingView, l: &LightRow, selected: bool) -> EditorRow {
         selected,
         edited: false,
         off: false,
+        ..Default::default()
     }
 }
 
