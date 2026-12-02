@@ -69,6 +69,8 @@ enum Group {
     FxSlot(u32, u32),
     Main,
     Library,
+    /// `[Browse]` and the groups it resolves to.
+    Browse,
     AutoDj,
     Skin,
     Mic(u32),
@@ -154,6 +156,7 @@ fn parse_group(group: &str) -> Group {
     match inner {
         "Master" | "Main" | "Headphone" => Group::Main,
         "Library" | "Playlist" => Group::Library,
+        _ if crate::browse::is_browse_group(group) => Group::Browse,
         "AutoDJ" => Group::AutoDj,
         "Skin" => Group::Skin,
         "Recording" => Group::Recording,
@@ -615,6 +618,29 @@ pub fn describe(group: &str, key: &str) -> Function {
             };
             Function::new("Browser", n, "Browser")
         }
+        Group::Browse => {
+            let n = match key {
+                "move" => "Browse".into(),
+                "move_up" => "Browse up".into(),
+                "move_down" => "Browse down".into(),
+                "step" => "Next / previous".into(),
+                "step_next" => "Next".into(),
+                "step_prev" => "Previous".into(),
+                "column" => "Column left / right".into(),
+                "column_next" => "Next column".into(),
+                "column_prev" => "Previous column".into(),
+                "enter" => "Open".into(),
+                "back" => "Back".into(),
+                "load" => "Load".into(),
+                "target" => "Browse target".into(),
+                "target_next" => "Next browse target".into(),
+                _ => match key.strip_prefix("load_deck") {
+                    Some(d) => format!("Load to deck {d}"),
+                    None => humanize(key),
+                },
+            };
+            Function::new("Browser", n, "Browser")
+        }
         Group::AutoDj => {
             let n = match key {
                 "enabled" => "Automix on".into(),
@@ -769,6 +795,10 @@ mod tests {
         assert_eq!(
             d("[Library]", "MoveVertical"),
             ("Browser", "Scroll list".into(), "Browser".into())
+        );
+        assert_eq!(
+            d("[Browse]", "load_deck2"),
+            ("Browser", "Load to deck 2".into(), "Browser".into())
         );
         assert_eq!(
             d("[Sampler3]", "cue_gotoandplay"),

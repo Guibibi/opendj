@@ -1039,6 +1039,47 @@ pub(crate) struct LibraryControls {
     /// Which pane the browse knob moves in, as Mixxx's `focused_widget`:
     /// 2 the folders, 3 the track list.
     focused_widget: ControlHandle,
+    /// The shared Browse actions of controllers browsing the library, and
+    /// of those browsing what was last clicked (the library too, until a
+    /// preset list can have the focus).
+    browse: [BrowseActions; 2],
+}
+
+/// One browse target's actions (see `opendj_controllers::browse`).
+pub(crate) struct BrowseActions {
+    /// Up (negative) or down (positive): `move`, `step` and their buttons.
+    steps: Vec<(ControlHandle, f64)>,
+    /// Columns left (negative) or right (positive).
+    columns: Vec<(ControlHandle, f64)>,
+    enter: ControlHandle,
+    back: ControlHandle,
+    load: ControlHandle,
+    load_deck: [ControlHandle; 4],
+}
+
+impl BrowseActions {
+    fn create(reg: &ControlRegistry, group: &str) -> Self {
+        let c = |k: &str| reg.free(group, k);
+        Self {
+            steps: vec![
+                (c("move"), 1.0),
+                (c("step"), 1.0),
+                (c("move_down"), 1.0),
+                (c("move_up"), -1.0),
+                (c("step_next"), 1.0),
+                (c("step_prev"), -1.0),
+            ],
+            columns: vec![
+                (c("column"), 1.0),
+                (c("column_next"), 1.0),
+                (c("column_prev"), -1.0),
+            ],
+            enter: c("enter"),
+            back: c("back"),
+            load: c("load"),
+            load_deck: std::array::from_fn(|d| c(&format!("load_deck{}", d + 1))),
+        }
+    }
 }
 
 impl LibraryControls {
@@ -1075,6 +1116,18 @@ impl LibraryControls {
             ],
             toggle_folder: playlist("ToggleSelectedSidebarItem"),
             focused_widget: lib("focused_widget"),
+            browse: {
+                use opendj_controllers::browse;
+                // What mappings bind, for the controls list; each
+                // controller sends them on to its own target's group.
+                for k in browse::keys() {
+                    reg.free(browse::GROUP, k);
+                }
+                [
+                    BrowseActions::create(reg, browse::Target::Library.group()),
+                    BrowseActions::create(reg, browse::Target::Focus.group()),
+                ]
+            },
         }
     }
 }
@@ -5049,6 +5102,9 @@ impl Browser {
             app.set_side_panel_visible(true);
             app.set_side_tab(LINKED_TAB as i32);
         }
+        for i in 0..self.lib.browse.len() {
+            self.browse_library(app, i);
+        }
         // Preserve direction: forward and backward have the same meaning as
         // Right and Left in the keyboard scopes, including leaf-to-content.
         let forward = take(&self.lib.focus[0]).round() as i32;
@@ -5234,6 +5290,78 @@ impl Browser {
         self.adopt(&[index]);
         self.engine.load_track(deck, self.library[index].clone());
         true
+    }
+
+    /// Acts on one target's Browse actions in the library: steps move in
+    /// the pane with the keys, `enter` steps right and `back` left as the
+    /// browse press and Shift+press do, columns move between rail, tree and
+    /// tracks, and only `load` and `load_deckN` load: a column or back
+    /// never replaces a playing track.
+    fn browse_library(&mut self, app: &AppWindow, which: usize) {
+        let sum = |list: &[(ControlHandle, f64)]| {
+            list.iter()
+                .map(|(c, sign)| take(c) * sign)
+                .sum::<f64>()
+                .round() as i32
+        };
+        let b = &self.lib.browse[which];
+        let steps = sum(&b.steps);
+        let columns = sum(&b.columns);
+        let enter = take(&b.enter).round() as i32;
+        let back = take(&b.back).round() as i32;
+        let load = take(&b.load) > 0.0;
+        let load_deck: Vec<bool> = b.load_deck.iter().map(|c| take(c) > 0.0).collect();
+        if steps != 0 {
+            self.navigate_browser(if steps > 0 { 1 } else { 0 }, steps.saturating_abs());
+        }
+        for _ in 0..columns.saturating_abs() {
+            let pane = app.global::<BrowserFocus>().get_pane();
+            match (pane, columns > 0) {
+                (BrowserPane::Sources, true) => self.navigate_browser(3, 1),
+                (BrowserPane::Folders, true) => app
+                    .global::<BrowserFocus>()
+                    .invoke_focus(BrowserPane::Content),
+                (BrowserPane::Content, false) => app
+                    .global::<BrowserFocus>()
+                    .invoke_focus(BrowserPane::Folders),
+                (BrowserPane::Folders, false) => app
+                    .global::<BrowserFocus>()
+                    .invoke_focus(BrowserPane::Sources),
+                _ => {}
+            }
+        }
+        for _ in 0..enter.max(0) {
+            if app.global::<BrowserFocus>().get_pane() != BrowserPane::Content {
+                self.navigate_browser(3, 1);
+            }
+        }
+        for _ in 0..back.max(0) {
+            let focus = app.global::<BrowserFocus>();
+            if focus.get_pane() == BrowserPane::Folders && !self.picked_folder_open(app) {
+                focus.invoke_focus(BrowserPane::Sources);
+            } else {
+                self.navigate_browser(2, 1);
+            }
+        }
+        if !load && !load_deck.contains(&true) {
+            return;
+        }
+        let Some(id) = usize::try_from(app.get_current_track())
+            .ok()
+            .and_then(|r| self.rows.get(r).copied().flatten())
+        else {
+            return;
+        };
+        if load {
+            self.adopt(&[id]);
+            self.load_to_free_deck(id);
+        }
+        for (d, pressed) in load_deck.into_iter().enumerate() {
+            if pressed && d < NUM_DECKS && self.playable(id) {
+                self.adopt(&[id]);
+                self.engine.load_track(d, self.library[id].clone());
+            }
+        }
     }
 
     fn load_to_free_deck(&self, id: usize) {

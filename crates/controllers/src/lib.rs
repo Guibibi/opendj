@@ -10,6 +10,7 @@
 //! the same way, with `controller.sendOutputReport` and its kin; see [`hid`].
 
 pub mod added;
+pub mod browse;
 pub mod catalog;
 mod controller;
 pub mod edit;

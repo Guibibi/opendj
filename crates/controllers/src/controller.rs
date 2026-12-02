@@ -232,6 +232,8 @@ impl Controller {
         device: Option<Rc<dyn Io>>,
     ) -> Result<Self, String> {
         let host = Rc::new(RefCell::new(Host::new(registry, name.to_string())));
+        host.borrow()
+            .start_browsing(crate::browse::Category::of(&mapping, name));
         if mapping.is_hid() {
             host.borrow_mut().hid = Some(HidLink {
                 io: device.unwrap_or_else(|| Rc::new(NoDevice)),
@@ -549,6 +551,7 @@ impl Controller {
 
     /// Runs timers, scratching, connection callbacks and LED outputs.
     pub fn poll(&mut self, now: Instant) {
+        self.host.borrow().step_browse_target();
         self.host.borrow_mut().refresh_shift();
         self.rows.shift = self.host.borrow().shift;
         self.host.borrow_mut().process_scratch(now);

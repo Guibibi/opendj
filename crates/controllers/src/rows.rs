@@ -468,6 +468,7 @@ mod tests {
             inputs: Default::default(),
             outputs: Vec::new(),
             products: Vec::new(),
+            category: None,
             variables: vec![("shift".into(), 0.0)],
         }
     }

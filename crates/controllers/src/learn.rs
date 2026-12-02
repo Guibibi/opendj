@@ -151,6 +151,7 @@ pub fn learn(
             inputs: HashMap::new(),
             outputs: Vec::new(),
             products: Vec::new(),
+            category: None,
             variables: Vec::new(),
         };
         only.inputs.insert(key, before.clone());

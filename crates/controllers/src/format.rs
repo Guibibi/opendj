@@ -270,6 +270,8 @@ pub struct ControllerInfo {
     pub ports: Vec<String>,
     /// openDJ's drawing of it: `flx4`, `xone-k2`, `twister`.
     pub layout: Option<String>,
+    /// What kind of controller it is: a [`crate::browse::Category`] slug.
+    pub category: Option<String>,
 }
 
 #[derive(Clone, Debug, Default, PartialEq)]
@@ -742,6 +744,10 @@ impl OpenDjMapping {
                     })
                     .unwrap_or_default(),
                 layout: c.get("layout").and_then(Value::as_str).map(str::to_string),
+                category: c
+                    .get("category")
+                    .and_then(Value::as_str)
+                    .map(str::to_string),
             },
             _ => ControllerInfo::default(),
         };
@@ -828,7 +834,7 @@ impl OpenDjMapping {
         put(&mut o, "author", &self.author);
         put(&mut o, "description", &self.description);
         let c = &self.controller;
-        if !c.name.is_empty() || !c.ports.is_empty() || c.layout.is_some() {
+        if !c.name.is_empty() || !c.ports.is_empty() || c.layout.is_some() || c.category.is_some() {
             let mut m = Map::new();
             put(&mut m, "name", &c.name);
             if !c.ports.is_empty() {
@@ -836,6 +842,9 @@ impl OpenDjMapping {
             }
             if let Some(l) = &c.layout {
                 m.insert("layout".into(), json!(l));
+            }
+            if let Some(cat) = &c.category {
+                m.insert("category".into(), json!(cat));
             }
             o.insert("controller".into(), Value::Object(m));
         }
@@ -1067,10 +1076,19 @@ impl OpenDjMapping {
                 inputs: Default::default(),
                 outputs: Vec::new(),
                 products: Vec::new(),
+                category: None,
                 variables: Vec::new(),
             },
         };
         m.name = self.name.clone();
+        if let Some(c) = self
+            .controller
+            .category
+            .as_deref()
+            .and_then(crate::browse::Category::from_slug)
+        {
+            m.category = Some(c);
+        }
         if !self.author.is_empty() {
             m.author = self.author.clone();
         }

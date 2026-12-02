@@ -60,7 +60,16 @@ const RELATIVE: [&str; 12] = [
 /// Whether writes to the control named `key` are steps rather than
 /// positions (a jog wheel, the browse knob): see [`RELATIVE`].
 pub(crate) fn is_relative(key: &str) -> bool {
-    RELATIVE.contains(&key)
+    RELATIVE.contains(&key) || crate::browse::RELATIVE.contains(&key)
+}
+
+/// Whether writes to `h` are steps: see [`RELATIVE`], and the browse
+/// groups' own steps ([`crate::browse::RELATIVE`]).
+fn is_relative_control(h: &ControlHandle) -> bool {
+    let key = h.key();
+    RELATIVE.contains(&key.item.as_str())
+        || (crate::browse::is_browse_group(&key.group)
+            && crate::browse::RELATIVE.contains(&key.item.as_str()))
 }
 
 /// One-shot library actions. Each press is counted, so presses arriving
@@ -89,7 +98,12 @@ const ACTIONS: [&str; 18] = [
 ];
 
 fn is_action(h: &ControlHandle) -> bool {
-    h.behavior() == Behavior::Free && ACTIONS.contains(&h.key().item.as_str())
+    let key = h.key();
+    h.behavior() == Behavior::Free
+        && (ACTIONS.contains(&key.item.as_str())
+            || (crate::browse::is_browse_group(&key.group)
+                && (crate::browse::ACTIONS.contains(&key.item.as_str())
+                    || key.item == "target_next")))
 }
 
 #[derive(Clone)]
@@ -170,7 +184,7 @@ impl Target {
                     if v > 0.0 {
                         h.set(h.get() + 1.0);
                     }
-                } else if RELATIVE.contains(&h.key().item.as_str()) {
+                } else if is_relative_control(h) {
                     h.set(h.get() + v);
                 } else if h.behavior() == Behavior::Push && v > 0.0 && h.get_bool() {
                     // Mixxx acts on every write of a push control, and
@@ -227,9 +241,7 @@ impl Target {
                         h.set(h.get() + 1.0);
                     }
                 }
-                Behavior::Free if RELATIVE.contains(&h.key().item.as_str()) => {
-                    h.set(h.get() + midi)
-                }
+                Behavior::Free if is_relative_control(h) => h.set(h.get() + midi),
                 Behavior::Free => h.set(midi / 127.0),
                 Behavior::Indicator => h.set_parameter(midi / 127.0),
             },
@@ -618,6 +630,9 @@ impl Host {
     /// to their base control; names nothing implements become free controls
     /// so scripts can still keep state in them, as they do in Mixxx.
     pub(crate) fn resolve(&self, group: &str, key: &str) -> Target {
+        if group == crate::browse::GROUP {
+            return Target::Control(self.browse_control(key));
+        }
         let group = self.layered(group);
         let group = match group.as_ref() {
             "[Main]" => "[Master]",
@@ -639,6 +654,49 @@ impl Host {
             }
         }
         Target::Control(self.registry.free(group, key))
+    }
+
+    /// `[Browse],key` for this device: its own `target` and `target_next`,
+    /// and the other keys in the group of the target it browses now.
+    fn browse_control(&self, key: &str) -> ControlHandle {
+        let own = crate::browse::device_group(&self.name);
+        if key == "target" || key == "target_next" {
+            return self.registry.free(&own, key);
+        }
+        let target = crate::browse::Target::from_value(self.registry.free(&own, "target").get())
+            .unwrap_or(crate::browse::Target::Library);
+        self.registry.free(target.group(), key)
+    }
+
+    /// Where this device's browse controls start, by its category. A
+    /// device plugged in again keeps the target it had.
+    pub(crate) fn start_browsing(&self, category: crate::browse::Category) {
+        let target = self
+            .registry
+            .free(&crate::browse::device_group(&self.name), "target");
+        if crate::browse::Target::from_value(target.get()).is_none() {
+            target.set(category.browse_target() as i32 as f64);
+        }
+    }
+
+    /// Acts on presses of this device's `[Browse],target_next`.
+    pub(crate) fn step_browse_target(&self) {
+        let own = crate::browse::device_group(&self.name);
+        let Some(next) = self.registry.get(&own, "target_next") else {
+            return;
+        };
+        let presses = next.get().round() as i64;
+        if presses <= 0 {
+            return;
+        }
+        next.set(next.get() - presses as f64);
+        let target = self.registry.free(&own, "target");
+        let mut t = crate::browse::Target::from_value(target.get())
+            .unwrap_or(crate::browse::Target::Library);
+        for _ in 0..presses % 3 {
+            t = t.next();
+        }
+        target.set(t as i32 as f64);
     }
 
     /// Where an EQ or filter knob goes while the mixer's side knobs are
@@ -1460,6 +1518,36 @@ mod tests {
         );
         reg.toggle("[Channel1]", "slip_enabled");
         Host::new(reg, name.into())
+    }
+
+    #[test]
+    fn each_controller_browses_its_own_target() {
+        use crate::browse::Category;
+        let reg = ControlRegistry::new();
+        let flx4 = Host::new(reg.clone(), "DDJ-FLX4".into());
+        let m32 = Host::new(reg.clone(), "Komplete Kontrol M32".into());
+        flx4.start_browsing(Category::Decks);
+        m32.start_browsing(Category::Keys);
+        flx4.resolve("[Browse]", "move").set_from_midi(false, 1.0);
+        m32.resolve("[Browse]", "move").set_from_midi(false, -1.0);
+        m32.resolve("[Browse]", "step_next")
+            .set_from_midi(false, 127.0);
+        assert_eq!(reg.free("[BrowseLibrary]", "move").get(), 1.0);
+        assert_eq!(reg.free("[BrowseInstrument]", "move").get(), -1.0);
+        assert_eq!(reg.free("[BrowseInstrument]", "step_next").get(), 1.0);
+        // A press steps the FLX4 alone on to the next target.
+        flx4.resolve("[Browse]", "target_next")
+            .set_from_midi(false, 127.0);
+        flx4.resolve("[Browse]", "target_next")
+            .set_from_midi(false, 0.0);
+        flx4.step_browse_target();
+        flx4.resolve("[Browse]", "column").set(1.0);
+        assert_eq!(reg.free("[BrowseInstrument]", "column").get(), 1.0);
+        assert_eq!(reg.free("[BrowseLibrary]", "column").get(), 0.0);
+        assert_eq!(m32.resolve("[Browse]", "target").get(), 2.0);
+        // Plugged in again, a device keeps its target.
+        Host::new(reg.clone(), "DDJ-FLX4".into()).start_browsing(Category::Decks);
+        assert_eq!(flx4.resolve("[Browse]", "target").get(), 2.0);
     }
 
     #[test]

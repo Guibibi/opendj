@@ -250,6 +250,9 @@ pub struct Mapping {
     /// The USB HID devices an HID mapping (`.hid.xml`) is for, from
     /// `<info><devices>`. Empty for MIDI mappings.
     pub products: Vec<crate::hid::Product>,
+    /// What kind of controller it is (`category="decks"` on
+    /// `<controller>`), when the mapping says.
+    pub category: Option<crate::browse::Category>,
 }
 
 /// Parses `0x7F`, `127` or `0177` the way Qt's `toInt(&ok, 0)` does.
@@ -391,6 +394,9 @@ impl Mapping {
             .unwrap_or_default();
 
         let controller = child(root, "controller").ok_or("no <controller> element")?;
+        let category = controller
+            .attribute("category")
+            .and_then(crate::browse::Category::from_slug);
         let mut scripts = vec![ScriptFile {
             path: dir.join(REQUIRED_SCRIPT),
             prefix: String::new(),
@@ -485,6 +491,7 @@ impl Mapping {
             outputs,
             variables: Vec::new(),
             products,
+            category,
         })
     }
 }
@@ -634,6 +641,14 @@ mod tests {
         let o = &m.outputs[0];
         assert_eq!((o.status, o.control, o.on, o.off), (0x90, 0x0B, 0x7F, 0));
         assert_eq!((o.min, o.max), (0.5, 1.0));
+        assert_eq!(m.category, None);
+        assert_eq!(
+            crate::browse::Category::of(&m, "Test Pad"),
+            crate::browse::Category::Decks
+        );
+        let pads = XML.replacen("<controller", "<controller category=\"pads\"", 1);
+        let m = Mapping::parse(&pads, Path::new("/maps")).unwrap();
+        assert_eq!(m.category, Some(crate::browse::Category::Pads));
     }
 
     #[test]
