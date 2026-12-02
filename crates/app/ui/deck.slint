@@ -2494,8 +2494,10 @@ component PadFace inherits Rectangle {
     in property <bool> off;
     in property <bool> hover;
     in property <bool> pressed;
+    // In the 2-Deck deck's flush block: square, the block's lines between.
+    in property <bool> flush;
     property <bool> narrow: root.width < 72px;
-    border-radius: Theme.pad-radius;
+    border-radius: flush ? 0px : Theme.pad-radius;
     background: pressed && !empty && !off ? Theme.control-pressed
         : lit ? Theme.pad-fill-lit
         : empty || off ? Theme.pad-fill-empty
@@ -2532,22 +2534,33 @@ component PadFxButton inherits PadFace {
     in property <PadEffect> fx;
     property <string> unit: "[EffectRack1_EffectUnit" + (deck + 6) + "]";
     property <string> slot: "[EffectRack1_EffectUnit" + (deck + 6) + "_Effect1]";
+    // HOLD: a press latches the effect on, the next press (this pad's)
+    // lets it go.
+    in property <bool> hold;
+    in property <bool> held;
+    callback hold-changed(on: bool);
     text: fx.text;
-    lit: touch.pressed;
+    lit: touch.pressed || held;
     hover: touch.has-hover;
     touch := TouchArea {
         pointer-event(e) => {
             if e.button != PointerEventButton.left && e.kind != PointerEventKind.cancel {
                 return;
             }
-            if e.kind == PointerEventKind.down {
+            if e.kind == PointerEventKind.down && hold && held {
+                Controls.set-value(Controls.resolve(slot, "enabled"), 0);
+                root.hold-changed(false);
+            } else if e.kind == PointerEventKind.down {
+                if hold {
+                    root.hold-changed(true);
+                }
                 Controls.set-value(Controls.resolve(slot, "loaded_effect"), fx.effect);
                 Controls.set-value(Controls.resolve(slot, "meta"), fx.meta);
                 Controls.set-value(Controls.resolve(unit, "mix"), 1);
                 Controls.set-value(Controls.resolve(unit, "enabled"), 1);
                 Controls.set-value(Controls.resolve(unit, "group_[Channel" + (deck + 1) + "]_enable"), 1);
                 Controls.set-value(Controls.resolve(slot, "enabled"), 1);
-            } else if e.kind == PointerEventKind.up || e.kind == PointerEventKind.cancel {
+            } else if (e.kind == PointerEventKind.up || e.kind == PointerEventKind.cancel) && !hold {
                 Controls.set-value(Controls.resolve(slot, "enabled"), 0);
             }
         }
@@ -2998,18 +3011,20 @@ component StemMixButtons inherits Rectangle {
         Controls.set-value(Controls.resolve(fxbase + "4]]", "enabled"), 0);
         Controls.set-value(Controls.resolve(fxbase + "5]]", "enabled"), 0);
     }
-    width: 89px;
+    // In the deck's flush bar: square, no box of its own.
+    in property <bool> flat;
+    width: flat ? 73px : 89px;
     height: 32px;
-    border-radius: Theme.small-radius;
-    background: Theme.pill;
-    border-width: 1px;
+    border-radius: flat ? 0px : Theme.small-radius;
+    background: flat ? transparent : Theme.pill;
+    border-width: flat ? 0px : 1px;
     border-color: Theme.n-2c2c31;
     clip: true;
     HorizontalLayout {
-        padding: 1px;
+        padding: flat ? 0px : 1px;
         // Instrumental: a music note.
         Rectangle {
-            width: 43px;
+            width: flat ? 36px : 43px;
             background: root.instrumental ? (ita.has-hover ? Theme.lit-fill-hover : Theme.lit-fill) : ita.has-hover && root.available ? Theme.pill-hover : transparent;
             property <color> ink: !root.available ? Theme.text-dim.with-alpha(0.4) : root.instrumental ? Theme.lilac-text : ita.has-hover ? Theme.text : Theme.pad-text;
             Path {
@@ -3053,7 +3068,7 @@ component StemMixButtons inherits Rectangle {
         Rectangle { width: 1px; background: Theme.n-2c2c31; }
         // Acapella: a handheld mic.
         Rectangle {
-            width: 43px;
+            width: flat ? 36px : 43px;
             background: root.acapella ? (ata.has-hover ? Theme.lit-fill-hover : Theme.lit-fill) : ata.has-hover && root.available ? Theme.pill-hover : transparent;
             Path {
                 width: 11.2px;
@@ -3099,10 +3114,12 @@ export component LoopUnit inherits Rectangle {
     property <int> out-index: Controls.resolve(group, "loop_out");
     property <bool> pending: Controls.value(Controls.resolve(group, "loop_in_pending"), Controls.tick) > 0;
     property <bool> looping: Controls.value(Controls.resolve(group, "loop_enabled"), Controls.tick) > 0;
+    // In the deck's flush bar: square, no box of its own.
+    in property <bool> flat;
     width: 136px;
-    border-radius: Theme.small-radius;
-    background: Theme.pill;
-    border-width: 1px;
+    border-radius: flat ? 0px : Theme.small-radius;
+    background: flat ? transparent : Theme.pill;
+    border-width: flat ? 0px : 1px;
     border-color: Theme.n-2c2c31;
     clip: true;
     HorizontalLayout {
@@ -3127,10 +3144,18 @@ export component PadTab inherits Rectangle {
     in property <bool> on;
     callback clicked(shift: bool);
     callback menu();
+    // Text on the block's top line, the open one underlined in lilac.
+    in property <bool> flush;
     property <bool> shift;
     height: 20px;
-    border-radius: Theme.pad-radius;
-    background: on ? Theme.tab-on : ta.has-hover ? Theme.pill-hover : transparent;
+    border-radius: flush ? 0px : Theme.pad-radius;
+    background: flush ? (ta.has-hover && !on ? Theme.pill-hover : transparent)
+        : on ? Theme.tab-on : ta.has-hover ? Theme.pill-hover : transparent;
+    if flush && on: Rectangle {
+        y: parent.height - 2px;
+        height: 2px;
+        background: Theme.accent;
+    }
     Text {
         x: 4px;
         width: parent.width - 8px;
@@ -3170,21 +3195,34 @@ component PadTabs inherits Rectangle {
     // Two pages side by side: each keeps its own four, so Shift-click and
     // the menu's "Show tabs 5–8" are off.
     in property <bool> fixed;
+    // The flush block's tabs: right over the pad columns (1px lines
+    // between), a line under them.
+    in property <bool> flush;
     property <int> menu-tab;
-    height: 24px;
+    height: flush ? 23px : 24px;
     // The pads' width: four of at most 120px with 5px between, centred.
-    property <length> grid-w: min(root.width, 4 * 120px + 15px);
-    property <length> tab-w: (grid-w - 4px - 6px) / 4;
-    Rectangle {
+    property <length> grid-w: flush ? root.width : min(root.width, 4 * 120px + 15px);
+    property <length> tab-w: flush ? (grid-w - 3px) / 4 : (grid-w - 4px - 6px) / 4;
+    if !flush: Rectangle {
         x: (root.width - grid-w) / 2;
         width: grid-w;
         border-radius: Theme.small-radius;
         background: Theme.tab-strip;
     }
+    if flush: Rectangle {
+        background: Theme.tab-strip;
+    }
+    if flush: Rectangle {
+        y: root.height - 1px;
+        height: 1px;
+        background: Theme.n-2c2c31;
+    }
     for i in 4: PadTab {
-        x: (root.width - grid-w) / 2 + 2px + i * (tab-w + 2px);
-        y: 2px;
+        x: flush ? i * (tab-w + 1px) : (root.width - grid-w) / 2 + 2px + i * (tab-w + 2px);
+        y: flush ? 0px : 2px;
         width: tab-w;
+        height: flush ? 22px : 20px;
+        flush: root.flush;
         text: names[slots[first + i]];
         on: root.selected == first + i;
         clicked(shift) => { root.selected = shift && !root.fixed ? mod(first + i + 4, 8) : first + i; }
@@ -3249,6 +3287,19 @@ component PadPage inherits VerticalLayout {
     in property <bool> fixed;
     // Beat Jump's pads at full size (1), halved or quartered.
     in property <float> jump-scale: 1;
+    // The 2-Deck deck's flush block: pads edge to edge with 1px lines.
+    in property <bool> flush;
+    // Hot cues: bank A (cues 1-8) or B (9-16).
+    in property <int> cue-bank;
+    // Pad FX: HOLD latches a pad's effect on; the one held (row * 4 + i), or -1.
+    in property <bool> hold;
+    in-out property <int> held-fx: -1;
+    changed hold => {
+        if !hold && held-fx >= 0 {
+            Controls.set-value(Controls.resolve("[EffectRack1_EffectUnit" + (deck + 6) + "_Effect1]", "enabled"), 0);
+            held-fx = -1;
+        }
+    }
     property <int> page: slots[tab];
     property <int> sampler-page: Controls.value(Controls.resolve(group, "sampler_page"), Controls.tick);
     property <color> tint: Theme.deck-color(deck);
@@ -3328,19 +3379,23 @@ component PadPage inherits VerticalLayout {
         pick(t, p) => { Controls.set-value(slot-index[t], p); }
         first: first;
         fixed: fixed;
+        flush: root.flush;
     }
     if page == 3: SamplerPanel { bank: sampler-page; vertical-stretch: 1; }
     // Pads centred under the tabs, at most 120 px wide.
     if page != 3: grid := Rectangle {
         vertical-stretch: 1;
-        property <length> gap: 5px;
+        // Flush: the block's lines show between the pads.
+        background: root.flush ? Theme.n-2c2c31 : transparent;
+        property <length> gap: root.flush ? 1px : 5px;
         // The largest a pad gets either way: square where the deck is
         // tall enough, a little wide where it is short. (Sizing them
-        // from the room would feed back into the deck's layout.)
-        property <length> cell: 64px;
-        property <length> cell-w: 120px;
+        // from the room would feed back into the deck's layout.) Flush
+        // pads fill the block.
+        property <length> cell: root.flush ? 1000px : 64px;
+        property <length> cell-w: root.flush ? 2000px : 120px;
         VerticalLayout {
-            padding-top: 6px;
+            padding-top: root.flush ? 0px : 6px;
             spacing: grid.gap;
             for row in [0, 1]: HorizontalLayout {
                 spacing: 0px;
@@ -3353,7 +3408,8 @@ component PadPage inherits VerticalLayout {
                     horizontal-stretch: 1;
                     for i in 4: HotcueCell {
                         group: group;
-                        number: row * 4 + i + 1;
+                        flush: root.flush;
+                        number: cue-bank * 8 + row * 4 + i + 1;
                         tint: Theme.hotcues[row * 4 + i];
                         horizontal-stretch: 1; min-width: 0px; preferred-width: 0px; max-width: grid.cell-w; max-height: grid.cell;
                     }
@@ -3361,12 +3417,18 @@ component PadPage inherits VerticalLayout {
                 if page == 1 || page == 6: HorizontalLayout {
                     spacing: grid.gap;
                     horizontal-stretch: 1;
-                    for i in 4: PadFxButton { deck: deck; fx: page == 1 ? pad-fx[row * 4 + i] : pad-fx2[row * 4 + i]; tint: tint; horizontal-stretch: 1; min-width: 0px; preferred-width: 0px; max-width: grid.cell-w; max-height: grid.cell; }
+                    for i in 4: PadFxButton {
+                        deck: deck; fx: page == 1 ? pad-fx[row * 4 + i] : pad-fx2[row * 4 + i]; tint: tint; flush: root.flush;
+                        hold: root.hold;
+                        held: root.held-fx == row * 4 + i;
+                        hold-changed(on) => { root.held-fx = on ? row * 4 + i : -1; }
+                        horizontal-stretch: 1; min-width: 0px; preferred-width: 0px; max-width: grid.cell-w; max-height: grid.cell; }
                 }
                 if page == 2: HorizontalLayout {
                     spacing: grid.gap;
                     horizontal-stretch: 1;
                     for i in 4: PadCell {
+                        flush: root.flush;
                         group: group;
                         // 4, 8, 16, 32 beats, halved or quartered by the
                         // size stepper under the pads.
@@ -3382,6 +3444,7 @@ component PadPage inherits VerticalLayout {
                     spacing: grid.gap;
                     horizontal-stretch: 1;
                     for i in 4: PadCell {
+                        flush: root.flush;
                         group: group;
                         key: page == 5 ? loops[row * 4 + i].key : rolls[row * 4 + i].key;
                         light-key: page == 5 ? loops[row * 4 + i].light : rolls[row * 4 + i].light;
@@ -3396,6 +3459,7 @@ component PadPage inherits VerticalLayout {
                     spacing: grid.gap;
                     horizontal-stretch: 1;
                     for i in 4: PadCell {
+                        flush: root.flush;
                         group: group;
                         key: (page == 10 ? "slicer_" : "freeze_") + (row * 4 + i + 1) + "_activate";
                         light-key: page == 10 ? "slicer_" + (row * 4 + i + 1) + "_status" : "freeze_" + (row * 4 + i + 1) + "_activate";
@@ -3408,6 +3472,7 @@ component PadPage inherits VerticalLayout {
                     spacing: grid.gap;
                     horizontal-stretch: 1;
                     for i in 4: KeyPad {
+                        flush: root.flush;
                         group: group;
                         keyboard: page == 7;
                         number: row * 4 + i + 1;
@@ -3421,6 +3486,7 @@ component PadPage inherits VerticalLayout {
                     spacing: grid.gap;
                     horizontal-stretch: 1;
                     for i in 4: StemPad {
+                        flush: root.flush;
                         deck: deck;
                         info: info;
                         stem: stem-pads[row * 4 + i].stem;
@@ -3489,6 +3555,206 @@ component PadSetting inherits HorizontalLayout {
         height: 24px;
         font-size: 11px;
         clicked => { root.set-panel(page == 9 ? 5 : 9); }
+    }
+}
+
+// A cell of the flush block's side column: a bank or the page's option,
+// lilac while on; empty and dim where the page has nothing to set.
+component SideCell inherits Rectangle {
+    in property <string> text;
+    in property <bool> on;
+    in property <string> tip;
+    callback clicked();
+    background: on ? Theme.lit-fill : ta.has-hover && text != "" ? Theme.pill-hover : Theme.tab-strip;
+    Text {
+        text: root.text;
+        color: root.on ? Theme.lilac-text : ta.has-hover ? Theme.text : Theme.text-dim;
+        font-size: 10px;
+        font-weight: 600;
+        horizontal-alignment: center;
+        vertical-alignment: center;
+    }
+    ta := TouchArea {
+        enabled: root.text != "";
+        mouse-cursor: pointer;
+        changed has-hover => {
+            if self.has-hover && root.tip != "" {
+                HoverTip.title = root.tip;
+                HoverTip.body = "";
+                HoverTip.right-aligned = false;
+                HoverTip.x = self.absolute-position.x;
+                HoverTip.y = self.absolute-position.y + self.height + 4px;
+                HoverTip.shown = true;
+            } else {
+                HoverTip.shown = false;
+            }
+        }
+        clicked => { root.clicked(); }
+    }
+}
+
+// The flush block's side column, on the pads' outer side: the corner over
+// it (Q for quantize, with ▾ for its grid; H for HOLD on Pad FX), then a
+// cell beside each row of pads: banks A and B (hot cues, sampler) or the
+// page's option (×1, Match, Roll).
+component PadSideColumn inherits VerticalLayout {
+    in property <string> group;
+    in property <int> page;
+    in-out property <int> cue-bank;
+    in-out property <float> jump-scale;
+    in-out property <bool> hold;
+    // Puts `panel` in the page's tab.
+    callback set-panel(panel: int);
+    property <int> sampler-page-index: Controls.resolve(group, "sampler_page");
+    property <int> sampler-page: Controls.value(sampler-page-index, Controls.tick);
+    property <int> quantize-index: Controls.resolve(group, "quantize");
+    property <int> beats-index: Controls.resolve(group, "quantize_beats");
+    property <bool> quantize: Controls.value(quantize-index, Controls.tick) > 0;
+    property <float> beats: Controls.value(beats-index, Controls.tick);
+    property <bool> fx-page: page == 1 || page == 6;
+    property <bool> banks: page == 0 || page == 3;
+    width: 34px;
+    spacing: 0px;
+    corner := Rectangle {
+        height: 22px;
+        background: Theme.tab-strip;
+        property <bool> on: fx-page ? hold : quantize;
+        Text {
+            x: fx-page ? 0px : 8px;
+            width: fx-page ? parent.width : 12px;
+            text: fx-page ? "H" : "Q";
+            color: corner.on ? Theme.lilac-text : Theme.text-dim;
+            font-size: 12px;
+            font-weight: 700;
+            horizontal-alignment: center;
+            vertical-alignment: center;
+        }
+        if !fx-page: Text {
+            x: 20px;
+            width: 8px;
+            text: "▾";
+            color: Theme.text-dim;
+            font-size: 8px;
+            horizontal-alignment: center;
+            vertical-alignment: center;
+        }
+        TouchArea {
+            mouse-cursor: pointer;
+            changed has-hover => {
+                if self.has-hover {
+                    HoverTip.title = fx-page ? "Hold" : "Quantize";
+                    HoverTip.body = fx-page ? "Pads latch on; press again to let go." : "Cues and loops land on the beat. ▾ for the grid.";
+                    HoverTip.right-aligned = false;
+                    HoverTip.x = self.absolute-position.x;
+                    HoverTip.y = self.absolute-position.y + self.height + 4px;
+                    HoverTip.shown = true;
+                } else {
+                    HoverTip.shown = false;
+                }
+            }
+            pointer-event(e) => {
+                if e.kind != PointerEventKind.down {
+                    return;
+                }
+                if fx-page {
+                    if e.button == PointerEventButton.left {
+                        root.hold = !root.hold;
+                    }
+                } else if e.button == PointerEventButton.right || self.mouse-x >= 19px {
+                    HoverTip.shown = false;
+                    grid-menu.show();
+                } else if e.button == PointerEventButton.left {
+                    Controls.toggle(quantize-index);
+                }
+            }
+        }
+        grid-menu := PopupWindow {
+            x: 4px;
+            y: parent.height + 3px;
+            width: 220px;
+            close-policy: close-on-click-outside;
+            Rectangle {
+                background: Theme.pill-list;
+                border-radius: 9px;
+                border-width: 1px;
+                border-color: Theme.border;
+                drop-shadow-blur: 14px;
+                drop-shadow-color: Theme.s-000000a0;
+            }
+            VerticalLayout {
+                padding: 10px;
+                spacing: 10px;
+                HorizontalLayout {
+                    Text { text: "Quantize"; color: Theme.text; font-size: 12px; vertical-alignment: center; horizontal-stretch: 1; }
+                    Switch { on: quantize; toggled => { Controls.toggle(quantize-index); } }
+                }
+                Rectangle {
+                    height: 24px;
+                    border-radius: 5px;
+                    border-width: 1px;
+                    border-color: Theme.border;
+                    clip: true;
+                    HorizontalLayout {
+                        for size in [
+                            { beats: 0.125, label: "1/8" },
+                            { beats: 0.25, label: "1/4" },
+                            { beats: 0.5, label: "1/2" },
+                            { beats: 1, label: "1" },
+                            { beats: 4, label: "4" },
+                        ]: Rectangle {
+                            property <bool> on: abs(beats - size.beats) < 0.001;
+                            horizontal-stretch: 1;
+                            background: on ? Theme.tab-on : sta.has-hover ? Theme.pill-hover : transparent;
+                            Text { text: size.label; color: on ? Theme.text : Theme.text-dim; font-size: 11px; font-weight: on ? 600 : 400; }
+                            sta := TouchArea {
+                                mouse-cursor: pointer;
+                                clicked => {
+                                    Controls.set-value(beats-index, size.beats);
+                                    Controls.set-value(quantize-index, 1);
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+    Rectangle { height: 1px; background: Theme.n-2c2c31; }
+    SideCell {
+        vertical-stretch: 1;
+        text: banks ? "A" : page == 2 ? (jump-scale == 1 ? "×1" : jump-scale == 0.5 ? "×½" : "×¼")
+            : page == 8 ? "Match" : page == 5 || page == 9 ? "Roll" : "";
+        on: page == 0 ? cue-bank == 0 : page == 3 ? sampler-page == 0 : page == 2 ? jump-scale < 1 : page == 9;
+        tip: page == 0 ? "Hot cues 1–8" : page == 3 ? "Samples 1–8" : page == 2 ? "Jump size: full, half, quarter"
+            : page == 8 ? "Match the other deck's key" : page == 5 || page == 9 ? "Loop roll" : "";
+        clicked => {
+            if page == 0 {
+                root.cue-bank = 0;
+            } else if page == 3 {
+                Controls.set-value(sampler-page-index, 0);
+            } else if page == 2 {
+                root.jump-scale = jump-scale <= 0.25 ? 1 : jump-scale / 2;
+            } else if page == 8 {
+                Controls.set-value(Controls.resolve(group, "sync_key"), 1);
+                Controls.set-value(Controls.resolve(group, "sync_key"), 0);
+            } else if page == 5 || page == 9 {
+                root.set-panel(page == 9 ? 5 : 9);
+            }
+        }
+    }
+    Rectangle { height: 1px; background: Theme.n-2c2c31; }
+    SideCell {
+        vertical-stretch: 1;
+        text: banks ? "B" : "";
+        on: page == 0 ? cue-bank == 1 : page == 3 && sampler-page == 1;
+        tip: page == 0 ? "Hot cues 9–16" : page == 3 ? "Samples 9–16" : "";
+        clicked => {
+            if page == 0 {
+                root.cue-bank = 1;
+            } else if page == 3 {
+                Controls.set-value(sampler-page-index, 1);
+            }
+        }
     }
 }
 
@@ -3599,6 +3865,18 @@ export component Pads inherits HorizontalLayout {
     property <float> jump-scale2: 1;
     // 2-Deck: the loop goes under the pads too, in the deck's bar.
     in property <bool> bar: false;
+    // 2-Deck's flush block: the pads edge to edge, the tabs on its top
+    // line, a side column on the outer side with the banks or the page's
+    // option, and a corner over it (Q, or H on Pad FX). The loop and the
+    // stems go in the deck's bar (DeckBar).
+    in property <bool> flush: false;
+    // Hot cues bank (0 = A, 1 = B) and Pad FX HOLD, page by page.
+    property <int> cue-bank: 0;
+    property <int> cue-bank2: 0;
+    property <bool> hold: false;
+    property <bool> hold2: false;
+    // A Hot cues page is open (the bar shows ✦ Auto cues).
+    out property <bool> on-hotcues: page == 0 || (two && page2 == 0);
     // The open page has a setting (Bank, ×1, Match, Roll).
     property <bool> has-setting: page == 2 || page == 3 || page == 5 || page == 8 || page == 9
         || (two && (page2 == 2 || page2 == 3 || page2 == 5 || page2 == 8 || page2 == 9));
@@ -3606,7 +3884,54 @@ export component Pads inherits HorizontalLayout {
     VerticalLayout {
         horizontal-stretch: 1;
         spacing: 0px;
-        HorizontalLayout {
+        if flush: HorizontalLayout {
+            vertical-stretch: 1;
+            spacing: 0px;
+            if !mirrored: PadSideColumn {
+                group: group; page: page; cue-bank <=> root.cue-bank; jump-scale <=> root.jump-scale; hold <=> root.hold;
+                set-panel(p) => { Controls.set-value(slot-index[tab], p); }
+            }
+            if !mirrored: Rectangle { width: 1px; background: Theme.n-2c2c31; }
+            PadPage {
+                horizontal-stretch: 1;
+                deck: deck; group: group; info: info; slots: slots; slot-index: slot-index;
+                tab <=> root.tab;
+                first: two ? 0 : (root.tab >= 4 ? 4 : 0);
+                fixed: two;
+                jump-scale: root.jump-scale;
+                flush: true;
+                cue-bank: root.cue-bank;
+                hold: root.hold;
+            }
+            if mirrored: Rectangle { width: 1px; background: Theme.n-2c2c31; }
+            if mirrored: PadSideColumn {
+                group: group; page: page; cue-bank <=> root.cue-bank; jump-scale <=> root.jump-scale; hold <=> root.hold;
+                set-panel(p) => { Controls.set-value(slot-index[tab], p); }
+            }
+            if two: Rectangle { width: 1px; background: Theme.n-2c2c31; }
+            if two && !mirrored: PadSideColumn {
+                group: group; page: page2; cue-bank <=> root.cue-bank2; jump-scale <=> root.jump-scale2; hold <=> root.hold2;
+                set-panel(p) => { Controls.set-value(slot-index[tab2], p); }
+            }
+            if two && !mirrored: Rectangle { width: 1px; background: Theme.n-2c2c31; }
+            if two: PadPage {
+                horizontal-stretch: 1;
+                deck: deck; group: group; info: info; slots: slots; slot-index: slot-index;
+                tab <=> root.tab2;
+                first: 4;
+                fixed: true;
+                jump-scale: root.jump-scale2;
+                flush: true;
+                cue-bank: root.cue-bank2;
+                hold: root.hold2;
+            }
+            if two && mirrored: Rectangle { width: 1px; background: Theme.n-2c2c31; }
+            if two && mirrored: PadSideColumn {
+                group: group; page: page2; cue-bank <=> root.cue-bank2; jump-scale <=> root.jump-scale2; hold <=> root.hold2;
+                set-panel(p) => { Controls.set-value(slot-index[tab2], p); }
+            }
+        }
+        if !flush: HorizontalLayout {
             vertical-stretch: 1;
             spacing: 24px;
             PadPage {
@@ -3638,8 +3963,8 @@ export component Pads inherits HorizontalLayout {
         // middle of the pads and the open page's setting at their right
         // edge (with two pages, each page's under its own right edge);
         // elsewhere a slim row with the setting alone.
-        if bar: Rectangle { height: 8px; }
-        if bar || has-setting: Rectangle {
+        if bar && !flush: Rectangle { height: 8px; }
+        if !flush && (bar || has-setting): Rectangle {
             height: bar ? 42px : 28px;
             // One page's width, and the pads' width in it.
             property <length> page-w: two ? (self.width - 24px) / 2 : self.width;
@@ -4212,6 +4537,8 @@ component Pitch inherits VerticalLayout {
     in property <color> tint;
     // Deck B: pitch reset goes on the fader's right, its outer side.
     in property <bool> mirrored;
+    // SYNC under the fader; off where it sits in the deck's bar.
+    in property <bool> sync: true;
     property <int> keylock-index: Controls.resolve(group, "keylock");
     // The BPM is on the jog.
     width: 66px;
@@ -4255,11 +4582,131 @@ component Pitch inherits VerticalLayout {
     Rectangle { height: 8px; }
     // A slim SYNC right under the fader, level with the middle of the
     // deck's bar (Play, CUE, the loop).
-    HorizontalLayout {
+    if sync: HorizontalLayout {
         alignment: center;
         SyncButton { group: group; tint: tint; font-size: 10px; width: 46px; height: 20px; radius: Theme.small-radius; menu-right-aligned: mirrored; tour-id: group + ",sync_enabled"; }
     }
-    Rectangle { height: 11px; }
+    if sync: Rectangle { height: 11px; }
+}
+
+// A segment of the deck's flush bar: an icon or a dot, and a label that
+// goes once the bar is narrow.
+component BarSegment inherits Rectangle {
+    in property <string> icon;
+    in property <bool> dot;
+    in property <string> text;
+    in property <bool> compact;
+    in property <bool> on;
+    in property <string> tip;
+    in property <string> tip-body;
+    callback clicked();
+    background: on ? Theme.lit-fill : ta.pressed ? Theme.control-pressed : ta.has-hover ? Theme.pill-hover : transparent;
+    property <color> ink: on ? Theme.lilac-text : ta.has-hover ? Theme.text : Theme.text-dim;
+    HorizontalLayout {
+        alignment: center;
+        spacing: 5px;
+        if dot: VerticalLayout {
+            alignment: center;
+            Rectangle { width: 7px; height: 7px; border-radius: 3.5px; background: Theme.f-ef3e6e; }
+        }
+        if icon != "": Text { text: root.icon; color: root.ink; font-size: 12px; vertical-alignment: center; }
+        if !compact: Text { text: root.text; color: root.ink; font-size: 10.5px; font-weight: 600; vertical-alignment: center; }
+    }
+    ta := TouchArea {
+        mouse-cursor: pointer;
+        changed has-hover => {
+            if self.has-hover {
+                HoverTip.title = root.tip;
+                HoverTip.body = root.tip-body;
+                HoverTip.right-aligned = false;
+                HoverTip.x = self.absolute-position.x;
+                HoverTip.y = self.absolute-position.y - 30px;
+                HoverTip.shown = true;
+            } else {
+                HoverTip.shown = false;
+            }
+        }
+        clicked => { root.clicked(); }
+    }
+}
+
+// The 2-Deck deck's bar along its foot, from the tempo column to the jog:
+// SYNC under the tempo fader, the looper, ✦ Auto cues (Hot cues only), then
+// the loop and Instrumental | Acapella on the inner side. Segments keep
+// their widths; the space between them takes the rest, and labels go when
+// it runs out. Deck B is the mirror image.
+component DeckBar inherits Rectangle {
+    in property <int> deck;
+    in property <string> group;
+    in property <DeckInfo> info;
+    in property <color> tint;
+    in property <bool> mirrored;
+    in property <bool> hotcues;
+    // The tempo column's width, so SYNC sits under the fader.
+    in property <length> sync-w: 82px;
+    property <bool> compact: root.width < 480px;
+    property <length> looper-w: compact ? 30px : 70px;
+    property <length> auto-w: compact ? 30px : 80px;
+    property <length> right-w: 136px + 1px + 73px;
+    height: 30px;
+    background: Theme.tab-strip;
+    Rectangle { y: 0px; height: 1px; background: Theme.n-2c2c31; }
+    // SYNC, the looper and Auto cues from the outer edge in.
+    SyncButton {
+        x: mirrored ? root.width - root.sync-w : 0px;
+        y: 1px;
+        width: root.sync-w;
+        height: root.height - 1px;
+        group: group;
+        tint: tint;
+        font-size: 10.5px;
+        radius: 0px;
+        menu-right-aligned: mirrored;
+        tour-id: group + ",sync_enabled";
+    }
+    Rectangle { x: mirrored ? root.width - root.sync-w - 1px : root.sync-w; y: 1px; width: 1px; background: Theme.n-2c2c31; }
+    BarSegment {
+        x: mirrored ? root.width - root.sync-w - 1px - root.looper-w : root.sync-w + 1px;
+        y: 1px;
+        width: root.looper-w;
+        height: root.height - 1px;
+        dot: true;
+        text: "Looper";
+        compact: root.compact;
+        tip: "Looper";
+        tip-body: "Record loops over the mix. (Not hooked up yet.)";
+    }
+    Rectangle { x: mirrored ? root.width - root.sync-w - 2px - root.looper-w : root.sync-w + 1px + root.looper-w; y: 1px; width: 1px; background: Theme.n-2c2c31; }
+    if hotcues: BarSegment {
+        x: mirrored ? root.width - root.sync-w - 2px - root.looper-w - root.auto-w : root.sync-w + 2px + root.looper-w;
+        y: 1px;
+        width: root.auto-w;
+        height: root.height - 1px;
+        icon: "✦";
+        text: "Auto cues";
+        compact: root.compact;
+        tip: "Auto cues";
+        tip-body: "Fill the pads from the track's phrases. (Not hooked up yet.)";
+    }
+    if hotcues: Rectangle { x: mirrored ? root.width - root.sync-w - 3px - root.looper-w - root.auto-w : root.sync-w + 2px + root.looper-w + root.auto-w; y: 1px; width: 1px; background: Theme.n-2c2c31; }
+    // The loop and the stem buttons on the inner side.
+    Rectangle { x: mirrored ? root.right-w : root.width - root.right-w - 1px; y: 1px; width: 1px; background: Theme.n-2c2c31; }
+    LoopUnit {
+        x: mirrored ? 74px : root.width - root.right-w;
+        y: 1px;
+        height: root.height - 1px;
+        flat: true;
+        group: group;
+        info: info;
+    }
+    Rectangle { x: mirrored ? 73px : root.width - 74px; y: 1px; width: 1px; background: Theme.n-2c2c31; }
+    StemMixButtons {
+        x: mirrored ? 0px : root.width - 73px;
+        y: 1px;
+        height: root.height - 1px;
+        flat: true;
+        deck: deck;
+    }
 }
 
 // Play and pause in one button showing ▶: outlined and drawn in green
@@ -9545,30 +9992,54 @@ export component Deck inherits Rectangle {
             // An instrument plugin, ready: its rack.
             if plugin && plugin-ready: InstrumentRack { x: 6px; y: 6px; width: parent.width - 12px; height: parent.height - 12px; group: group; }
             if live > 0 && !mixer-groove-shown && !(plugin && plugin-ready): LivePanel { x: mixer ? 4px : 8px; y: mixer ? 4px : 8px; width: parent.width - (mixer ? 8px : 16px); height: parent.height - (mixer ? 8px : 16px); live: mixer-keys ? 3 : live; titled: plugin; group: group; tint: tint; }
+            // The flush deck: the tempo column, the pad block and the bar
+            // under both, edge to edge with 1px lines; the jog with Play
+            // and CUE in its own section beside the mixer. 2-Deck always
+            // shows the pads (PADS is for 2-Deck Basic and 4-Deck). Two
+            // pad pages side by side once the deck is wide (about 900 px):
+            // the window's width, as the deck's own would feed back into
+            // its layout.
             if !groove && !looper && !remix && live == 0: HorizontalLayout {
-                padding: 8px;
                 spacing: 0px;
-                if !mirrored: Pitch { group: group; info: info; tint: tint; }
-                if !mirrored: Rectangle { width: 12px; }
-                // The pads with the loop and the page's setting under them,
-                // and the jog with Play and CUE under it, beside the mixer;
-                // the tempo column runs the full height outside.
-                HorizontalLayout {
+                if mirrored: VerticalLayout {
+                    padding-left: 8px;
+                    padding-right: 8px;
+                    padding-top: 6px;
+                    JogColumn { vertical-stretch: 1; group: group; info: info; tint: tint; spin: spin; mirrored: true; }
+                }
+                if mirrored: Rectangle { width: 1px; background: Theme.n-2c2c31; }
+                VerticalLayout {
                     horizontal-stretch: 1;
                     spacing: 0px;
-                    if mirrored: JogColumn { group: group; info: info; tint: tint; spin: spin; mirrored: true; }
-                    if mirrored: Rectangle { width: 12px; }
-                    // 2-Deck always shows the pads (PADS is for 2-Deck Basic and
-                    // 4-Deck).
-                    // Two pad pages side by side once the deck is wide (about
-                    // 900 px): the window's width, as the deck's own would
-                    // feed back into its layout.
-                    Pads { deck: deck; group: group; info: info; bar: true; mirrored: mirrored; two: LibraryEdit.window-width >= 2000px; horizontal-stretch: 1; }
-                    if !mirrored: Rectangle { width: 12px; }
-                    if !mirrored: JogColumn { group: group; info: info; tint: tint; spin: spin; }
+                    HorizontalLayout {
+                        vertical-stretch: 1;
+                        spacing: 0px;
+                        if !mirrored: VerticalLayout {
+                            width: 82px;
+                            padding-top: 7px;
+                            padding-bottom: 8px;
+                            alignment: stretch;
+                            HorizontalLayout { alignment: center; vertical-stretch: 1; Pitch { group: group; info: info; tint: tint; sync: false; } }
+                        }
+                        if !mirrored: Rectangle { width: 1px; background: Theme.n-2c2c31; }
+                        pads := Pads { deck: deck; group: group; info: info; flush: true; mirrored: mirrored; two: LibraryEdit.window-width >= 2000px; horizontal-stretch: 1; }
+                        if mirrored: Rectangle { width: 1px; background: Theme.n-2c2c31; }
+                        if mirrored: VerticalLayout {
+                            width: 82px;
+                            padding-top: 7px;
+                            padding-bottom: 8px;
+                            HorizontalLayout { alignment: center; vertical-stretch: 1; Pitch { group: group; info: info; tint: tint; mirrored: true; sync: false; } }
+                        }
+                    }
+                    DeckBar { deck: deck; group: group; info: info; tint: tint; mirrored: mirrored; hotcues: pads.on-hotcues; }
                 }
-                if mirrored: Rectangle { width: 12px; }
-                if mirrored: Pitch { group: group; info: info; tint: tint; mirrored: true; }
+                if !mirrored: Rectangle { width: 1px; background: Theme.n-2c2c31; }
+                if !mirrored: VerticalLayout {
+                    padding-left: 8px;
+                    padding-right: 8px;
+                    padding-top: 6px;
+                    JogColumn { vertical-stretch: 1; group: group; info: info; tint: tint; spin: spin; }
+                }
             }
         }
     }
