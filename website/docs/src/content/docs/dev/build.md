@@ -5,7 +5,7 @@ title: Build from source
 You need a recent stable Rust, CMake and a C++ compiler. On Linux you also need:
 
 ```sh
-sudo apt install cmake libfontconfig-dev libxkbcommon-dev libasound2-dev libudev-dev libclang-dev
+sudo apt install cmake libfontconfig-dev libxkbcommon-dev libasound2-dev libudev-dev libclang-dev libpipewire-0.3-dev libspa-0.2-dev libdbus-1-dev
 ```
 
 Then, from a clone of the

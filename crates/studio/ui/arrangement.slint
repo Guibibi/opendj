@@ -80,6 +80,8 @@ export struct ArrTick {
 
 export struct ArrMark {
     x: length,
+    // Room up to the next locator: a longer name is cut short.
+    room: length,
     name: string,
     index: int,
 }
@@ -289,8 +291,9 @@ export component ArrangementView inherits Rectangle {
         clip: true;
         for m in marks: Rectangle {
             x: m.x;
-            width: name.preferred-width + 14px;
+            width: min(name.preferred-width + 14px, m.room);
             height: parent.height;
+            clip: true;
             Rectangle {
                 x: 0;
                 y: 4px;
@@ -300,9 +303,11 @@ export component ArrangementView inherits Rectangle {
             }
             name := Text {
                 x: 9px;
+                width: max(0px, parent.width - 11px);
                 text: m.name;
                 color: Theme.text;
                 font-size: 11px;
+                overflow: elide;
             }
             TouchArea {
                 pointer-event(e) => {

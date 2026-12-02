@@ -427,15 +427,44 @@ pub fn is_asio(_name: &str) -> bool {
     false
 }
 
+/// What raw ALSA cards' names start with in the device lists when the
+/// system runs PipeWire: they open the card itself, past PipeWire.
+#[cfg(target_os = "linux")]
+const ALSA_PREFIX: &str = "ALSA: ";
+
+/// Whether the system's audio goes through PipeWire: its socket was there
+/// when openDJ first asked. cpal then lists PipeWire's own devices (each
+/// output by name, shared with other apps, one clock for all of them),
+/// and raw ALSA cards come second under [`ALSA_PREFIX`].
+#[cfg(target_os = "linux")]
+pub fn on_pipewire() -> bool {
+    static ON: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+    *ON.get_or_init(|| cpal::default_host().id() == cpal::HostId::PipeWire)
+}
+
+/// Whether the system's audio goes through PipeWire: only on Linux.
+#[cfg(not(target_os = "linux"))]
+pub fn on_pipewire() -> bool {
+    false
+}
+
 /// The audio systems devices are listed from, each with what its devices'
 /// names start with: Windows Audio (WASAPI) and, on Windows, ASIO drivers
-/// ("ASIO: Focusrite USB ASIO"); elsewhere only the system's own.
+/// ("ASIO: Focusrite USB ASIO"); on Linux with PipeWire, PipeWire's devices
+/// and then raw ALSA cards ("ALSA: hw:CARD=FLX4"); elsewhere only the
+/// system's own.
 fn hosts() -> Vec<(&'static str, cpal::Host)> {
     #[allow(unused_mut)]
     let mut hosts = vec![("", cpal::default_host())];
     #[cfg(windows)]
     if let Ok(asio) = cpal::host_from_id(cpal::HostId::Asio) {
         hosts.push((ASIO_PREFIX, asio));
+    }
+    #[cfg(target_os = "linux")]
+    if on_pipewire() {
+        if let Ok(alsa) = cpal::host_from_id(cpal::HostId::Alsa) {
+            hosts.push((ALSA_PREFIX, alsa));
+        }
     }
     hosts
 }
@@ -485,7 +514,8 @@ fn find_input(name: &str) -> Option<cpal::Device> {
     let found = host
         .input_devices()
         .ok()
-        .and_then(|mut list| list.find(|d| device_name(d) == own));
+        .and_then(|mut list| list.find(|d| device_name(d) == own))
+        .or_else(|| saved_before_pipewire(name, true));
     if let Some(d) = &found {
         keep(name, d);
     }
@@ -498,6 +528,39 @@ pub fn default_output_device() -> Option<String> {
         return None;
     }
     devices::default_output()
+}
+
+/// A device saved by name before openDJ used PipeWire, when its name is
+/// a raw ALSA card's: openDJ then keeps opening that card, as it did.
+/// Picking a PipeWire device in Settings › Audio moves it over.
+#[cfg(target_os = "linux")]
+fn saved_before_pipewire(name: &str, input: bool) -> Option<cpal::Device> {
+    if !on_pipewire() || name.starts_with(ALSA_PREFIX) {
+        return None;
+    }
+    let alsa = cpal::host_from_id(cpal::HostId::Alsa).ok()?;
+    let mut list = if input {
+        alsa.input_devices().ok()?
+    } else {
+        alsa.output_devices().ok()?
+    };
+    list.find(|d| device_name(d) == name)
+}
+
+#[cfg(not(target_os = "linux"))]
+fn saved_before_pipewire(_name: &str, _input: bool) -> Option<cpal::Device> {
+    None
+}
+
+/// Whether the device listed as `name` plays through PipeWire: any but a
+/// raw ALSA card, when the system runs PipeWire.
+fn through_pipewire(name: &str) -> bool {
+    #[cfg(target_os = "linux")]
+    if name.starts_with(ALSA_PREFIX) {
+        return false;
+    }
+    let _ = name;
+    on_pipewire()
 }
 
 fn no_audio() -> bool {
@@ -545,7 +608,8 @@ fn look(name: &str) -> Option<cpal::Device> {
     let found = host
         .output_devices()
         .ok()
-        .and_then(|mut list| list.find(|d| device_name(d) == own));
+        .and_then(|mut list| list.find(|d| device_name(d) == own))
+        .or_else(|| saved_before_pipewire(name, false));
     match &found {
         Some(d) => keep(name, d),
         None => forget(name),
@@ -648,19 +712,19 @@ impl Drop for Timer {
 pub(crate) struct Outputs {
     engine: Arc<Mutex<Engine>>,
     rate: f64,
-    streams: Vec<cpal::Stream>,
+    streams: Vec<Opened>,
     timer: Option<Timer>,
     /// The clock device and rate, or why there is no sound.
     pub(crate) main_status: String,
     /// Each route's state, in the setup's order: its format, or what is wrong.
     pub(crate) route_status: Vec<String>,
-    inputs: Vec<cpal::Stream>,
+    inputs: Vec<Opened>,
     /// Each open input device's channel meters (see [`Levels`]), by its
     /// name as the setup gives it.
     levels: Vec<(String, Levels)>,
     /// An input device opened only for its meters, while the input picker
     /// shows one that no input uses: its name and stream.
-    watched: Option<(String, Option<cpal::Stream>)>,
+    watched: Option<(String, Option<Opened>)>,
     /// Each input's state, by [`InputRole::index`]: its device and format,
     /// what is wrong, or empty when it has no device.
     input_status: [String; NUM_INPUTS],
@@ -901,7 +965,7 @@ impl Outputs {
     }
 
     /// Opens `device` with all its channels just for their meters.
-    fn open_meter(&mut self, device: &str) -> Option<cpal::Stream> {
+    fn open_meter(&mut self, device: &str) -> Option<Opened> {
         let dev = find_input(device)?;
         let config = input_config_wide(&dev, self.rate, 1)?;
         let channels = config.channels() as usize;
@@ -1461,12 +1525,17 @@ impl Outputs {
                 }
             },
         )?);
+        let system = if through_pipewire(&clock_name) {
+            " · PipeWire"
+        } else {
+            ""
+        };
         self.main_status = match buffer_frames(&config, buffer) {
             BufferSize::Fixed(n) => format!(
-                "{clock_name} · {khz} kHz · {n} samples ({:.1} ms)",
+                "{clock_name}{system} · {khz} kHz · {n} samples ({:.1} ms)",
                 n as f64 / self.rate * 1000.0
             ),
-            BufferSize::Default => format!("{clock_name} · {khz} kHz"),
+            BufferSize::Default => format!("{clock_name}{system} · {khz} kHz"),
         };
         for (i, note) in moved {
             self.route_status[i] = note;
@@ -1670,8 +1739,9 @@ fn input_stream(
     frames: Option<u32>,
     lost: &Arc<AtomicBool>,
     take: impl FnMut(&[f32]) + Send + 'static,
-) -> Result<cpal::Stream, String> {
+) -> Result<Opened, String> {
     let take = Arc::new(Mutex::new(take));
+    let closing = Arc::new(AtomicBool::new(false));
     let open = |size: BufferSize| {
         let take = take.clone();
         // Only this stream's callback locks it, so it never waits.
@@ -1681,7 +1751,9 @@ fn input_stream(
             }
         };
         let lost = lost.clone();
+        let closing = closing.clone();
         let error = move |err: cpal::Error| match err.kind() {
+            _ if closing.load(Ordering::Acquire) => {}
             ErrorKind::Xrun => {}
             ErrorKind::DeviceNotAvailable | ErrorKind::StreamInvalidated => {
                 lost.store(true, Ordering::Release);
@@ -1706,7 +1778,7 @@ fn input_stream(
         other => other,
     }?;
     stream.play().map_err(|e| e.to_string())?;
-    Ok(stream)
+    Ok(Opened { stream, closing })
 }
 
 fn build_input<T>(
@@ -1753,8 +1825,9 @@ fn stream(
     frames: Option<u32>,
     health: &Arc<Health>,
     fill: impl FnMut(&mut [f32]) + Send + 'static,
-) -> Result<cpal::Stream, String> {
+) -> Result<Opened, String> {
     let fill = Arc::new(Mutex::new(fill));
+    let closing = Arc::new(AtomicBool::new(false));
     let open = |size: BufferSize| {
         let fill = fill.clone();
         // Only this stream's callback locks it, so it never waits.
@@ -1764,7 +1837,12 @@ fn stream(
             }
         };
         let health = health.clone();
-        let error = move |err: cpal::Error| health.stream_error(&err);
+        let closing = closing.clone();
+        let error = move |err: cpal::Error| {
+            if !closing.load(Ordering::Acquire) {
+                health.stream_error(&err)
+            }
+        };
         match config.sample_format() {
             SampleFormat::F32 => build::<f32>(device, config, size, fill, error),
             SampleFormat::I16 => build::<i16>(device, config, size, fill, error),
@@ -1782,7 +1860,23 @@ fn stream(
         other => other,
     }?;
     stream.play().map_err(|e| e.to_string())?;
-    Ok(stream)
+    Ok(Opened { stream, closing })
+}
+
+/// An open, playing stream. Dropping it closes it, and its errors from
+/// then on are ignored: PipeWire reports a stream that openDJ closes as
+/// disconnected, which would otherwise read as the device going away.
+pub(crate) struct Opened {
+    #[allow(dead_code)] // Held to keep the stream open.
+    stream: cpal::Stream,
+    closing: Arc<AtomicBool>,
+}
+
+impl Drop for Opened {
+    fn drop(&mut self) {
+        // Before `stream` closes: fields drop after this.
+        self.closing.store(true, Ordering::Release);
+    }
 }
 
 fn build<T>(

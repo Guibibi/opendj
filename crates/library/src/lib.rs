@@ -471,6 +471,23 @@ fn mtime(path: &Path) -> i64 {
         .map_or(0, |d| d.as_secs() as i64)
 }
 
+/// How many scanned tracks one write saves: small enough that a save from
+/// the UI waiting behind it waits a moment, not seconds.
+const SYNC_BATCH: usize = 200;
+
+/// The modification time of each file track, read before a write begins:
+/// a sleeping or network drive can take seconds to answer, and the library
+/// stays locked for other writes as long as a write is open.
+fn stamps(tracks: &[Track]) -> HashMap<&Path, i64> {
+    tracks
+        .iter()
+        .filter_map(|t| match &t.source {
+            Source::File(path) => Some((path.as_path(), mtime(path))),
+            _ => None,
+        })
+        .collect()
+}
+
 fn path_text(path: &Path) -> String {
     path.to_string_lossy().into_owned()
 }
@@ -849,6 +866,15 @@ impl Library {
     /// changed.
     pub fn sync(&mut self, scanned: &[Track]) -> Result<SyncReport, Error> {
         let mut report = SyncReport::default();
+        for batch in scanned.chunks(SYNC_BATCH) {
+            self.sync_batch(batch, &mut report)?;
+        }
+        Ok(report)
+    }
+
+    /// One short write of [`Library::sync`].
+    fn sync_batch(&mut self, scanned: &[Track], report: &mut SyncReport) -> Result<(), Error> {
+        let stamps = stamps(scanned);
         let tx = self.db.transaction()?;
         {
             let mut find = tx.prepare("SELECT id, file_mtime FROM tracks WHERE path = ?1")?;
@@ -869,7 +895,7 @@ impl Library {
                     continue;
                 };
                 let p = path_text(path);
-                let stamp = mtime(path);
+                let stamp = stamps.get(path.as_path()).copied().unwrap_or(0);
                 let found: Option<(i64, i64)> = find
                     .query_row([&p], |r| Ok((r.get(0)?, r.get(1)?)))
                     .optional()?;
@@ -908,7 +934,7 @@ impl Library {
             }
         }
         tx.commit()?;
-        Ok(report)
+        Ok(())
     }
 
     /// Brings in another app's library (`source` names the app, `title` is
@@ -950,10 +976,18 @@ impl Library {
             return Ok(None);
         }
         let imported = read()?;
+        let stamps = stamps(&imported.tracks);
         let mut report = SyncReport::default();
         let tx = self.db.transaction().map_err(|e| e.to_string())?;
-        import_tracks(&tx, source, &imported.tracks, theirs_win, &mut report)
-            .map_err(|e| e.to_string())?;
+        import_tracks(
+            &tx,
+            source,
+            &imported.tracks,
+            &stamps,
+            theirs_win,
+            &mut report,
+        )
+        .map_err(|e| e.to_string())?;
         import_lists(
             &tx,
             source,
@@ -1039,6 +1073,7 @@ impl Library {
     /// library's copies in the same order. Files it has already keep their
     /// rows.
     pub fn add_files(&mut self, tracks: &[Track]) -> Result<Vec<Track>, Error> {
+        let stamps = stamps(tracks);
         let tx = self.db.transaction()?;
         let mut out = Vec::with_capacity(tracks.len());
         {
@@ -1067,7 +1102,7 @@ impl Library {
                     track.bpm,
                     track.key,
                     track.rating as i64,
-                    mtime(path),
+                    stamps.get(path.as_path()).copied().unwrap_or(0),
                     now()
                 ])?;
                 let id: i64 = find.query_row([&p], |r| r.get(0))?;
@@ -2334,6 +2369,7 @@ fn import_tracks(
     tx: &rusqlite::Transaction,
     source: &str,
     tracks: &[Track],
+    stamps: &HashMap<&Path, i64>,
     theirs_win: bool,
     report: &mut SyncReport,
 ) -> Result<(), Error> {
@@ -2428,7 +2464,12 @@ fn import_tracks(
                     (id, true)
                 }
                 None => {
-                    insert.execute(params![p, mtime(path), now(), source])?;
+                    insert.execute(params![
+                        p,
+                        stamps.get(path.as_path()).copied().unwrap_or(0),
+                        now(),
+                        source
+                    ])?;
                     report.added += 1;
                     (tx.last_insert_rowid(), false)
                 }
@@ -2872,6 +2913,17 @@ mod tests {
         lib.set_playlist_color(krate, None).unwrap();
         lib.set_playlist_icon(krate, None).unwrap();
         assert_eq!((get(&lib).color, get(&lib).icon), (None, None));
+    }
+
+    #[test]
+    fn a_big_scan_is_saved_in_short_writes() {
+        let mut lib = Library::in_memory().unwrap();
+        let scanned: Vec<Track> = (0..SYNC_BATCH * 2 + 7)
+            .map(|i| file_track(&format!("/m/{i}.mp3"), &format!("T{i}")))
+            .collect();
+        assert_eq!(lib.sync(&scanned).unwrap().added, scanned.len());
+        assert_eq!(lib.sync(&scanned).unwrap(), SyncReport::default());
+        assert_eq!(lib.tracks(|_| true).unwrap().len(), scanned.len());
     }
 
     #[test]
@@ -3672,6 +3724,7 @@ mod tests {
             &tx,
             "virtualdj",
             &[imported],
+            &HashMap::new(),
             true,
             &mut SyncReport::default(),
         )

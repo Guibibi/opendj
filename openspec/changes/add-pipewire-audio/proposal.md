@@ -15,7 +15,7 @@ On Linux the engine reaches sound cards through cpal's ALSA host only. On PipeWi
 
 ## Packaging
 
-The `pipewire` feature links `libpipewire-0.3.so.0`, calls `pw_stream_get_time_n` (PipeWire 0.3.50+) and needs 0.3.53+ headers. Release builds run on Ubuntu 22.04 (0.3.48). So the release workflow builds the PipeWire client library from source and ships it, with its modules and client config, inside the AppImage, tarball, .deb and .rpm. The Flatpak gets `--filesystem=xdg-run/pipewire-0`. A CI smoke test runs against PipeWire 0.3.48 on Ubuntu 22.04.
+The `pipewire` feature links `libpipewire-0.3.so.0`, calls `pw_stream_get_time_n` (PipeWire 0.3.50+) and needs 0.3.53+ headers. Release builds used to run on Ubuntu 22.04 (0.3.48). They now compile in a Debian 12 container (PipeWire 0.3.65, glibc 2.36), so the app links the system's `libpipewire-0.3.so.0` and nothing is bundled; Ubuntu 22.04 and Mint 21 are no longer supported. The Flatpak gets `--filesystem=xdg-run/pipewire-0`. A CI smoke test runs against PipeWire 0.3.65 in Debian 12.
 
 ## Not planned
 

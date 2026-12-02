@@ -48,8 +48,11 @@ whisper-rs = { version = "0.16", optional = true }
 [target.'cfg(unix)'.dependencies]
 libc = "0.2"
 
+# On Linux, PipeWire's own devices when the system runs PipeWire (ALSA
+# otherwise), and real-time priority asked of rtkit over D-Bus, so it works
+# without root or a limits.conf entry.
 [target.'cfg(target_os = "linux")'.dependencies]
-cpal = { version = "0.18", features = ["realtime"] }
+cpal = { version = "0.18", features = ["pipewire", "realtime-dbus"] }
 
 # Whisper on the Mac's GPU.
 [target.'cfg(target_os = "macos")'.dependencies]

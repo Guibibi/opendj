@@ -71,8 +71,23 @@ PLIST
 # Apple Distribution (no hardened runtime or timestamp needed).
 if [ -n "${APPSTORE_PROFILE:-}" ]; then
   cp "$APPSTORE_PROFILE" "$app/embedded.provisionprofile"
+  # The App Store (and TestFlight) want the app's identifier and team signed
+  # in, matching the profile's (ITMS-90886), so they are added from the
+  # profile to a copy of the entitlements. Only here: without the profile,
+  # an application identifier would stop the test build from opening.
+  profile=$(mktemp)
+  entitlements=$(mktemp)
+  security cms -D -i "$APPSTORE_PROFILE" > "$profile"
+  app_id=$(/usr/libexec/PlistBuddy -c 'Print :Entitlements:com.apple.application-identifier' "$profile")
+  team_id=$(/usr/libexec/PlistBuddy -c 'Print :Entitlements:com.apple.developer.team-identifier' "$profile")
+  cp res/macos/lite.entitlements "$entitlements"
+  /usr/libexec/PlistBuddy -c "Add :com.apple.application-identifier string $app_id" "$entitlements"
+  /usr/libexec/PlistBuddy -c "Add :com.apple.developer.team-identifier string $team_id" "$entitlements"
   codesign --force --sign "Apple Distribution" \
-    --entitlements res/macos/lite.entitlements "$bundle"
+    --entitlements "$entitlements" "$bundle"
+  rm "$profile" "$entitlements"
+  # Fail here, not in App Store Connect, if they didn't make it in.
+  codesign -d --entitlements - "$bundle" 2>/dev/null | grep -q "$app_id"
   codesign --verify --strict --verbose=2 "$bundle"
   productbuild --component "$bundle" /Applications \
     --sign "3rd Party Mac Developer Installer" dist/openDJ-Lite.pkg

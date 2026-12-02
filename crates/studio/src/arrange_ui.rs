@@ -564,6 +564,12 @@ pub fn refresh(
             .filter(|(_, l)| l.beat >= b0 - visible && l.beat <= b1)
             .map(|(i, l)| ArrMark {
                 x: x_of(l.beat),
+                // Up to the next locator, so names don't run over it.
+                room: timeline
+                    .locators
+                    .get(i + 1)
+                    .map_or(1.0e6, |n| x_of(n.beat) - x_of(l.beat) - 2.0)
+                    .max(5.0),
                 name: SharedString::from(l.name.as_str()),
                 index: i as i32,
             })

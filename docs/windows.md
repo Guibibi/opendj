@@ -92,8 +92,9 @@ files stay unsigned and CI passes as before. Until the production
 certificate is in place, Windows SmartScreen shows "Windows protected your
 PC" on first run (More info > Run anyway).
 
-Signing takes two requests per build: first `openDJ.exe` and
-`opendj-plugin-host.exe` (artifact configuration `binaries`), so the
+Signing takes two requests per build: first `openDJ.exe`,
+`opendj-plugin-host.exe` and `opendj-studio.exe` (artifact configuration
+`binaries`), so the
 portable zip and the setup carry signed copies; then the setup itself
 (artifact configuration `setup`). Both configurations are in
 `.signpath/artifact-configurations/`.

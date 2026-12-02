@@ -246,13 +246,8 @@ fn image(overview: &[OverviewSlice], in_full: bool) -> slint::Image {
 }
 
 /// [`image`] at any size: a column per pixel, each from its part of the
-/// overview. The Mixed Set Editor draws a recorded set's waveform with it.
-pub(crate) fn draw(
-    overview: &[OverviewSlice],
-    width: usize,
-    height: usize,
-    in_full: bool,
-) -> slint::Image {
+/// overview.
+fn draw(overview: &[OverviewSlice], width: usize, height: usize, in_full: bool) -> slint::Image {
     let (w, h) = (width.max(1), height.max(1));
     if overview.is_empty() {
         return slint::Image::from_rgba8(slint::SharedPixelBuffer::new(1, 1));

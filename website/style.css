@@ -297,3 +297,18 @@ td { color: var(--text-2); }
 .dl-alt { margin: 10px 0 0; color: var(--text-3); }
 @media (max-width: 900px) { .new-cards { grid-template-columns: 1fr 1fr; } }
 @media (max-width: 600px) { .new { padding: 72px 0; } .new-cards { grid-template-columns: 1fr; } .phones { gap: 12px; } .phones img { border-radius: 20px; } }
+
+/* Phone menu: the links fold behind a button under 900px. */
+.nav-toggle { display: none; width: 40px; height: 40px; border: 1px solid var(--line); border-radius: 10px; background: var(--bg-2); cursor: pointer; padding: 0; flex-direction: column; align-items: center; justify-content: center; gap: 4px; }
+.nav-toggle span { display: block; width: 18px; height: 2px; border-radius: 1px; background: var(--text); transition: transform .2s, opacity .2s; }
+.nav.open .nav-toggle span:nth-child(1) { transform: translateY(6px) rotate(45deg); }
+.nav.open .nav-toggle span:nth-child(2) { opacity: 0; }
+.nav.open .nav-toggle span:nth-child(3) { transform: translateY(-6px) rotate(-45deg); }
+@media (max-width: 900px) {
+  .nav-inner { position: relative; gap: 12px; }
+  .nav-toggle { display: inline-flex; }
+  .nav.open .nav-links { display: flex; flex-direction: column; gap: 0; position: absolute; top: 64px; left: 0; right: 0; margin: 0; padding: 8px max(5vw, 16px) 16px; background: var(--bg); border-bottom: 1px solid var(--line); }
+  .nav.open .nav-links a { padding: 12px 0; font-size: 17px; border-bottom: 1px solid var(--line); }
+  .nav.open .nav-links a:last-child { border-bottom: 0; }
+}
+@media (prefers-reduced-motion: reduce) { .nav-toggle span { transition: none; } }

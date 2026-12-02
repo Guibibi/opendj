@@ -124,8 +124,8 @@ jobs:
           # doesn't compile everything again.
           cache-on-failure: true
       - run: |
-          cargo build --release -p opendj -p opendj-plugin-host --features opendj/pd,opendj-plugin-host/pd --target aarch64-apple-darwin
-          cargo build --release -p opendj -p opendj-plugin-host --features opendj/pd,opendj-plugin-host/pd --target x86_64-apple-darwin
+          cargo build --release -p opendj -p opendj-plugin-host -p opendj-studio --features opendj/pd,opendj-plugin-host/pd --target aarch64-apple-darwin
+          cargo build --release -p opendj -p opendj-plugin-host -p opendj-studio --features opendj/pd,opendj-plugin-host/pd --target x86_64-apple-darwin
           mkdir -p dist
           lipo -create -output dist/opendj \
             target/aarch64-apple-darwin/release/opendj \
@@ -133,6 +133,9 @@ jobs:
           lipo -create -output dist/opendj-plugin-host \
             target/aarch64-apple-darwin/release/opendj-plugin-host \
             target/x86_64-apple-darwin/release/opendj-plugin-host
+          lipo -create -output dist/opendj-studio \
+            target/aarch64-apple-darwin/release/opendj-studio \
+            target/x86_64-apple-darwin/release/opendj-studio
         env:
           MACOSX_DEPLOYMENT_TARGET: "11.0"
       - name: Import signing certificate
@@ -353,16 +356,18 @@ jobs:
           exit 1
 
   linux:
-    # Built on the oldest supported Ubuntu, so the binary runs on any distro
-    # with glibc 2.35 or newer.
+    # Compiled in a Debian 12 container, so the binary runs on any distro
+    # with glibc 2.36 or newer (Debian 12+, Ubuntu 24.04+, Mint 22+, Fedora
+    # 37+). Debian 12 also has PipeWire 0.3.65, new enough for cpal's
+    # PipeWire host (needs 0.3.53 headers). Packaging runs on the host.
     needs: version
     if: needs.version.outputs.skip != 'true'
-    runs-on: ubuntu-22.04
+    runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v7
       - run: |
           sudo apt-get update
-          sudo apt-get install -y libfontconfig-dev libxkbcommon-dev libasound2-dev libudev-dev cmake libclang-dev imagemagick rpm
+          sudo apt-get install -y imagemagick rpm
       - name: Add swap
         # The runner was shut down mid-build without it: compiling the app
         # (its Slint UI is one generated module of over 800,000 lines) needs
@@ -374,9 +379,39 @@ jobs:
           sudo chmod 600 /mnt/swapfile
           sudo mkswap /mnt/swapfile
           sudo swapon /mnt/swapfile
-      - uses: dtolnay/rust-toolchain@stable
-      - uses: Swatinem/rust-cache@v2
-      - run: cargo build --release -p opendj -p opendj-plugin-host --features opendj/pd,opendj-plugin-host/pd
+      - uses: actions/cache@v4
+        with:
+          path: |
+            .cargo-home/registry
+            .cargo-home/git
+            target
+          key: linux-release-debian12-${{ hashFiles('Cargo.lock') }}
+          restore-keys: linux-release-debian12-
+      - name: Build in Debian 12
+        # The container is capped at 12 GB of memory, with the rest in swap,
+        # so the runner's own agent stays resident while rustc swaps (a run
+        # without the cap lost the runner), as ci.yml's app-build cgroup.
+        run: |
+          docker run --rm --memory 12g --memory-swap -1 -v "$PWD:/src" -w /src \
+            -e CARGO_HOME=/src/.cargo-home -e RUSTUP_HOME=/src/.rustup \
+            -e HOST_UID="$(id -u)" -e HOST_GID="$(id -g)" \
+            debian:12 bash -euc '
+              apt-get update
+              apt-get install -y --no-install-recommends build-essential pkg-config curl ca-certificates git \
+                libfontconfig-dev libxkbcommon-dev libasound2-dev libudev-dev cmake libclang-dev \
+                libpipewire-0.3-dev libspa-0.2-dev libdbus-1-dev
+              curl -fsSL https://sh.rustup.rs | sh -s -- -y --profile minimal --default-toolchain stable
+              . "$CARGO_HOME/env"
+              cargo build --release -p opendj -p opendj-plugin-host -p opendj-studio --features opendj/pd,opendj-plugin-host/pd
+              chown -R "$HOST_UID:$HOST_GID" target .cargo-home .rustup
+            '
+      - name: Check the glibc floor
+        # Fails the job if a symbol newer than Debian 12's glibc slipped in.
+        run: |
+          newest=$(objdump -T target/release/opendj target/release/opendj-plugin-host target/release/opendj-studio \
+            | grep -o 'GLIBC_[0-9.]*' | sed 's/GLIBC_//' | sort -uV | tail -1)
+          echo "newest glibc symbol: $newest"
+          [ "$(printf '%s\n2.36\n' "$newest" | sort -V | tail -1)" = 2.36 ]
       - run: scripts/bundle-linux.sh target/release/opendj "${{ needs.version.outputs.version }}"
       - uses: actions/upload-artifact@v7
         with:
@@ -392,7 +427,7 @@ jobs:
     # Releases and nightlies are signed through SignPath Foundation once the
     # SIGNPATH_API_TOKEN secret is set (docs/windows.md); without it, and on
     # pull requests, the files stay unsigned. Signing takes two requests:
-    # openDJ.exe and the plugin helper first, so the zip and the setup carry
+    # openDJ.exe, the plugin helper and openDJ Studio first, so the zip and the setup carry
     # signed copies, then the setup itself.
     needs: version
     if: needs.version.outputs.skip != 'true'
@@ -434,13 +469,13 @@ jobs:
           # A new runner image can move Visual Studio, and CMake caches in
           # target/ (whisper.cpp) would still point at the old compiler.
           key: ${{ env.IMAGE_VERSION }}
-      - run: cargo build --release -p opendj -p opendj-plugin-host --features opendj/pd,opendj-plugin-host/pd
+      - run: cargo build --release -p opendj -p opendj-plugin-host -p opendj-studio --features opendj/pd,opendj-plugin-host/pd
       - name: Collect the binaries to sign
         if: env.SIGN == 'true'
         shell: pwsh
         run: |
           New-Item -ItemType Directory -Force sign/binaries | Out-Null
-          Copy-Item target/release/opendj.exe, target/release/opendj-plugin-host.exe sign/binaries/
+          Copy-Item target/release/opendj.exe, target/release/opendj-plugin-host.exe, target/release/opendj-studio.exe sign/binaries/
       - id: unsigned-binaries
         if: env.SIGN == 'true'
         uses: actions/upload-artifact@v7

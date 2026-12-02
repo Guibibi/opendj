@@ -29,6 +29,14 @@ if [ -f "$helper" ]; then
 else
   echo "warning: no $helper, so this build can't run audio plugins" >&2
 fi
+# openDJ Studio, which opens recordings (Open in Studio), built beside it.
+studio="$(dirname "$binary")/opendj-studio"
+if [ -f "$studio" ]; then
+  cp "$studio" "$appdir/usr/bin/opendj-studio"
+  strip "$appdir/usr/bin/opendj-studio"
+else
+  echo "warning: no $studio, so this build can't open recordings in Studio" >&2
+fi
 cp -R res/controllers "$appdir/usr/share/opendj/controllers"
 # The guided tour's demo tracks, once they are in the repository.
 if [ -d res/demo ]; then cp -R res/demo "$appdir/usr/share/opendj/demo"; fi
@@ -94,7 +102,7 @@ Version: $pkgver
 Architecture: $debarch
 Maintainer: openDJ <https://github.com/openwave-studio/opendj/issues>
 Installed-Size: $(du -sk "$debroot/usr" | cut -f1)
-Depends: libc6 (>= 2.35), libstdc++6, libgcc-s1, libasound2t64 | libasound2, libfontconfig1, libudev1, libxkbcommon0
+Depends: libc6 (>= 2.36), libstdc++6, libgcc-s1, libasound2t64 | libasound2, libfontconfig1, libudev1, libxkbcommon0, libpipewire-0.3-0t64 | libpipewire-0.3-0, libdbus-1-3
 Recommends: libxkbcommon-x11-0, libwayland-client0, libx11-xcb1, libvulkan1, mesa-vulkan-drivers
 Section: sound
 Priority: optional
@@ -114,6 +122,10 @@ helper_files=
 if [ -e "$pkgroot/bin/opendj-plugin-host" ]; then
   helper_files=/usr/bin/opendj-plugin-host
 fi
+studio_files=
+if [ -e "$pkgroot/bin/opendj-studio" ]; then
+  studio_files=/usr/bin/opendj-studio
+fi
 rm -rf "$rpmtop"
 mkdir -p "$rpmtop/SPECS"
 cat > "$rpmtop/SPECS/opendj.spec" <<SPEC
@@ -123,7 +135,7 @@ Release: 1
 Summary: $summary
 License: GPL-2.0-or-later
 URL: $homepage
-Requires: libasound.so.2()(64bit), libfontconfig.so.1()(64bit), libudev.so.1()(64bit), libstdc++.so.6()(64bit), libxkbcommon.so.0()(64bit)
+Requires: libasound.so.2()(64bit), libfontconfig.so.1()(64bit), libudev.so.1()(64bit), libstdc++.so.6()(64bit), libxkbcommon.so.0()(64bit), libpipewire-0.3.so.0()(64bit), libdbus-1.so.3()(64bit)
 Recommends: libxkbcommon-x11.so.0()(64bit), libwayland-client.so.0()(64bit), libvulkan.so.1()(64bit)
 AutoReqProv: no
 
@@ -142,6 +154,7 @@ $postinst
 %files
 /usr/bin/opendj
 $helper_files
+$studio_files
 /usr/share/opendj
 /usr/share/applications/$id.desktop
 /usr/share/metainfo/$id.metainfo.xml

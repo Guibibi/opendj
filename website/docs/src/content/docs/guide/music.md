@@ -776,6 +776,15 @@ have, and the new playlist opens in your browser. If you signed in to
 Spotify before this was added, sign out and in again so openDJ may make
 playlists.
 
+Pick a session and **File › Export › YouTube Chapters…** to save its
+tracklist as chapters for a video's description, such as a set you
+streamed or filmed: one `0:00 Artist - Title` line per track, timed from
+when each was played, the first at 0:00. openDJ follows YouTube's rules:
+a track played for under 10 seconds joins the one before, and the
+message under the list's header says when a set has fewer than the three
+chapters YouTube needs. A recording picked in **Mixed Sets** gets its
+chapters from its tracklist instead, saved beside it.
+
 ### Playlist files
 
 Right-click a playlist, crate, folder, history session, album or mixed set

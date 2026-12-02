@@ -14,7 +14,7 @@ use super::{file_path, Browser, MIXED_SETS};
 use crate::{AppWindow, FilesUi};
 
 /// Transitions this long or longer are saved as pair mixes.
-pub(super) const PAIR_MIN_BARS: f64 = 4.0;
+const PAIR_MIN_BARS: f64 = 4.0;
 /// A session's recording may start up to an hour before its first play.
 const SESSION_LEAD: i64 = 3600;
 
@@ -27,14 +27,14 @@ impl Browser {
         let w = with.clone();
         files.on_open_in_studio(move |row| {
             w(&|b| match b.recording_row(row as usize) {
-                Some((path, ..)) => b.open_in_studio(&path),
+                Some(path) => b.open_in_studio(&path),
                 None => b.alert("Pick a recording in Mixed Sets first."),
             })
         });
         let w = with.clone();
         files.on_save_pair_mixes(move |row| {
             w(&|b| match b.recording_row(row as usize) {
-                Some((path, ..)) => b.save_pair_mixes_of(&path),
+                Some(path) => b.save_pair_mixes_of(&path),
                 None => b.alert("Pick a recording in Mixed Sets first."),
             })
         });
@@ -42,7 +42,7 @@ impl Browser {
         app.global::<crate::LibraryEdit>()
             .on_open_session_in_studio(move |row| {
                 w(&|b| match b.session_recording(row as usize) {
-                    Some((path, ..)) => b.open_in_studio(&path),
+                    Some(path) => b.open_in_studio(&path),
                     None => b.alert("No recording of this session in Mixed Sets."),
                 })
             });
@@ -54,25 +54,19 @@ impl Browser {
         }
     }
 
-    /// The recording at a row of Mixed Sets: its first file, title and
-    /// artist.
-    pub(super) fn recording_row(&self, row: usize) -> Option<(PathBuf, String, String)> {
+    /// The recording at a row of Mixed Sets: its first file.
+    pub(super) fn recording_row(&self, row: usize) -> Option<PathBuf> {
         if self.tree != MIXED_SETS {
             return None;
         }
         let i = self.rows.get(row).copied().flatten()?;
-        let t = &self.library[i];
-        Some((
-            file_path(t)?.to_path_buf(),
-            t.title.clone(),
-            t.artist.clone(),
-        ))
+        file_path(&self.library[i]).map(Path::to_path_buf)
     }
 
     /// The recording made during the History session at a row of the
     /// tree: the one in Mixed Sets that started closest to the session's
     /// first play, from an hour before it to its last.
-    pub(super) fn session_recording(&self, row: usize) -> Option<(PathBuf, String, String)> {
+    pub(super) fn session_recording(&self, row: usize) -> Option<PathBuf> {
         let &node = self.visible_nodes.get(row)?;
         let super::Contents::Playlist(id) = self.nodes[node].contents else {
             return None;
@@ -101,13 +95,7 @@ impl Browser {
                     .then(|| ((started - first).abs(), t))
             })
             .min_by_key(|(gap, _)| *gap)
-            .and_then(|(_, t)| {
-                Some((
-                    file_path(t)?.to_path_buf(),
-                    t.title.clone(),
-                    t.artist.clone(),
-                ))
-            })
+            .and_then(|(_, t)| file_path(t).map(Path::to_path_buf))
     }
 
     /// Opens the recording in openDJ Studio, which sits beside openDJ.
@@ -188,7 +176,7 @@ fn studio_exe() -> Option<PathBuf> {
 
 /// When a recording started (Unix seconds): from its log's header, else
 /// from its name ("openDJ 2026-11-16 20.00…").
-pub(super) fn recording_started(audio: &Path) -> Option<i64> {
+fn recording_started(audio: &Path) -> Option<i64> {
     use std::io::BufRead;
     let (log, _) = opendj_engine::set_timeline::log_paths(audio);
     if let Ok(f) = std::fs::File::open(&log) {
@@ -213,10 +201,32 @@ pub(super) fn recording_started(audio: &Path) -> Option<i64> {
 }
 
 /// The recording's name without its extension or " (part N)".
-pub(super) fn recording_stem(audio: &Path) -> String {
+fn recording_stem(audio: &Path) -> String {
     let (log, _) = opendj_engine::set_timeline::log_paths(audio);
     let name = log.file_name().unwrap_or_default().to_string_lossy();
     name.strip_suffix(".controls.jsonl")
         .unwrap_or(&name)
         .to_string()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn recordings_are_dated_by_their_log_or_name() {
+        let dir = std::env::temp_dir().join(format!("opendj-set-started-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let logged = dir.join("openDJ 2026-11-15 22.14.wav");
+        std::fs::write(
+            dir.join("openDJ 2026-11-15 22.14.controls.jsonl"),
+            "{\"opendj_recording\":1,\"started\":\"2026-11-16T06:14:00+00:00\"}\n",
+        )
+        .unwrap();
+        assert_eq!(recording_started(&logged), Some(1_794_809_640));
+        let named = dir.join("openDJ 2026-11-14 21.00.flac");
+        assert!(recording_started(&named).is_some());
+        assert_eq!(recording_started(&dir.join("Some Mix.mp3")), None);
+        let _ = std::fs::remove_dir_all(&dir);
+    }
 }
