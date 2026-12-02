@@ -20,9 +20,13 @@ pub const SNAPS: [(&str, f64); 5] = [
     ("8 Bars", 32.0),
 ];
 
-/// A track's clip row and each lane's height, in pixels.
+/// A track's clip row and each lane's height, in pixels, at the least:
+/// a few tracks grow (up to `GROW` times) to fill the view's height.
 const CLIP_H: f32 = 64.0;
 const LANE_H: f32 = 30.0;
+const GROW: f32 = 2.2;
+/// Room kept below the last track, for the note on dropping files.
+const BELOW: f32 = 70.0;
 /// The clip's title bar.
 const TITLE_H: f32 = 15.0;
 
@@ -31,6 +35,12 @@ pub struct View {
     pub selected: Option<(usize, usize)>,
     pub folded: HashSet<usize>,
     pub snap: usize,
+    /// The view pages along with the song while it plays, until the view
+    /// is scrolled by hand.
+    pub follow: bool,
+    /// Where the view started when it was last drawn, and whether the song
+    /// was playing then: to tell a scroll by hand.
+    shown: (f32, bool),
     drawn: Option<Drawn>,
 }
 
@@ -47,6 +57,7 @@ struct Drawn {
     snap: usize,
     tracks: usize,
     off: u64,
+    height: i32,
 }
 
 impl Default for View {
@@ -55,6 +66,8 @@ impl Default for View {
             selected: None,
             folded: HashSet::new(),
             snap: 3,
+            follow: true,
+            shown: (0.0, false),
             drawn: None,
         }
     }
@@ -119,10 +132,21 @@ fn lane_name(c: &Controls, track: usize, target: Target) -> String {
     }
 }
 
-fn lane_value(target: Target, v: f32) -> String {
+fn lane_value(c: &Controls, track: usize, target: Target, v: f32) -> String {
     match target {
         Target::Volume => fader_text(v),
         Target::Pan => opendj_studio_engine::control::pan_text(v),
+        // A device's setting, as its knob reads it.
+        Target::Device { device, index } => c
+            .builtin(track, device)
+            .and_then(|s| s.params().get(index).cloned())
+            .map_or_else(
+                || format!("{v:.2}"),
+                |mut p| {
+                    p.value = v;
+                    p.text()
+                },
+            ),
         _ => format!("{:.0}%", v * 100.0),
     }
 }
@@ -338,13 +362,33 @@ pub fn refresh(
     let ppb = w.get_arr_ppb().max(0.05);
     let width = w.get_arr_timeline_width().max(1.0);
     let mut start = w.get_arr_view_start().max(0.0);
-    // Follow the song while it plays.
+    // Follow the song while it plays. A scroll by hand stops that until
+    // the playhead comes back into view, the song is located, or played
+    // again.
     let visible = width as f64 / ppb as f64;
-    if playing && (playhead > start as f64 + visible * 0.97 || playhead < start as f64) {
+    let in_view = playhead >= start as f64 && playhead <= start as f64 + visible * 0.97;
+    if playing && v.shown.1 && (start - v.shown.0).abs() > 1e-4 {
+        v.follow = false;
+    }
+    if !playing || (!v.follow && in_view && playhead <= start as f64 + visible * 0.5) {
+        v.follow = true;
+    }
+    if playing && v.follow && !in_view {
         start = (playhead - visible * 0.05).max(0.0) as f32;
         w.set_arr_view_start(start);
     }
     let scale = w.window().scale_factor().max(1.0);
+    // On whole screen pixels of the song, so each pixel column of a
+    // waveform always covers the same stretch: a view moved by an odd
+    // amount (dragging the overview) otherwise redraws every peak a little
+    // differently, and the waveforms shimmer.
+    let px = (ppb * scale) as f64;
+    let snapped = ((start as f64 * px).round() / px) as f32;
+    if snapped != start {
+        start = snapped;
+        w.set_arr_view_start(start);
+    }
+    v.shown = (start, playing);
     let tracks_model = w.get_tracks();
     let n = tracks_model.row_count();
     let now = Drawn {
@@ -362,6 +406,7 @@ pub fn refresh(
             .fold(0, |a, b| a | b),
         snap: v.snap,
         tracks: n,
+        height: w.get_arr_body_height().round() as i32,
         off: (0..n)
             .filter(|&t| !following(t))
             .fold(0, |a, t| a | 1u64 << (t % 64)),
@@ -385,6 +430,19 @@ pub fn refresh(
     let mut clips = Vec::new();
     let mut lanes_out = Vec::new();
     let mut overview = Vec::with_capacity(n);
+    // The heights: grown to fill the view when the tracks are few.
+    let natural: f32 = (0..n)
+        .map(|t| {
+            let lanes = if v.folded.contains(&t) {
+                0
+            } else {
+                moving(&c.automation(t)).len()
+            };
+            CLIP_H + lanes as f32 * LANE_H
+        })
+        .sum();
+    let grow = ((w.get_arr_body_height() - BELOW) / natural.max(1.0)).clamp(1.0, GROW);
+    let (clip_h, lane_h) = ((CLIP_H * grow).floor(), (LANE_H * grow).floor());
     let mut y = 0.0f32;
     for t in 0..n {
         let td: TrackData = tracks_model.row_data(t).unwrap_or_default();
@@ -396,7 +454,7 @@ pub fn refresh(
         let lanes_h = if folded {
             0.0
         } else {
-            shown.len() as f32 * LANE_H
+            shown.len() as f32 * lane_h
         };
         let off = !following(t);
         for (i, p) in placed.iter().enumerate() {
@@ -409,7 +467,7 @@ pub fn refresh(
             let vx1 = (width - x).min(cw).max(vx0);
             let (pw, ph) = (
                 ((vx1 - vx0) * scale).round() as usize,
-                ((CLIP_H - 2.0 - TITLE_H) * scale) as usize,
+                ((clip_h - 2.0 - TITLE_H) * scale) as usize,
             );
             let wave = if pw > 0 {
                 draw_clip(
@@ -430,7 +488,7 @@ pub fn refresh(
                 x,
                 w: cw,
                 y: y + 1.0,
-                h: CLIP_H - 2.0,
+                h: clip_h - 2.0,
                 name: p.clip.name.as_str().into(),
                 color: td.color,
                 wave,
@@ -449,15 +507,15 @@ pub fn refresh(
         }
         if !folded {
             for (k, lane) in shown.iter().enumerate() {
-                let ly = y + CLIP_H + k as f32 * LANE_H;
-                let (pw, ph) = ((width * scale) as usize, (LANE_H * scale) as usize);
+                let ly = y + clip_h + k as f32 * lane_h;
+                let (pw, ph) = ((width * scale) as usize, (lane_h * scale) as usize);
                 let value = lane.value_at(playhead).unwrap_or(0.0);
                 lanes_out.push(ArrLane {
                     track: t as i32,
                     y: ly,
-                    h: LANE_H,
+                    h: lane_h,
                     name: lane_name(c, t, lane.target).into(),
-                    value: lane_value(lane.target, value).into(),
+                    value: lane_value(c, t, lane.target, value).into(),
                     color: td.color,
                     curve: draw_lane(&lane.points, b0, 1.0 / (ppb * scale as f64), pw, ph, color),
                 });
@@ -466,8 +524,8 @@ pub fn refresh(
         rows.push(ArrTrack {
             index: t as i32,
             y,
-            h: CLIP_H + lanes_h,
-            clip_h: CLIP_H,
+            h: clip_h + lanes_h,
+            clip_h,
             name: td.name.clone(),
             color: td.color,
             muted: td.muted,
@@ -480,7 +538,7 @@ pub fn refresh(
             off,
         });
         overview.push((placed, color));
-        y += CLIP_H + lanes_h;
+        y += clip_h + lanes_h;
     }
 
     let song = c
@@ -506,6 +564,12 @@ pub fn refresh(
             .filter(|(_, l)| l.beat >= b0 - visible && l.beat <= b1)
             .map(|(i, l)| ArrMark {
                 x: x_of(l.beat),
+                // Up to the next locator, so names don't run over it.
+                room: timeline
+                    .locators
+                    .get(i + 1)
+                    .map_or(1.0e6, |n| x_of(n.beat) - x_of(l.beat) - 2.0)
+                    .max(5.0),
                 name: SharedString::from(l.name.as_str()),
                 index: i as i32,
             })
@@ -605,6 +669,19 @@ pub fn delete(c: &Controls, track: usize, index: usize, close_gap: bool) {
     let Some(p) = c.arrangement(track).get(index).cloned() else {
         return;
     };
+    // A song in a mixed set: out of the tracklist, the songs after it
+    // laid out again (taking the time out of every track would cut into
+    // the song it overlaps).
+    if close_gap {
+        let songs = c.songs();
+        if let Some(at) = songs
+            .iter()
+            .position(|(e, _)| e.track == track && e.index == index)
+        {
+            c.edit_tracklist(opendj_studio_engine::tracklist::Edit::Remove { at });
+            return;
+        }
+    }
     c.edit_arrangements(|tracks, timeline| {
         if close_gap {
             let mut all: Vec<(&mut Vec<Placed>, &mut Vec<Lane>)> = tracks

@@ -2,6 +2,7 @@
 // and MIC (the microphone and auxiliary inputs and the microphone's
 // effects). Both close on a click outside them.
 import { Theme, EdgeLine } from "theme.slint";
+import { Edition } from "edition.slint";
 import { Caption, Controls, ControlButton, CueHeadphones, PickupGhost, VuMeter } from "controls.slint";
 import { EffectList, FxSlot } from "deck.slint";
 import { AudioSettings, Knob } from "mixer.slint";
@@ -181,25 +182,27 @@ component LeaderRow inherits VerticalLayout {
             HorizontalLayout {
                 padding: 2px;
                 spacing: 2px;
-                for name[i] in ["Deck", "Link", "Clock"]: Rectangle {
+                // openDJ Lite has no Link (see LinkRow).
+                for seg in Edition.lite ? [{ name: "Deck", i: 0 }, { name: "Clock", i: 2 }]
+                    : [{ name: "Deck", i: 0 }, { name: "Link", i: 1 }, { name: "Clock", i: 2 }]: Rectangle {
                     border-radius: Theme.radius - 2px;
-                    background: i == source ? Theme.n-3a3a3d : seg-ta.has-hover ? Theme.n-222225 : transparent;
+                    background: seg.i == source ? Theme.n-3a3a3d : seg-ta.has-hover ? Theme.n-222225 : transparent;
                     HorizontalLayout {
                         padding-left: 8px;
                         padding-right: 8px;
                         Text {
-                            text: name;
-                            color: i == source ? Theme.text : Theme.text-dim;
+                            text: seg.name;
+                            color: seg.i == source ? Theme.text : Theme.text-dim;
                             font-size: 11px;
-                            font-weight: i == source ? 600 : 400;
+                            font-weight: seg.i == source ? 600 : 400;
                             vertical-alignment: center;
                         }
                     }
                     seg-ta := TouchArea {
                         mouse-cursor: pointer;
                         clicked => {
-                            Controls.set-value(source-index, i);
-                            if i == 1 && !link-on {
+                            Controls.set-value(source-index, seg.i);
+                            if seg.i == 1 && !link-on {
                                 Controls.set-value(link-index, 1);
                             }
                         }
@@ -484,7 +487,8 @@ export component MasterPanel inherits PopupWindow {
             }
         }
         EdgeLine { line-color: Theme.border; }
-        LinkRow { }
+        // No Ableton Link in openDJ Lite (its licence).
+        if !Edition.lite: LinkRow { }
         ClockRow { }
         LeaderRow { }
         PanelLink {

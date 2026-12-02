@@ -1,0 +1,6 @@
+// Which edition this build is (crates/app/src/edition.rs): the app sets
+// `lite` in openDJ Lite, the Mac App Store build, which leaves out what the
+// sandbox can't run.
+export global Edition {
+    in property <bool> lite: false;
+}

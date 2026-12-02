@@ -13,6 +13,7 @@
 // (`separation::GPU_MODEL`) goes deeper than the default 128.
 #![recursion_limit = "256"]
 
+mod ablink;
 pub mod analysis;
 pub mod arp;
 mod auto_trim;
@@ -112,8 +113,8 @@ pub mod remix {
 pub use gridfit::GridMode;
 pub use output::{
     channel_names, deck_outputs_split, default_output_device, devices_generation, devices_scanning,
-    input_devices, is_asio, output_devices, rescan_devices, scan_devices, AudioSetup, DeviceScan,
-    InputRole, InputRoute, OutputDevice, Role, Route, BUFFER_SIZES, SAMPLE_RATES,
+    input_devices, is_asio, on_pipewire, output_devices, rescan_devices, scan_devices, AudioSetup,
+    DeviceScan, InputRole, InputRoute, OutputDevice, Role, Route, BUFFER_SIZES, SAMPLE_RATES,
 };
 pub use recorder::{RecordFormat, RecordSettings, Recorder};
 pub use synth::sample_library;
@@ -756,6 +757,7 @@ impl AudioEngine {
             return false;
         }
         self.recorder.track_loaded(deck, &track);
+        self.prepare_hq_stems_auto(&track, true);
         let _ = self.requests.send(loader::LoadRequest { deck, track });
         true
     }
@@ -859,6 +861,21 @@ impl AudioEngine {
     /// [`stems::separate`]); when they are ready, they take over on any deck
     /// the track is loaded on. Check on it with [`stems::separation`].
     pub fn prepare_hq_stems(&self, track: &Track) {
+        self.prepare_hq(track, false);
+    }
+
+    /// Prepares high-quality stems for `track` the way loading and Analyze
+    /// Track do when Settings › Analysis › High quality stems is on (see
+    /// [`separation::hq_auto`]): nothing when it is off, and nothing for
+    /// recordings over an hour (mixed sets). `first` puts it ahead of the
+    /// separations waiting (a track just loaded on a deck).
+    pub fn prepare_hq_stems_auto(&self, track: &Track, first: bool) {
+        if separation::hq_auto() && track.duration <= MAX_AUTO_HQ_SECONDS {
+            self.prepare_hq(track, first);
+        }
+    }
+
+    fn prepare_hq(&self, track: &Track, first: bool) {
         let Source::File(path) = &track.source else {
             return;
         };
@@ -894,7 +911,12 @@ impl AudioEngine {
                 live.into_iter().map(|(_, a, at)| (a, at)).collect()
             }
         };
-        stems::separate(path, live, move |result| {
+        let separate = if first {
+            stems::separate_first
+        } else {
+            stems::separate
+        };
+        separate(path, live, move |result| {
             let source = match result {
                 Ok(s) => s,
                 Err(e) => {
@@ -929,6 +951,10 @@ impl AudioEngine {
         self.output.borrow().route_status.clone()
     }
 }
+
+/// The longest track loading or Analyze Track separates into high-quality
+/// stems unasked: an hour. Longer ones are mixed sets.
+const MAX_AUTO_HQ_SECONDS: f64 = 3600.0;
 
 /// The files of `tracks`.
 fn loaded_paths(tracks: &[Arc<Track>]) -> Vec<std::path::PathBuf> {

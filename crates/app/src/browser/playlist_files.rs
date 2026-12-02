@@ -188,6 +188,7 @@ impl Browser {
         while let Ok(path) = self.playlist_files.import_rx.try_recv() {
             self.import_playlist_file(&path);
         }
+        self.poll_youtube_chapters();
     }
 
     /// Makes a playlist from the file at `path`: tracks the collection has

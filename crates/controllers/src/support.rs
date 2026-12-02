@@ -87,7 +87,8 @@ mod tests {
                 None => assert_eq!(c.status, Status::Planned, "{}", c.name),
             }
         }
-        assert_eq!(status("Pioneer-DDJ-400.midi.xml"), Some(Status::Beta));
+        assert_eq!(status("Pioneer-DDJ-400.midi.xml"), Some(Status::Supported));
+        assert_eq!(status("Numark V7.midi.xml"), Some(Status::Beta));
         assert_eq!(status("Akai MPD24.midi.xml"), None);
     }
 

@@ -6,10 +6,10 @@ Where openDJ runs and how it is built and shipped: macOS and Linux, the release 
 ## Requirements
 
 ### Requirement: Supported platforms
-openDJ SHALL run on macOS 11+ (Apple Silicon and Intel) and Linux x86_64 with glibc 2.35+, ALSA and Vulkan. Windows SHALL NOT be supported before v2.0.
+openDJ SHALL run on macOS 11+ (Apple Silicon and Intel) and Linux x86_64 with glibc 2.36+, ALSA and Vulkan. Windows SHALL NOT be supported before v2.0.
 
 #### Scenario: Linux
-- **WHEN** the AppImage runs on Ubuntu 22.04
+- **WHEN** the AppImage runs on Debian 12 or Ubuntu 24.04
 - **THEN** openDJ starts
 
 ### Requirement: Release builds

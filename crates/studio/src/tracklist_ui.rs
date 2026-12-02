@@ -24,6 +24,10 @@ pub struct Panel {
     pub genre: Option<String>,
     /// The collection's songs listed now, by their place in it.
     shown: Vec<usize>,
+    /// The songs selected, by their place in the collection, and the one
+    /// a Shift-click runs from.
+    picked: Vec<usize>,
+    anchor: Option<usize>,
     drawn: Option<Drawn>,
 }
 
@@ -34,6 +38,7 @@ struct Drawn {
     tempo: u64,
     selected: Option<(usize, usize)>,
     filter: (String, bool, bool, Option<String>),
+    picked: Vec<usize>,
 }
 
 impl Panel {
@@ -74,6 +79,7 @@ pub fn refresh(w: &AppWindow, c: &Controls, v: &View, p: &mut Panel, tempo: f64)
         tempo: tempo.to_bits(),
         selected: v.selected,
         filter: p.filter_key(),
+        picked: p.picked.clone(),
     };
     if p.drawn.as_ref() == Some(&drawn) {
         return;
@@ -232,10 +238,86 @@ pub fn refresh(w: &AppWindow, c: &Controls, v: &View, p: &mut Panel, tempo: f64)
                 bpm: bpm_text(s.bpm).into(),
                 key: s.key_text().into(),
                 length: arrange_ui::clock(s.duration).into(),
+                selected: p.picked.contains(&i),
             }
         })
         .collect();
     sync(w.get_col_songs(), col, |m| w.set_col_songs(m));
+    w.set_col_picked_count(p.picked.len() as i32);
+}
+
+/// A Collection row pressed: Cmd/Ctrl-click adds or takes it out of the
+/// selection, Shift-click selects the run from the last one clicked, and a
+/// plain press on a row not selected selects only it (on one that is, the
+/// selection stays, so it can be dragged).
+pub fn press(p: &mut Panel, row: usize, toggle: bool, run: bool) {
+    let Some(&i) = p.shown.get(row) else { return };
+    if toggle {
+        match p.picked.iter().position(|&k| k == i) {
+            Some(at) => {
+                p.picked.remove(at);
+            }
+            None => p.picked.push(i),
+        }
+        p.anchor = Some(i);
+    } else if run {
+        let from = p
+            .anchor
+            .and_then(|a| p.shown.iter().position(|&k| k == a))
+            .unwrap_or(row);
+        let (a, b) = (from.min(row), from.max(row));
+        p.picked = p.shown[a..=b].to_vec();
+    } else if !p.picked.contains(&i) {
+        p.picked = vec![i];
+        p.anchor = Some(i);
+    }
+}
+
+/// A plain click let go without dragging: only that row selected.
+pub fn pick(p: &mut Panel, row: usize) {
+    if let Some(&i) = p.shown.get(row) {
+        p.picked = vec![i];
+        p.anchor = Some(i);
+    }
+}
+
+/// The songs a press on `row` takes along: the selection, in the
+/// collection's order, when the row is in it; else just that row.
+fn songs_for(p: &Panel, row: usize) -> Vec<Song> {
+    let Some(&i) = p.shown.get(row) else {
+        return Vec::new();
+    };
+    let Some(all) = collection::songs() else {
+        return Vec::new();
+    };
+    let mut picked = if p.picked.contains(&i) {
+        p.picked.clone()
+    } else {
+        vec![i]
+    };
+    picked.sort_unstable();
+    picked
+        .into_iter()
+        .filter_map(|k| all.list.get(k).cloned())
+        .collect()
+}
+
+/// A Collection row double-clicked: it, or the selection it's in, added to
+/// the end of the Tracklist.
+pub fn double_clicked(
+    w: &AppWindow,
+    c: &Arc<Controls>,
+    p: &Panel,
+    row: usize,
+    tempo: f64,
+    playing: bool,
+) {
+    let songs = songs_for(p, row);
+    if songs.is_empty() {
+        return;
+    }
+    let at = c.songs().len();
+    add(w, c, songs, at, false, tempo, playing);
 }
 
 /// Puts `rows` in the model in place, so a press on a row survives.
@@ -253,15 +335,25 @@ fn sync<T: Clone + PartialEq + 'static>(model: ModelRc<T>, rows: Vec<T>, set: im
     set(ModelRc::new(VecModel::from(rows)));
 }
 
-/// A Tracklist row clicked: its clip selected, the playhead and the view
-/// on it.
-pub fn select_row(w: &AppWindow, c: &Controls, v: &mut View, row: usize) {
+/// A Tracklist row clicked: its clip selected, the view left where it is.
+pub fn select_row(c: &Controls, v: &mut View, row: usize) {
+    let Some((e, _)) = c.songs().into_iter().nth(row) else {
+        return;
+    };
+    v.selected = Some((e.track, e.index));
+    v.dirty();
+}
+
+/// A Tracklist row double-clicked: the playhead to the song's start, the
+/// view left where it is.
+pub fn locate_row(c: &Controls, v: &mut View, row: usize) {
     let Some((e, _)) = c.songs().into_iter().nth(row) else {
         return;
     };
     v.selected = Some((e.track, e.index));
     c.locate(e.start);
-    w.set_arr_view_start((e.start - 8.0).max(0.0) as f32);
+    // Not followed off screen either: the view moves only when asked.
+    v.follow = false;
     v.dirty();
 }
 
@@ -272,7 +364,7 @@ enum Drop {
         to: usize,
     },
     Add {
-        song: Box<Song>,
+        songs: Vec<Song>,
         at: usize,
         swap: bool,
     },
@@ -289,10 +381,9 @@ pub fn dropped(w: &AppWindow, c: &Arc<Controls>, p: &Panel, tempo: f64, playing:
             _ => None,
         }
     } else {
-        let song = usize::try_from(d.get_song())
-            .ok()
-            .and_then(|i| p.shown.get(i))
-            .and_then(|&i| collection::songs().and_then(|s| s.list.get(i).cloned()));
+        let songs = usize::try_from(d.get_song())
+            .map(|row| songs_for(p, row))
+            .unwrap_or_default();
         let at = match mode {
             1 | 2 => usize::try_from(place).ok(),
             3 => {
@@ -302,8 +393,8 @@ pub fn dropped(w: &AppWindow, c: &Arc<Controls>, p: &Panel, tempo: f64, playing:
             }
             _ => None,
         };
-        song.zip(at).map(|(song, at)| Drop::Add {
-            song: Box::new(song),
+        at.filter(|_| !songs.is_empty()).map(|at| Drop::Add {
+            songs,
             at,
             swap: mode != 1,
         })
@@ -314,39 +405,71 @@ pub fn dropped(w: &AppWindow, c: &Arc<Controls>, p: &Panel, tempo: f64, playing:
                 after_edit(w, c, at, playing);
             }
         }
-        Some(Drop::Add { .. }) if !c.can_add_songs() => {
-            w.set_tl_busy("Songs need audio tracks: File › New Mixed Set".into());
-        }
-        Some(Drop::Add { song, at, swap }) => {
-            let note = format!("Reading {}…", song.title);
-            w.set_tl_busy(note.into());
-            let (c, weak) = (c.clone(), w.as_weak());
-            let _ = std::thread::Builder::new()
-                .name("studio-add-song".into())
-                .spawn(move || {
-                    let mut placed = song.placed(tempo);
-                    let ok = collection::load(&mut placed);
-                    let _ = slint::invoke_from_event_loop(move || {
-                        let Some(w) = weak.upgrade() else { return };
-                        w.set_tl_busy("".into());
-                        if !ok {
-                            w.set_tl_busy(format!("Couldn't read {}", song.title).into());
-                            return;
-                        }
-                        let edit = if swap {
-                            Edit::Swap { at, placed }
-                        } else {
-                            Edit::Insert { at, placed }
-                        };
-                        if let Some(at) = c.edit_tracklist(edit) {
-                            w.set_arrangement_shown(true);
-                            after_edit(&w, &c, at, playing);
-                        }
-                    });
-                });
-        }
+        Some(Drop::Add { songs, at, swap }) => add(w, c, songs, at, swap, tempo, playing),
         None => {}
     }
+}
+
+/// Reads `songs` on a thread, then puts them in the Tracklist at `at` as
+/// one undo step: the first in place of the song there when `swap`, the
+/// rest after it.
+fn add(
+    w: &AppWindow,
+    c: &Arc<Controls>,
+    songs: Vec<Song>,
+    at: usize,
+    swap: bool,
+    tempo: f64,
+    playing: bool,
+) {
+    if !c.can_add_songs() {
+        w.set_tl_busy("Songs need audio tracks: File › New Mixed Set".into());
+        return;
+    }
+    let note = match songs.as_slice() {
+        [one] => format!("Reading {}…", one.title),
+        many => format!("Reading {} songs…", many.len()),
+    };
+    w.set_tl_busy(note.into());
+    let (c, weak) = (c.clone(), w.as_weak());
+    let _ = std::thread::Builder::new()
+        .name("studio-add-song".into())
+        .spawn(move || {
+            let mut placed = Vec::with_capacity(songs.len());
+            let mut failed = None;
+            for song in &songs {
+                let mut p = song.placed(tempo);
+                if collection::load(&mut p) {
+                    placed.push(p);
+                } else {
+                    failed.get_or_insert_with(|| song.title.clone());
+                }
+            }
+            let _ = slint::invoke_from_event_loop(move || {
+                let Some(w) = weak.upgrade() else { return };
+                w.set_tl_busy(
+                    failed
+                        .map(|t| format!("Couldn't read {t}"))
+                        .unwrap_or_default()
+                        .into(),
+                );
+                let edits: Vec<Edit> = placed
+                    .into_iter()
+                    .enumerate()
+                    .map(|(k, placed)| {
+                        if swap && k == 0 {
+                            Edit::Swap { at, placed }
+                        } else {
+                            Edit::Insert { at: at + k, placed }
+                        }
+                    })
+                    .collect();
+                if let Some(at) = c.edit_tracklist_all(edits) {
+                    w.set_arrangement_shown(true);
+                    after_edit(&w, &c, at, playing);
+                }
+            });
+        });
 }
 
 /// The song an edit was about, selected; asks the Arrangement to show it.

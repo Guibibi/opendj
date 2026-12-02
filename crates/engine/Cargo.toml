@@ -21,7 +21,8 @@ matrixmultiply = { version = "0.3", features = ["std"] }
 signalsmith-stretch = "0.1"
 serde_json = "1"
 chrono = { version = "0.4.45", default-features = false, features = ["clock"] }
-rusty_link = "0.4"
+# Ableton Link; left out with `no-link` (see src/ablink.rs).
+rusty_link = { version = "0.4", optional = true }
 # MIDI clock out to drum machines and other apps.
 midir = "0.11"
 flacenc = { version = "0.5", default-features = false }
@@ -47,8 +48,11 @@ whisper-rs = { version = "0.16", optional = true }
 [target.'cfg(unix)'.dependencies]
 libc = "0.2"
 
+# On Linux, PipeWire's own devices when the system runs PipeWire (ALSA
+# otherwise), and real-time priority asked of rtkit over D-Bus, so it works
+# without root or a limits.conf entry.
 [target.'cfg(target_os = "linux")'.dependencies]
-cpal = { version = "0.18", features = ["realtime"] }
+cpal = { version = "0.18", features = ["pipewire", "realtime-dbus"] }
 
 # Whisper on the Mac's GPU.
 [target.'cfg(target_os = "macos")'.dependencies]
@@ -65,6 +69,10 @@ cpal = { version = "0.18", features = ["asio", "realtime"] }
 windows-sys = { version = "0.61", features = ["Win32_System_Threading"] }
 
 [features]
-default = ["word-timing"]
+default = ["word-timing", "link"]
 # Word-timed lyrics heard with Whisper (see `word_timing`).
 word-timing = ["dep:whisper-rs"]
+# Ableton Link (src/ablink.rs). The Mac App Store build turns on `no-link`
+# instead, which wins: Link's GPL code can't go in the App Store.
+link = ["dep:rusty_link"]
+no-link = []

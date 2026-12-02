@@ -55,6 +55,11 @@ On the DDJ-FLX4, press **KEYBOARD** twice for the stems pads. **SHIFT** + a
 stem's pad plays that stem alone. On the Xone K2 and the FLX4, the EQ knobs
 turn the stems while the mixer is in stems mode.
 
+In 2-Deck the same two are always at hand as icon buttons beside the loop
+box, on the deck's inner side: the **note** (Instrumental) and the **mic**
+(Acapella). Each is lilac while on; press it again for every stem. They stay
+dim until the track has stems.
+
 ## Echo out a stem
 
 **Vocal Echo** and **Drum Echo** send that stem into an echo and mute it, so
@@ -73,9 +78,11 @@ Controllers can also use Mixxx's
 
 ## High quality stems
 
-Spleeter is quick but lets a little of each stem bleed into the others. For a
-cleaner split, right-click a track in the browser, or a stems pad, and choose
-**Prepare HQ Stems**. openDJ separates it with HTDemucs in the
+Spleeter is quick but lets a little of each stem bleed into the others, so
+openDJ also makes cleaner high quality stems by itself: when you Analyze a
+track, and when you load a track that doesn't have them yet (a track on a deck
+goes ahead of the rest). You can also right-click a track in the browser, or a
+stems pad, and choose **Prepare HQ Stems**. openDJ separates it with HTDemucs in the
 background (on the graphics card; the first time it downloads the 84 MB model),
 one track at a time; the footer's [Background panel](music.md#background-work)
 shows how far along it is and lets you pause or stop it. To get a whole crate,
@@ -102,6 +109,10 @@ Click it to prepare them. The top-right stems pad says the same in words:
 - **Stems on load**: turn it off to save CPU on an older computer. Tracks then
   only get stems you prepare with Prepare High Quality Stems (or from an NI
   stem file).
+- **High quality stems**: on at first. Analyze Track and loading a track also
+  make high quality stems in the background. Turn it off and only Prepare HQ
+  Stems makes them. They are skipped for mixed sets, and when only the
+  processor (no graphics card) could run them, which would take minutes a track.
 - **High quality stems kept**: high quality stems take about 3 times the
   space of the track. Once they pass this size (10 GB at first), the stems
   played longest ago are deleted to make room. Shows how many tracks have

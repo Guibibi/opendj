@@ -276,7 +276,8 @@ https://claude.ai/artifact/APBnGUCygEqYYnbLzvmDbY
   Alt or Cmd-drag slips its content, the dots at its top corners set the
   fades; all snap to the grid picked (Off, 1/16, 1/4, 1 Bar, 8 Bars).
   Delete removes a clip, Shift+Delete also takes its time out of the
-  whole song; Cmd+E splits the selected clip (or every clip) at the song
+  whole song (a song in the tracklist comes out of it instead, the songs
+  after it laid out again); Cmd+E splits the selected clip (or every clip) at the song
   position. Each edit is one undo step, locators included. The view
   follows the song while it plays; a track playing a Session clip greys
   its clips and Back to Arrangement shows.
@@ -298,14 +299,27 @@ https://claude.ai/artifact/APBnGUCygEqYYnbLzvmDbY
   old song or the new one if shorter, and pulls the rest in. Every
   change is one undo step. The style each song mixes in with and Check
   my mix's warnings join the rows with Check my mix.
-- **Recordings.** `opendj-engine`'s `set_timeline` reads the control log
-  into deck clips, lanes, transitions, loops and hard moves; the studio
-  turns those into tracks. Clips use the original files (the default
+- **Recordings (built, but for FX).** `opendj-engine`'s `set_timeline`
+  reads the control log into deck clips, lanes, transitions, loops and
+  hard moves; the studio turns those into tracks (File › Open on the
+  recording's audio file). The song runs at one tempo, the one the set
+  starts at, so song time is the recording's time: each clip is warped,
+  with a marker wherever the pitch fader moved, to play where and as its
+  deck played it. A loop is one looped clip; a scratch is a clip of the
+  recording on its deck; a stretch played backwards is left out. A
+  setting's log changes become lane points, thinned to 10 ms, with a
+  point holding the old value before a jump. Clips use the original files (the default
   chosen), the recording sits muted on a Reference track. The DJ Mixer
   device runs openDJ's own EQ, isolator and filter code, one per deck
   track. The crossfader is not a device: its position goes through the
   crossfader curve into each track's volume lane, which keeps each track
   self-contained and maps straight onto Live.
+- **Shipping (built).** openDJ Studio ships inside openDJ's downloads
+  (beside `opendj` in the Mac app, the Windows folder and setup, and the
+  Linux packages) and the Mixed Set Editor is gone: a recording in Mixed
+  Sets, or a History session's, has Open in Studio (openDJ runs the
+  `opendj-studio` beside it with the recording's file) and Save Pair
+  Mixes (each transition mixed over 4 bars or more, not a cut).
 - **What replaces the Mixed Set Editor's tools.** Mix it again and Swap a
   track become plain edits (move a fade, drop another file on the lane);
   quick fixes become clip gain, fades, ripple delete and a loudness step

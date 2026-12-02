@@ -1,0 +1,11 @@
+[package]
+name = "library-bench"
+description = "Times the library with many fake tracks: load, memory, search and saves during a scan"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish = false
+
+[dependencies]
+opendj-engine = { path = "../engine", default-features = false, features = ["link"] }
+opendj-library = { path = "../library" }

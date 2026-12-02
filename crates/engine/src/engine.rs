@@ -938,6 +938,10 @@ impl Deck {
         if by != 0.0 {
             self.grid_edit = Some((GridEdit::Drag(by), self.seconds()));
         }
+        let bpm = take_value(&self.c.grid_set_bpm);
+        if bpm.is_finite() && (20.0..=300.0).contains(&bpm) {
+            self.grid_edit = Some((GridEdit::SetTempo(bpm), self.seconds()));
+        }
         for action in actions.into_iter().flatten() {
             let enabled = self.c.loop_enabled.get_bool();
             let size = self.c.beatloop_size.get();
@@ -2773,7 +2777,7 @@ impl Engine {
 
     /// The Link instance, to turn on and off off the audio thread (see
     /// [`crate::link::watch`]).
-    pub(crate) fn link_handle(&self) -> Arc<rusty_link::AblLink> {
+    pub(crate) fn link_handle(&self) -> Arc<crate::ablink::AblLink> {
         self.link.handle()
     }
 
@@ -4921,6 +4925,7 @@ mod tests {
     }
 
     /// Runs the engine in real time, as Link's clock does.
+    #[cfg_attr(any(feature = "no-link", not(feature = "link")), allow(dead_code))]
     fn run_live(engine: &mut Engine, seconds: f64) {
         let mut buf = vec![0.0f32; 512 * 2];
         let start = Instant::now();
@@ -4978,6 +4983,8 @@ mod tests {
         assert!(link_off_beat(8.1, 8.0, 4.0, Some(2.0)));
     }
 
+    // Needs the real Link (the `no-link` stand-in never joins a session).
+    #[cfg(all(feature = "link", not(feature = "no-link")))]
     #[test]
     fn ableton_link_follows_the_master_deck() {
         let (reg, mut engine, mut input) = setup();
@@ -7397,6 +7404,24 @@ mod tests {
         // The third tap gives the tempo, rounded to a whole BPM; the fourth
         // agrees, so changes nothing.
         assert_eq!(taps, [96.0]);
+
+        // A typed BPM sets the track's tempo as it is, once.
+        ctl("beats_set_bpm").set(123.4);
+        run(&mut engine, 0.02);
+        run(&mut engine, 0.02);
+        let typed: Vec<_> = input
+            .collect_garbage()
+            .into_iter()
+            .filter_map(|r| match r {
+                Returned::GridEdit {
+                    edit: GridEdit::SetTempo(bpm),
+                    ..
+                } => Some(bpm),
+                _ => None,
+            })
+            .collect();
+        assert_eq!(typed, [123.4]);
+        assert_eq!(ctl("beats_set_bpm").get(), 0.0);
 
         // reloop_exit is Mixxx's old name for reloop_toggle.
         ctl("beatloop_2_activate").set_bool(true);

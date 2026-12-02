@@ -41,6 +41,13 @@ if (Test-Path $helper) {
 } else {
   Write-Warning "no $helper, so this build can't run audio plugins"
 }
+# openDJ Studio, which opens recordings (Open in Studio), built beside it.
+$studio = Join-Path (Split-Path $Binary) "opendj-studio.exe"
+if (Test-Path $studio) {
+  Copy-Item $studio "$stage/opendj-studio.exe"
+} else {
+  Write-Warning "no $studio, so this build can't open recordings in Studio"
+}
 # DirectX's DXC shader compiler, which wgpu loads from next to openDJ.exe.
 # Without it wgpu falls back to the old FXC, which draws the waveforms wrong.
 $dxc = & (Join-Path $PSScriptRoot "find-dxc.ps1")
@@ -55,6 +62,7 @@ Copy-Item LICENSE "$stage/LICENSE-GPL2.txt"
 Copy-Item res/windows/LICENSE-GPL3.txt "$stage/"
 Sign "$stage/openDJ.exe"
 if (Test-Path "$stage/opendj-plugin-host.exe") { Sign "$stage/opendj-plugin-host.exe" }
+if (Test-Path "$stage/opendj-studio.exe") { Sign "$stage/opendj-studio.exe" }
 
 $zip = "dist/opendj-$Version-windows-x64.zip"
 if (Test-Path $zip) { Remove-Item $zip }

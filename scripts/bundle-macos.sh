@@ -21,6 +21,13 @@ if [ -f "$helper" ]; then
 else
   echo "warning: no $helper, so this build can't run audio plugins" >&2
 fi
+# openDJ Studio, which opens recordings (Open in Studio), built beside it.
+studio="$(dirname "$binary")/opendj-studio"
+if [ -f "$studio" ]; then
+  cp "$studio" "$app/MacOS/opendj-studio"
+else
+  echo "warning: no $studio, so this build can't open recordings in Studio" >&2
+fi
 cp -R res/controllers "$app/Resources/controllers"
 # The guided tour's demo tracks, once they are in the repository.
 if [ -d res/demo ]; then cp -R res/demo "$app/Resources/demo"; fi
@@ -66,6 +73,11 @@ if [ -n "${MACOS_SIGN_IDENTITY:-}" ]; then
       --entitlements res/macos/plugin-host.entitlements \
       --sign "$MACOS_SIGN_IDENTITY" "$app/MacOS/opendj-plugin-host"
   fi
+  if [ -f "$app/MacOS/opendj-studio" ]; then
+    codesign --force --options runtime --timestamp \
+      --entitlements res/macos/opendj.entitlements \
+      --sign "$MACOS_SIGN_IDENTITY" "$app/MacOS/opendj-studio"
+  fi
   codesign --force --options runtime --timestamp \
     --entitlements res/macos/opendj.entitlements \
     --sign "$MACOS_SIGN_IDENTITY" dist/openDJ.app
@@ -73,6 +85,9 @@ if [ -n "${MACOS_SIGN_IDENTITY:-}" ]; then
 else
   if [ -f "$app/MacOS/opendj-plugin-host" ]; then
     codesign --force --sign - "$app/MacOS/opendj-plugin-host"
+  fi
+  if [ -f "$app/MacOS/opendj-studio" ]; then
+    codesign --force --sign - "$app/MacOS/opendj-studio"
   fi
   codesign --force --sign - dist/openDJ.app
 fi

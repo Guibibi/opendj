@@ -12,6 +12,7 @@ Usage: controllers.py <res/controllers> <website/docs>
 
 import html
 import json
+import shutil
 import re
 import sys
 import xml.etree.ElementTree as ET
@@ -24,9 +25,9 @@ from controller_figure import numbered  # noqa: E402
 MIXXX_MANUAL = "https://manual.mixxx.org/2.4/en/hardware/controllers/{}"
 ISSUE_URL = "https://github.com/openwave-studio/opendj/issues/new?template=controller.yml"
 STATUS = {
-    "supported": "**Supported.** Tried on the hardware.",
+    "supported": "**Supported.** Every control is mapped. [Let us know]({}) if something misbehaves on yours.",
     "beta": "**Beta.** [Let us know]({}) if you run into any issues.",
-    "planned": "**Coming soon.** openDJ doesn't have a mapping for this controller yet.",
+    "planned": "**Coming soon.** openDJ doesn't have a finished mapping for this controller yet.",
 }
 
 # Each MIDI mapping's download (a zip, see write_download), for openDJ Lite,
@@ -157,7 +158,7 @@ def md(text):
 # their gear sits together, and Traktor gear comes under Native Instruments.
 MAKERS = [("Pioneer", "Pioneer DJ and AlphaTheta"), ("AlphaTheta", "Pioneer DJ and AlphaTheta"),
           ("Native Instruments", "Native Instruments"), ("Allen & Heath", "Allen & Heath"),
-          ("DJ TechTools", "DJ TechTools")]
+          ("DJ TechTools", "DJ TechTools"), ("Klark Teknik", "Klark Teknik (Behringer)")]
 
 
 def maker(name):
@@ -298,8 +299,8 @@ class Mapping:
         sections = list(dict.fromkeys(l["section"] for l in lines))
         return [(l["section"], l) for s in sections for l in lines if l["section"] == s]
 
-    def page(self, status=None, guide=None, figure=None, download=None):
-        out = front_matter(self.name, status)
+    def page(self, status=None, guide=None, figure=None, download=None, photo=None):
+        out = front_matter(self.name, status) + photo_line(self.name, photo)
         if status:
             out += [STATUS[status].format(ISSUE_URL), ""]
         if download:
@@ -396,6 +397,11 @@ def write_download(m, controllers, out_dir):
     return f"/docs/{DOWNLOADS_DIR}/{name}"
 
 
+def photo_line(name, photo):
+    """The controller's top-view photo, from website/docs/photos."""
+    return [f"![The {html.escape(name)}](photos/{photo})", ""] if photo else []
+
+
 def figure_section(name, figure):
     """The controller's picture with a number on each control, and what each
     number does."""
@@ -423,8 +429,8 @@ class OwnMapping:
         self.name = data.get("name") or path.stem
         self.author = data.get("author", "")
 
-    def page(self, status=None, guide=None, figure=None):
-        out = front_matter(self.name, status)
+    def page(self, status=None, guide=None, figure=None, photo=None):
+        out = front_matter(self.name, status) + photo_line(self.name, photo)
         if status:
             out += [STATUS[status].format(ISSUE_URL), ""]
         if guide:
@@ -448,6 +454,12 @@ def main():
     figures_out = out / "figures"
     figures_out.mkdir(exist_ok=True)
     for old in figures_out.glob("*.svg"):
+        old.unlink()
+    # Top-view photos, one per controller, named by its page's slug.
+    photos_in = docs / "photos"
+    photos_out = out / "photos"
+    photos_out.mkdir(exist_ok=True)
+    for old in photos_out.glob("*.webp"):
         old.unlink()
 
     mappings = []
@@ -482,7 +494,8 @@ def main():
 
     index = front_matter("Supported controllers") + [
              "openDJ uses Mixxx's controller mappings, so these MIDI and USB HID controllers "
-             "load their mapping as soon as they're plugged in.", "",
+             "load their mapping as soon as they're plugged in. Browse them with photos, by "
+             "brand and type, on the [Gear page](https://opendj.app/gear/).", "",
              "## Popular controllers", "",
              "openDJ looks after these itself: each has a picture in the Controller Editor and "
              f"a guide. **Beta** ones are new: [let us know]({ISSUE_URL}) if you run into any "
@@ -515,6 +528,9 @@ def main():
             (figures_out / f"{s}.svg").write_text(svg)
             figure = (f"{s}.svg", rows)
         kwargs = {}
+        if (photos_in / f"{s}.webp").exists():
+            shutil.copyfile(photos_in / f"{s}.webp", photos_out / f"{s}.webp")
+            kwargs["photo"] = f"{s}.webp"
         if isinstance(m, Mapping):
             kwargs["download"] = write_download(m, controllers, downloads)
         page = m.page(status.get(m.path.name), guide.read_text() if guide.exists() else None,

@@ -23,8 +23,16 @@ pub struct Entry {
 }
 
 /// The songs on the deck tracks (every audio clip on a track other than
-/// the Reference), in the order they come in.
+/// the Reference, but for stretches of the recording itself, such as a
+/// scratch), in the order they come in.
 pub fn entries(tracks: &[Track]) -> Vec<Entry> {
+    let recording: Vec<&std::path::Path> = tracks
+        .iter()
+        .filter(|t| t.name == REFERENCE)
+        .flat_map(|t| &t.arrangement)
+        .filter_map(|p| p.clip.audio.as_ref().map(|a| a.path.as_path()))
+        .collect();
+    let recording = recording.as_slice();
     let mut out: Vec<Entry> = tracks
         .iter()
         .enumerate()
@@ -33,7 +41,12 @@ pub fn entries(tracks: &[Track]) -> Vec<Entry> {
             t.arrangement
                 .iter()
                 .enumerate()
-                .filter(|(_, p)| p.clip.audio.is_some())
+                .filter(move |(_, p)| {
+                    p.clip
+                        .audio
+                        .as_ref()
+                        .is_some_and(|a| !recording.contains(&a.path.as_path()))
+                })
                 .map(move |(i, p)| Entry {
                     track: ti,
                     index: i,
@@ -100,6 +113,9 @@ pub enum Edit {
     /// Play another song at place `at`: on the same beat, keeping the mix
     /// in and out, as long as the old one or the new one's length if less.
     Swap { at: usize, placed: Placed },
+    /// Take song `at` out, its lane points and locator with it; the songs
+    /// after it come in sooner.
+    Remove { at: usize },
 }
 
 /// Applies `edit` to the set's songs and lays them out again. Returns the
@@ -126,7 +142,7 @@ pub fn apply(tracks: &mut [Track], timeline: &mut Timeline, edit: Edit) -> Optio
     match &edit {
         Edit::Move { from, to } if *from >= list.len() || *to > list.len() => return None,
         Edit::Insert { at, .. } if *at > list.len() => return None,
-        Edit::Swap { at, .. } if *at >= list.len() => return None,
+        Edit::Swap { at, .. } | Edit::Remove { at } if *at >= list.len() => return None,
         _ => {}
     }
     let origin = list.first().map_or(0.0, |e| e.start);
@@ -151,6 +167,10 @@ pub fn apply(tracks: &mut [Track], timeline: &mut Timeline, edit: Edit) -> Optio
             let next_mix = items.get(at).map_or(0.0, |i| i.mix_in);
             let mix_in = if at == 0 { 0.0 } else { MIX_BEATS };
             items.insert(at, Item::new(placed, mix_in, next_mix));
+            at
+        }
+        Edit::Remove { at } => {
+            items.remove(at);
             at
         }
         Edit::Swap { at, mut placed } => {
@@ -243,6 +263,71 @@ fn lift(tracks: &mut [Track], timeline: &mut Timeline, list: &[Entry]) -> Vec<It
     items
 }
 
+/// How long song `k` overlaps the one before, once laid out.
+fn mix_of(items: &[Item], k: usize) -> f64 {
+    if k == 0 {
+        0.0
+    } else {
+        items[k].mix_in.min(items[k].placed.length / 2.0)
+    }
+}
+
+/// Gives each song's volume a fade in where it overlaps the song before
+/// and a fade out where the next one comes in, when its lane has none
+/// there (a song that opened the set, or ended it, before an edit).
+fn fit_crossfades(items: &mut [Item]) {
+    let full = crate::control::UNITY;
+    let mixes: Vec<f64> = (0..items.len()).map(|k| mix_of(items, k)).collect();
+    for (k, item) in items.iter_mut().enumerate() {
+        let len = item.placed.length;
+        let (mix_in, mix_out) = (mixes[k], mixes.get(k + 1).copied().unwrap_or(0.0));
+        if mix_in <= 0.0 && mix_out <= 0.0 {
+            continue;
+        }
+        let at = match item.lanes.iter().position(|(t, _)| *t == Target::Volume) {
+            Some(i) => i,
+            None => {
+                item.lanes.push((
+                    Target::Volume,
+                    vec![Point::new(0.0, full), Point::new(len, full)],
+                ));
+                item.lanes.len() - 1
+            }
+        };
+        let pts = &mut item.lanes[at].1;
+        pts.sort_by(|a, b| a.beat.total_cmp(&b.beat));
+        // In: a lane that starts loud gets a fade in over the mix.
+        if mix_in > 0.0 {
+            if let Some(p0) = pts.first().copied() {
+                let quiet_inside = pts.iter().skip(1).any(|p| p.beat < mix_in);
+                if p0.beat <= 1e-6 && p0.value > 0.0 && !quiet_inside {
+                    pts[0].value = 0.0;
+                    pts.insert(1, Point::new(mix_in, p0.value));
+                }
+            }
+        }
+        // Out: a lane that doesn't end silent gets a fade out.
+        if mix_out > 0.0 {
+            if let Some(last) = pts.last().copied() {
+                let from = len - mix_out;
+                let silent_end = last.value <= 0.0 && last.beat >= from - 1e-6;
+                if !silent_end {
+                    let n = pts.len();
+                    let before = n.checked_sub(2).map_or(0.0, |i| pts[i].beat);
+                    if last.beat < from - 1e-6 {
+                        // Loud to the end of its points: hold, then fade.
+                        pts.push(Point::new(from, last.value));
+                    } else if before < from - 1e-6 {
+                        // Its last point (at its end) starts the fade.
+                        pts[n - 1].beat = from;
+                    }
+                    pts.push(Point::new(len, 0.0));
+                }
+            }
+        }
+    }
+}
+
 /// Puts the songs back one after the other from `origin`, the decks
 /// taking turns.
 fn lay_out(
@@ -253,6 +338,8 @@ fn lay_out(
     origin: f64,
     items: Vec<Item>,
 ) {
+    let mut items = items;
+    fit_crossfades(&mut items);
     let mut end = origin;
     for (k, mut item) in items.into_iter().enumerate() {
         let mix = if k == 0 {
@@ -313,6 +400,18 @@ mod tests {
             gain: 1.0,
         });
         Placed::new(start, length, c)
+    }
+
+    #[test]
+    fn stretches_of_the_recording_are_not_songs() {
+        let (mut tracks, _) = set();
+        // A scratch: the recording itself, on deck 2.
+        tracks[1].arrangement.push(song("mix", 120.0, 4.0));
+        let names: Vec<&str> = entries(&tracks)
+            .iter()
+            .map(|e| tracks[e.track].arrangement[e.index].clip.name.as_str())
+            .collect();
+        assert_eq!(names, ["one", "two", "three"]);
     }
 
     /// Three songs of 64 beats, each overlapping the one before by 16, on
@@ -379,7 +478,7 @@ mod tests {
         );
         // "two"'s fade in went with it, to deck 1.
         let lane = &tracks[0].automation[0];
-        assert_eq!(lane.points[0].beat, 96.0);
+        assert!(lane.points.iter().any(|p| p.beat == 96.0 && p.value == 0.0));
         let marks: Vec<(&str, f64)> = t
             .locators
             .iter()
@@ -460,6 +559,53 @@ mod tests {
         }
         let decks: Vec<usize> = order(&tracks).into_iter().map(|o| o.2).collect();
         assert_eq!(decks, [0, 1, 0]);
+    }
+
+    #[test]
+    fn a_song_added_after_the_last_fades_it_out() {
+        let a = Track::new("1 Audio", Sound::Audio, vec![]);
+        let b = Track::new("2 Audio", Sound::Audio, vec![]);
+        let (mut tracks, mut t) = (vec![a, b], Timeline::default());
+        for (k, name) in ["one", "two"].iter().enumerate() {
+            let placed = song(name, 0.0, 128.0);
+            apply(&mut tracks, &mut t, Edit::Insert { at: k, placed });
+        }
+        let lane = |t: &Track| -> Vec<(f64, f32)> {
+            t.automation[0]
+                .points
+                .iter()
+                .map(|p| (p.beat, p.value))
+                .collect()
+        };
+        let full = crate::control::UNITY;
+        // "one" fades out over the 32 beats "two" comes in.
+        assert_eq!(lane(&tracks[0]), [(0.0, full), (96.0, full), (128.0, 0.0)]);
+        assert_eq!(
+            lane(&tracks[1]),
+            [(96.0, 0.0), (128.0, full), (224.0, full)]
+        );
+        // Moved to the front, "two" plays loud from its start, "one" fades in.
+        apply(&mut tracks, &mut t, Edit::Move { from: 1, to: 0 });
+        let one = tracks
+            .iter()
+            .find(|t| t.arrangement.iter().any(|p| p.clip.name == "one"));
+        let pts = lane(one.expect("one"));
+        assert_eq!((pts[0].1, pts[1].1), (0.0, full));
+    }
+
+    #[test]
+    fn a_song_taken_out_brings_the_next_in() {
+        let (mut tracks, mut t) = set();
+        apply(&mut tracks, &mut t, Edit::Remove { at: 1 });
+        // "three" follows "one", overlapping it as it did "two", on the
+        // other deck; the recording stays.
+        assert_eq!(
+            order(&tracks),
+            [("one".into(), 0.0, 0), ("three".into(), 48.0, 1)]
+        );
+        let marks: Vec<&str> = t.locators.iter().map(|l| l.name.as_str()).collect();
+        assert_eq!(marks, ["one", "three"]);
+        assert_eq!(tracks[2].arrangement.len(), 1);
     }
 
     #[test]

@@ -104,5 +104,6 @@ usage-stats = []
 pd = []
 # openDJ Lite, the sandboxed Mac App Store build (src/edition.rs): no
 # add-ons, store or streaming sources, imports, updater or command line, and
-# only the 2-Deck layout.
-lite = []
+# only the 2-Deck layout. No Ableton Link either: its GPL code stays out
+# of the binary (opendj-engine's `no-link`).
+lite = ["opendj-engine/no-link"]

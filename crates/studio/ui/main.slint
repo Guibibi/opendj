@@ -4,7 +4,7 @@ export { PushScreen, PushTrack, PushKnob, PushMenu }
 // the middle, returns A and B and Main on the right, and the selected
 // track's devices along the bottom.
 
-import { Theme, Pill, Picker } from "theme.slint";
+import { Theme, Pill, Picker, SearchBox } from "theme.slint";
 import { ArrangementView, ArrTrack, ArrClip, ArrLane, ArrTick, ArrMark } from "arrangement.slint";
 export { ArrTrack, ArrClip, ArrLane, ArrTick, ArrMark }
 import { TracklistPanel, TlRow, ColRow, SongDrag } from "tracklist.slint";
@@ -1058,31 +1058,7 @@ component Browser inherits Rectangle {
         padding: 8px;
         spacing: 8px;
         // Search.
-        Rectangle {
-            height: 26px;
-            border-radius: 3px;
-            background: Theme.bg;
-            border-width: 1px;
-            border-color: search.has-focus ? Theme.accent-dark : Theme.line;
-            HorizontalLayout {
-                padding-left: 8px;
-                padding-right: 8px;
-                spacing: 6px;
-                Text { text: "⌕"; color: Theme.dim; vertical-alignment: center; }
-                search := TextInput {
-                    color: Theme.text;
-                    font-size: 12px;
-                    vertical-alignment: center;
-                    single-line: true;
-                }
-            }
-            if search.text == "": Text {
-                x: 26px;
-                text: "Search";
-                color: Theme.faint;
-                font-size: 12px;
-            }
-        }
+        search := SearchBox { }
         HorizontalLayout {
             spacing: 6px;
             vertical-stretch: 1;
@@ -2240,12 +2216,17 @@ export component AppWindow inherits Window {
     in property <string> col-genre-chip;
     in property <[string]> col-genres;
     callback tl-row-clicked(int);
+    callback tl-row-double-clicked(int);
     // A tracklist edit landed: its clip (track, index), to select.
     callback tl-edited(int, int);
     callback col-search(string);
     callback col-toggle-bpm();
     callback col-toggle-key();
     callback col-pick-genre(int);
+    callback col-song-pressed(int, bool, bool);
+    callback col-song-picked(int);
+    callback col-song-double-clicked(int);
+    in property <int> col-picked-count;
     in property <bool> metronome;
     callback toggle-metronome();
     callback tap();
@@ -2279,6 +2260,7 @@ export component AppWindow inherits Window {
     // Some track plays a Session clip instead of the Arrangement.
     in property <bool> arr-off;
     out property <length> arr-timeline-width: arr.timeline-width;
+    out property <length> arr-body-height: arr.body-height;
     callback arr-locate(float);
     callback arr-select-clip(int, int);
     callback arr-clip-edit(int, int, int, float);
@@ -2528,10 +2510,15 @@ export component AppWindow inherits Window {
                     genre-chip: root.col-genre-chip;
                     genres: root.col-genres;
                     row-clicked(i) => { root.tl-row-clicked(i); }
+                    row-double-clicked(i) => { root.tl-row-double-clicked(i); }
                     search(t) => { root.col-search(t); }
                     toggle-bpm => { root.col-toggle-bpm(); }
                     toggle-key => { root.col-toggle-key(); }
                     pick-genre(i) => { root.col-pick-genre(i); }
+                    picked-count: root.col-picked-count;
+                    song-pressed(i, toggle, run) => { root.col-song-pressed(i, toggle, run); }
+                    song-picked(i) => { root.col-song-picked(i); }
+                    song-double-clicked(i) => { root.col-song-double-clicked(i); }
                 }
             }
             if root.browser-shown: Rectangle { width: 1px; background: Theme.line; }

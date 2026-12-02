@@ -13,6 +13,7 @@ pub mod clip;
 pub mod control;
 pub mod conv;
 pub mod devices;
+pub mod dj_mixer;
 pub mod engine;
 pub mod fx;
 pub mod kit;
@@ -43,6 +44,7 @@ pub mod plugins;
 #[cfg(test)]
 mod quality;
 pub mod rack;
+pub mod recording;
 pub mod saturator;
 pub mod scale;
 pub mod session;

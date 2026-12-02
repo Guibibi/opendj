@@ -33,9 +33,9 @@ use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::{Arc, Mutex, Weak};
 use std::time::Duration;
 
+use crate::ablink::AblLink;
 use opendj_control::{Behavior, ControlHandle, ControlRegistry};
 use opendj_plugin_host::shm::Midi;
-use rusty_link::AblLink;
 
 use crate::inputs::INSTRUMENT_PARAMETERS;
 use crate::midi_clock::{BeatClock, Generator, Message};

@@ -7,7 +7,8 @@
   <meta name="description" content="What openDJ sends over the network, and how to turn it off.">
     <meta name="color-scheme" content="dark">
   <meta name="theme-color" content="#0e0d17">
-  <link rel="icon" href="/assets/logo.svg" type="image/svg+xml">
+  <link rel="icon" href="/favicon.ico" sizes="48x48">
+  <link rel="icon" href="/assets/favicon.svg" type="image/svg+xml">
   <link rel="apple-touch-icon" href="/assets/apple-touch-icon.png">
   <meta property="og:title" content="openDJ privacy">
   <meta property="og:description" content="What openDJ sends over the network, and how to turn it off.">
@@ -23,19 +24,20 @@
 <header class="nav">
   <div class="wrap nav-inner">
     <a class="brand" href="/" aria-label="openDJ home">
-      <img src="/assets/logo.svg" alt="" width="32" height="32">
-      <span class="wordmark">openDJ</span>
+      <img class="lockup" src="/assets/lockup.svg" alt="openDJ" width="163" height="30">
     </a>
-    <nav class="nav-links" aria-label="Main">
+    <nav class="nav-links" aria-label="Main" onclick="if(event.target.closest('a'))this.closest('.nav').classList.remove('open')">
       <a href="/#features">Features</a>
       <a href="/#screenshots">Screenshots</a>
       <a href="/docs/">Docs</a>
+      <a href="/gear/">Gear</a>
       <a href="/#releases">Releases</a>
       <a href="/about/">About</a>
       <a href="https://github.com/openwave-studio/opendj">GitHub</a>
       <a href="https://discord.gg/Q628RYTCy">Discord</a>
     </nav>
     <a class="btn btn-primary btn-sm" href="/#download">Download</a>
+    <button class="nav-toggle" type="button" aria-label="Menu" aria-expanded="false" onclick="var n=this.closest('.nav'),o=n.classList.toggle('open');this.setAttribute('aria-expanded',o)"><span></span><span></span><span></span></button>
   </div>
 </header>
 
@@ -74,7 +76,7 @@
 <footer class="footer">
   <div class="wrap footer-inner">
     <div class="footer-brand">
-      <a class="brand" href="/"><img src="/assets/logo.svg" alt="" width="28" height="28"><span class="wordmark">openDJ</span></a>
+      <a class="brand" href="/"><img class="lockup" src="/assets/lockup.svg" alt="openDJ" width="152" height="28"></a>
       <p>Free, open-source DJ software for macOS, Linux and Windows.</p>
       <p class="made">Built with love in Oakland, CA by DJ Nahuel.</p>
     </div>
@@ -88,6 +90,7 @@
       <h4>Learn</h4>
       <a href="/docs/">Docs</a>
       <a href="/tutorials/">Tutorials</a>
+      <a href="/gear/">Gear</a>
       <a href="https://github.com/openwave-studio/opendj/issues/new/choose">Report a problem</a>
     </div>
     <div class="footer-col">

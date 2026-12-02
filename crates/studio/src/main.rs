@@ -260,9 +260,53 @@ fn open_studio_set(path: &Path) -> Result<Opened, String> {
     })
 }
 
+/// A recording openDJ made (its first audio file): the decks as tracks,
+/// from its control log (see `opendj_studio_engine::recording`).
+fn is_recording(path: &Path) -> bool {
+    path.extension().is_some_and(|e| {
+        ["wav", "flac", "mp3", "aiff", "aif"]
+            .iter()
+            .any(|x| e.eq_ignore_ascii_case(x))
+    })
+}
+
+fn open_recording(path: &Path) -> Result<Opened, String> {
+    if !path.is_file() {
+        return Err(format!("{}: not found", path.display()));
+    }
+    let relink = collection::relinker();
+    let mut r = opendj_studio_engine::recording::open(path, true, SCENES, &|lt| {
+        let old = lt.path.as_deref()?;
+        relink(old, &lt.artist, &lt.title)
+    });
+    let missing = als::decode_audio(&mut r.tracks);
+    for m in &missing {
+        eprintln!("not found: {m}");
+    }
+    let name = set_name(path);
+    let mut note = name.clone();
+    if r.cue_only {
+        note += " · no control log: the mix on one track, a locator per track";
+    }
+    if !missing.is_empty() {
+        note += &format!(" · {} songs not found", missing.len());
+    }
+    Ok(Opened {
+        tracks: r.tracks,
+        tempo: r.tempo,
+        returns: vec![("A Return".into(), 0), ("B Return".into(), 0)],
+        note,
+        doc: Doc::new(name, None),
+        timeline: r.timeline,
+    })
+}
+
 fn open_set(path: &Path) -> Result<Opened, String> {
     if is_studio_set(path) {
         return open_studio_set(path);
+    }
+    if is_recording(path) {
+        return open_recording(path);
     }
     let mut set = als::read(path)?;
     if let Some(folder) = path.parent() {
@@ -817,10 +861,16 @@ fn ui(
     let panel = Rc::new(RefCell::new(tracklist_ui::Panel::default()));
     let _ = collection::songs();
     {
-        let (c, v, wk) = (controls.clone(), view.clone(), window.as_weak());
+        let (c, v) = (controls.clone(), view.clone());
         window.on_tl_row_clicked(move |row| {
-            if let (Some(w), Ok(row)) = (wk.upgrade(), usize::try_from(row)) {
-                tracklist_ui::select_row(&w, &c, &mut v.borrow_mut(), row);
+            if let Ok(row) = usize::try_from(row) {
+                tracklist_ui::select_row(&c, &mut v.borrow_mut(), row);
+            }
+        });
+        let (c, v) = (controls.clone(), view.clone());
+        window.on_tl_row_double_clicked(move |row| {
+            if let Ok(row) = usize::try_from(row) {
+                tracklist_ui::locate_row(&c, &mut v.borrow_mut(), row);
             }
         });
         let v = view.clone();
@@ -851,6 +901,29 @@ fn ui(
                 .and_then(|i| collection::songs().and_then(|s| s.genres().into_iter().nth(i)));
             pn.borrow_mut().genre = genre;
         });
+        let pn = panel.clone();
+        window.on_col_song_pressed(move |row, toggle, run| {
+            if let Ok(row) = usize::try_from(row) {
+                tracklist_ui::press(&mut pn.borrow_mut(), row, toggle, run);
+            }
+        });
+        let pn = panel.clone();
+        window.on_col_song_picked(move |row| {
+            if let Ok(row) = usize::try_from(row) {
+                tracklist_ui::pick(&mut pn.borrow_mut(), row);
+            }
+        });
+        let (c, pn, m, wk) = (
+            controls.clone(),
+            panel.clone(),
+            monitor.clone(),
+            window.as_weak(),
+        );
+        window.on_col_song_double_clicked(move |row| {
+            if let (Some(w), Ok(row)) = (wk.upgrade(), usize::try_from(row)) {
+                tracklist_ui::double_clicked(&w, &c, &pn.borrow(), row, m.tempo(), m.playing());
+            }
+        });
         let (c, pn, m, wk) = (
             controls.clone(),
             panel.clone(),
@@ -871,7 +944,9 @@ fn ui(
         let (c, v) = (controls.clone(), view.clone());
         window.on_arr_locate(move |b| {
             c.locate(b as f64);
-            v.borrow_mut().dirty();
+            let mut v = v.borrow_mut();
+            v.follow = true;
+            v.dirty();
         });
         let v = view.clone();
         window.on_arr_select_clip(move |t, i| {

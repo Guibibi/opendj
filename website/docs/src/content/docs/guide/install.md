@@ -23,9 +23,17 @@ it offers new versions itself when it starts.
 
 ## Linux
 
-x86_64, glibc 2.35 or newer (Ubuntu 22.04+, Fedora 36+, Debian 12+). openDJ
-needs ALSA and a Vulkan driver, which most desktops already have.
+x86_64, glibc 2.36 or newer (Debian 12+, Ubuntu 24.04+, Mint 22+, Fedora 37+). openDJ
+needs PipeWire's client library, ALSA and a Vulkan driver, which most desktops
+already have. Where PipeWire runs, Settings › Audio lists each of its outputs
+and inputs by name, shared with your other apps; raw sound cards follow under
+**ALSA:**, for when openDJ should have a card to itself.
 
+- **.deb or .rpm:** download `opendj_…_amd64.deb` (Debian, Ubuntu, Mint,
+  Pop!_OS) or `opendj-…x86_64.rpm` (Fedora, openSUSE) and open it with your
+  software centre, or run `sudo apt install ./opendj_…_amd64.deb` /
+  `sudo dnf install ./opendj-…x86_64.rpm`. Traktor Kontrol controllers then
+  work without extra setup, and openDJ offers each new package.
 - **AppImage:** download `openDJ-…-x86_64.AppImage`, make it executable with
   `chmod +x`, and run it.
 - **Tarball:** download `opendj-…-linux-x86_64.tar.gz`, unpack it anywhere and

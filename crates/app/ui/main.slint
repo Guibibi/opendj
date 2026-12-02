@@ -16,6 +16,8 @@ export { RoomEqUi, RoomDot, RoomBand } from "room_eq.slint";
 import { AppMenu, AppMenuButton } from "appmenu.slint";
 export { AppMenu, MenuEntry } from "appmenu.slint";
 export { AccentUi } from "accent.slint";
+export { Edition } from "edition.slint";
+import { Edition } from "edition.slint";
 import { PrepDeck, PrepUi } from "prep.slint";
 import { WaveZoom, ZoomBar, ZoomReadout } from "zoom.slint";
 export { WaveZoom }
@@ -46,8 +48,6 @@ import { QuitDialog, QuitPrompt } from "quit.slint";
 export { QuitPrompt }
 import { StatsDialog, StatsPrompt } from "stats_consent.slint";
 export { StatsPrompt }
-import { MixedSetEditor, MixedSetUi } from "mixed_set.slint";
-export { MixedSetUi, SetBlock, SetSpan, SetTransitionRow, SetFindingRow, SetFixRow, SetLane } from "mixed_set.slint";
 import { Tour, TourSetup, TourSetupDialog, TourTip, TourOffer } from "tour.slint";
 import { MapMode } from "mapmark.slint";
 import { RemoteButton, RemoteUi, RemoteDevice } from "remote.slint";
@@ -2189,10 +2189,6 @@ export component AppWindow inherits Window {
                 LibraryEdit.undo-stage();
                 return accept;
             }
-            if e.text == Key.Escape && MixedSetUi.open && !MixedSetUi.saving {
-                MixedSetUi.close();
-                return accept;
-            }
             if e.text == Key.Escape && UsbExport.open && !UsbExport.running {
                 UsbExport.open = false;
                 return accept;
@@ -2343,7 +2339,7 @@ export component AppWindow inherits Window {
                 if !player: Image {
                     source: Theme.light ? @image-url("icons/opendj-logo-light.svg") : @image-url("icons/opendj-logo.svg");
                     height: 24px;
-                    width: self.height * 1664 / 296;
+                    width: self.height * 1601 / 294.4;
                     x: (parent.width - self.width) / 2;
                     y: (parent.height - self.height) / 2;
                 }
@@ -2389,12 +2385,14 @@ export component AppWindow inherits Window {
                     // One status pill of grey icons, each in its colour
                     // only while live: the remote, the mic and recording.
                     // Player keeps the top bar for search: no mic, and
-                    // recording (File › Record Mix) only while on.
+                    // recording (File › Record Mix) only while on. openDJ
+                    // Lite has no remote or mic (the sandbox allows neither
+                    // a server nor audio input), so only recording.
                     SegmentPill {
-                        RemoteButton { }
-                        if !player || recording: SegmentLine { }
-                        if !player: MicButton { }
-                        if !player: SegmentLine { }
+                        if !Edition.lite: RemoteButton { }
+                        if !Edition.lite && (!player || recording): SegmentLine { }
+                        if !Edition.lite && !player: MicButton { }
+                        if !Edition.lite && !player: SegmentLine { }
                         if !player || recording: RecordButton { }
                     }
                     if !player: MasterPill { }
@@ -2870,10 +2868,6 @@ export component AppWindow inherits Window {
             height: root.height;
         }
         if UsbExport.open: UsbExportDialog {
-            width: root.width;
-            height: root.height;
-        }
-        if MixedSetUi.open: MixedSetEditor {
             width: root.width;
             height: root.height;
         }

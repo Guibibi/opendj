@@ -98,11 +98,10 @@ impl Browser {
         }
     }
 
-    fn set_mix_status(&self, text: &str) {
+    pub(super) fn set_mix_status(&self, text: &str) {
         if let Some(app) = self.app.upgrade() {
             app.global::<FilesUi>().set_mix_status(text.into());
         }
-        self.mixed_set_status(text);
     }
 
     fn mix_job(&mut self, row: usize, job: Job) {
@@ -179,14 +178,12 @@ impl Browser {
         for p in said {
             match p {
                 Progress::Status(s) => {
-                    self.mixed_set_status(&s);
                     ui.set_mix_status(s.into());
                 }
                 Progress::SignedIn(on) => ui.set_mixcloud_signed_in(on),
                 Progress::Made(mp3) => {
                     let name = mp3.file_name().unwrap_or_default().to_string_lossy();
                     let made = format!("Made {name}, with its tracklist.");
-                    self.mixed_set_status(&made);
                     ui.set_mix_status(made.into());
                     files::reveal(&mp3);
                     self.add_recordings(&[mp3]);
@@ -199,7 +196,6 @@ impl Browser {
                     open_in_browser(&url);
                 }
                 Progress::Failed(e) => {
-                    self.mixed_set_status(&e);
                     ui.set_mix_status(e.into());
                 }
             }
@@ -364,6 +360,12 @@ struct Tracklist {
     decoders: Vec<Decoder>,
     sections: Vec<Section>,
     total: f64,
+}
+
+/// The tracklist of the recording at `path` and how long it runs, from
+/// the `.cue` beside it.
+pub(super) fn sections(path: &Path) -> Result<(Vec<Section>, f64), String> {
+    tracklist(path).map(|t| (t.sections, t.total))
 }
 
 fn tracklist(path: &Path) -> Result<Tracklist, String> {

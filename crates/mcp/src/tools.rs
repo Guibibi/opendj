@@ -200,6 +200,7 @@ pub fn tools() -> Vec<Tool> {
     .into_iter()
     .chain(crate::prep::tools())
     .chain(crate::plan::tools())
+    .chain(crate::history::tools())
     .collect()
 }
 
@@ -273,6 +274,7 @@ pub fn call_with(cx: &mut Ctx, name: &str, args: &Value, job: &Job) -> Result<Va
         "health_report" => crate::prep::health(cx),
         "plan_set" => crate::plan::plan_set(cx, a),
         "suggest_next" => crate::plan::suggest_next(cx, a),
+        "play_history" => crate::history::play_history(cx, a),
         _ => Err(format!("There's no tool called {name}")),
     }
 }

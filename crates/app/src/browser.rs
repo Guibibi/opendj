@@ -50,7 +50,6 @@ mod keep_going;
 mod list_moves;
 mod lyrics;
 mod mix_export;
-mod mixed_set;
 mod navigation;
 mod pages;
 mod panels;
@@ -59,6 +58,7 @@ mod played;
 mod playlist_files;
 mod prep;
 mod rail_order;
+mod recordings;
 mod rekordbox_xml;
 mod sets;
 mod side_tabs;
@@ -76,6 +76,7 @@ mod up_next;
 mod usb;
 mod views;
 mod wanted;
+mod youtube_chapters;
 
 pub use filters::{with_crates, DEFAULT_PINNED};
 pub use lyrics::wave::set_shown as set_wave_lyrics;
@@ -235,6 +236,32 @@ pub(crate) fn all_source_names() -> Vec<String> {
                 .map(|(_, info)| info.name.to_string()),
         )
         .collect()
+}
+
+/// The external sources ready to use: a streaming service signed in or
+/// behind an add-on, and add-on sources with their settings filled in. The
+/// rail's "•••" menu offers only these (and any already shown); the rest
+/// wait on Settings › Sources.
+pub(crate) fn set_up_sources() -> Vec<String> {
+    let mut ready = Vec::new();
+    let mut behind = Vec::new();
+    for (mut plugin, info) in crate::sources::source_plugins() {
+        if let Some(service) = plugin.source().and_then(|s| s.catalog()) {
+            behind.push(service);
+        }
+        let config = crate::settings::plugin_config(plugin.manifest().id);
+        if !crate::sources::needs_setup(&plugin.settings(), &config) {
+            ready.push(info.name.to_string());
+        }
+    }
+    for &(_, name, id) in STREAMS.iter() {
+        let signed_in = crate::spotify::Saved::load(&format!("{id}.json"))
+            .is_some_and(|s| !s.refresh_token.is_empty());
+        if signed_in || behind.contains(&id) {
+            ready.push(name.to_string());
+        }
+    }
+    ready
 }
 
 /// The rail sources hidden on a fresh install: the streaming services not
@@ -715,7 +742,9 @@ pub struct Browser {
     review_at: Option<usize>,
     /// Audio files in the stage and music folders, and what the collection
     /// knows of them, to find missing files in; read when first needed.
-    relink_files: OnceCell<opendj_library::relocate::Index>,
+    relink_files: RefCell<health::RelinkFiles>,
+    /// The background check for missing files, until it is done.
+    missing_check: Option<Receiver<Vec<(PathBuf, bool)>>>,
     /// Files picked with "Find file…" for a missing track (by id).
     located: (Sender<Located>, Receiver<Located>),
     /// The node selected on the other tab, to go back to.
@@ -770,8 +799,6 @@ pub struct Browser {
     mixed_sets: Option<PathBuf>,
     /// A mixed set being made into a Mixcloud MP3.
     mix_export: Option<std::sync::mpsc::Receiver<mix_export::Progress>>,
-    /// The Mixed Set Editor and the set open in it.
-    mixed_set: mixed_set::MixedSetEditor,
     /// Play Album was picked, for Automix to play the list gaplessly.
     album_request: bool,
     keep_going: keep_going::KeepGoing,
@@ -791,6 +818,7 @@ pub struct Browser {
     /// Export to USB's dialog and export.
     usb: usb::State,
     playlist_files: playlist_files::State,
+    youtube_chapters: youtube_chapters::State,
     stem_files: stem_files::State,
     inbox_albums: inbox_albums::InboxAlbums,
     rekordbox_xml: rekordbox_xml::State,
@@ -1461,7 +1489,8 @@ impl Browser {
             dupe_tab: None,
             check_start: Default::default(),
             review_at: None,
-            relink_files: OnceCell::new(),
+            relink_files: Default::default(),
+            missing_check: None,
             located: std::sync::mpsc::channel(),
             other_tab_node: 0,
             sorted_list: None,
@@ -1506,7 +1535,6 @@ impl Browser {
             folders: crate::settings::stage_folders(),
             mixed_sets: crate::settings::mixed_sets_folder(),
             mix_export: None,
-            mixed_set: mixed_set::MixedSetEditor::new(registry),
             album_request: false,
             keep_going: Default::default(),
             pages: Default::default(),
@@ -1519,6 +1547,7 @@ impl Browser {
             analysis_shown: Default::default(),
             usb: Default::default(),
             playlist_files: Default::default(),
+            youtube_chapters: Default::default(),
             stem_files: Default::default(),
             inbox_albums: inbox_albums::InboxAlbums::new(),
             rekordbox_xml: Default::default(),
@@ -2276,7 +2305,7 @@ impl Browser {
         Self::install_up_next(&app.global::<crate::UpNextUi>(), &with);
         Self::install_pages(&app.global::<crate::PageUi>(), &with);
         Self::install_mix_export(&app.global::<FilesUi>(), &with);
-        Self::install_mixed_set(app, &with);
+        Self::install_recordings(app, &with);
         Self::install_health(&app.global::<HealthUi>(), &with);
         Self::install_cleanup(&app.global::<crate::CleanupUi>(), &with);
         Self::install_lists(&app.global::<crate::ListsUi>(), &with);
@@ -2288,6 +2317,7 @@ impl Browser {
         Self::install_usb_export(app, &edit, &with);
         Self::install_spotify_export(&edit, &with);
         Self::install_playlist_files(&edit, &with);
+        Self::install_youtube_chapters(&edit, &with);
         Self::install_stem_files(&edit, &with);
         Self::install_rekordbox_xml(&edit, &with);
     }
@@ -3520,6 +3550,83 @@ impl Browser {
 
     /// Replaces the collection, e.g. when the library has been brought up
     /// to date with the music folder.
+    /// Looks for every collection track's file on a thread of its own, so
+    /// a drive that is asleep, slow or gone doesn't hold up the window;
+    /// [`Browser::poll_missing`] marks what it finds.
+    pub fn check_missing(&mut self) {
+        let paths: Vec<PathBuf> = self
+            .library
+            .iter()
+            .filter(|t| !is_browsed(t))
+            .filter_map(|t| file_path(t).map(Path::to_path_buf))
+            .collect();
+        if paths.is_empty() {
+            return;
+        }
+        let (tx, rx) = std::sync::mpsc::channel();
+        let started = std::thread::Builder::new()
+            .name("missing files".into())
+            .spawn(move || {
+                let checked = paths
+                    .into_iter()
+                    .map(|p| {
+                        let missing = !p.exists();
+                        (p, missing)
+                    })
+                    .collect();
+                let _ = tx.send(checked);
+            });
+        if started.is_ok() {
+            self.missing_check = Some(rx);
+        }
+    }
+
+    /// Marks the missing files once the check started by
+    /// [`Browser::check_missing`] is done.
+    pub fn poll_missing(&mut self) {
+        let Some(checked) = self
+            .missing_check
+            .as_ref()
+            .and_then(|rx| rx.try_recv().ok())
+        else {
+            return;
+        };
+        self.missing_check = None;
+        self.mark_missing(&checked);
+    }
+
+    /// Marks the tracks whose files the start-up check couldn't find, and
+    /// takes the mark off any found again. Paths the library doesn't have
+    /// (any more) are passed over.
+    pub fn mark_missing(&mut self, checked: &[(PathBuf, bool)]) {
+        let mut changed = 0;
+        for (path, missing) in checked {
+            let Some(&i) = self.path_index.get(path) else {
+                continue;
+            };
+            if self.library[i].info.missing == *missing {
+                continue;
+            }
+            let mut t = (*self.library[i]).clone();
+            t.info.missing = *missing;
+            self.indexed[i] = Indexed::new(&t);
+            self.library[i] = Arc::new(t);
+            changed += 1;
+        }
+        if changed == 0 {
+            return;
+        }
+        // What the relink index knows of the files found has changed.
+        self.relink_files = Default::default();
+        self.refresh_health();
+        if self.tree == COLLECTION && !self.health_view {
+            self.reload_tree(None);
+        } else {
+            self.collection_stale = true;
+            self.refresh_rows_keeping_current();
+        }
+    }
+
     pub fn set_library(&mut self, mut library: Vec<Arc<Track>>) {
         let paths: HashSet<PathBuf> = library
             .iter()
@@ -5675,6 +5782,8 @@ impl Browser {
                 mixcloud: self.tree == MIXED_SETS,
                 rekordbox: node.is_some() && self.rekordbox_exportable(self.current_node),
                 stems: analysable,
+                youtube: (self.tree == COLLECTION && kind == KIND_HISTORY)
+                    || self.tree == MIXED_SETS,
             });
             let name = match self.nodes.get(self.current_node) {
                 Some(n) => n.title.clone().unwrap_or_else(|| n.name.clone()),
