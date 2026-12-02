@@ -4,8 +4,14 @@ export global WaveLook {
     // Bumped by View › Waveform Look…: the top bar's waveform icon opens
     // its panel.
     in-out property <int> open-requests;
-    // 0 RGB, 1 3-Band, 2 Stems.
+    // 0 RGB, 1 3-Band, 2 Stems, 3 Mono.
     in property <int> color;
+    // The Shape: 0 Mirrored, 1 Real wave (not with 3-Band).
+    in property <int> wave-shape;
+    // Mono's tint: 0 Accent, 1 White, 2 Custom (one of the accent swatches,
+    // mono-swatch).
+    in property <int> mono-tint;
+    in property <int> mono-swatch;
     // 3-Band's palette: 0 Blue-Orange-White, 1 Lilac-Cyan-White.
     in property <int> palette;
     // RGB's palette: 0 Red-Amber, 1 Red-Green-Blue.
@@ -29,5 +35,8 @@ export global WaveLook {
     callback pick-half(half: bool);
     callback pick-needle-left(left: bool);
     callback pick-vocals(index: int);
+    callback pick-wave-shape(index: int);
+    callback pick-mono-tint(index: int);
+    callback pick-mono-swatch(index: int);
     callback pick-phrases(index: int);
 }

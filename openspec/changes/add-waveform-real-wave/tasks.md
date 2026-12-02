@@ -1,0 +1,25 @@
+# Tasks
+
+## 1. Real wave shape
+
+- [x] 1.1 Waveform crate: the column cache (detail.rs) used at every zoom up to about 32 bars across when Shape is Real wave, within the per-frame budget; summary beyond that and while columns wait
+- [x] 1.2 Shader: signed fill at all zooms with per-slice band colour (no smoothing); neighbouring columns share a sample, so zoomed right in the wave reads as a thin line; half waveforms from the bottom edge
+- [x] 1.3 Wave panel: SHAPE row (Mirrored | Real wave), hidden with 3-Band, saved as `waveform_shape`; user guide
+
+## 2. Mono style
+
+- [x] 2.1 Mono style: one tint shaded dim to near white by the band shares, on large waveforms and overviews; saved as `waveform_color` 4
+- [x] 2.2 Color row for Mono: Accent (default, follows the accent), White, Custom (accent picker swatches and custom colour), saved as `waveform_mono_tint`
+
+## 3. Trace texture
+
+- [ ] 3.1 Per-column density (how often the wave passes each pixel) for Mono with Real wave, as a small texture per view, shaded bright where it lingers
+- [ ] 3.2 Frame time measured with four decks playing and zooming; ship only if it holds
+
+## 4. Check
+
+- [ ] 4.1 Checked on a Mac with the waveform test file and a real track against the comparison screenshots
+
+## Workflow follow-up
+
+- Archive the change once its last PR is merged, so the main specs take its requirements.
