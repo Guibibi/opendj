@@ -9,7 +9,7 @@
             <product protocol="hid" vendor_id="0x2b73" product_id="0x0041" interface_number="0x5" />
         </devices>
     </info>
-    <controller id="DDJ-FLX10 jog screens">
+    <controller category="decks" id="DDJ-FLX10 jog screens">
         <scriptfiles>
             <file filename="Pioneer-DDJ-FLX10-screens.js" functionprefix="PioneerDDJFLX10Screens"/>
         </scriptfiles>

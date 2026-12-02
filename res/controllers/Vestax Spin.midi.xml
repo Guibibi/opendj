@@ -6,7 +6,7 @@
     <description>Bill's controller mapping for Vestax Spin + script</description>
     <manual>vestax_spin</manual>
   </info>
-  <controller id="Vestax Spin">
+  <controller category="decks" id="Vestax Spin">
     <scriptfiles>
        <file filename="Vestax-Spin-scripts.js" functionprefix="VestaxSpin"/>
     </scriptfiles>

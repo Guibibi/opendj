@@ -6,7 +6,7 @@
     <forums>https://mixxx.discourse.group/viewtopic.php?f=7&amp;amp;t=4130&amp;amp;sid=bc90140a4dc6e650e06dae0df8562604</forums>-->
     <manual>keith_mcmillen_quneo</manual>
   </info>
-  <controller id="QUNEO">
+  <controller category="pads" id="QUNEO">
     <scriptfiles>
       <file functionprefix="KANE_QuNeo" filename="KANE_QuNeo_scripts.js"/>
     </scriptfiles>

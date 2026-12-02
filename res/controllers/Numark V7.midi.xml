@@ -7,7 +7,7 @@
         <manual>numark_v7</manual>
 	</info>
 
-    <controller id="Numark V7" port="">
+    <controller category="decks" id="Numark V7" port="">
     <scriptfiles>
             <file filename="Numark-V7-scripts.js" functionprefix="NumarkV7"/>
     </scriptfiles>

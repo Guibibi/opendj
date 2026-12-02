@@ -7,7 +7,7 @@
         <forums>http://www.mixxx.org/forums/viewtopic.php?f=7&amp;t=7868</forums>
         <manual>behringer_cmd_studio_4a</manual>
     </info>
-    <controller id="Behringer CMD STUDIO 4a">
+    <controller category="decks" id="Behringer CMD STUDIO 4a">
         <scriptfiles>
             <file functionprefix="BehringerCMDStudio4a" filename="Behringer-CMDStudio4a-scripts.js"/>
         </scriptfiles>

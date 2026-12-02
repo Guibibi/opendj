@@ -6,7 +6,7 @@
     <description>MIDI Mapping for FaderFoxDJ2</description>
     <manual>faderfox_dj2</manual>
   </info>
-  <controller id="FaderFoxDJ2" port="Port">
+  <controller category="decks" id="FaderFoxDJ2" port="Port">
     <controls>
 
 <!-- MASTER-->

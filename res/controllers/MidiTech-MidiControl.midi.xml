@@ -6,7 +6,7 @@
     <description>MIDI Mapping for MidiTech MidiControl</description>
     <manual>miditech_midicontrol</manual>
   </info>
-  <controller id="MidiTech-MidiControl" port="Port">
+  <controller category="assignable" id="MidiTech-MidiControl" port="Port">
     <controls>
       <control>
         <group>[Master]</group>

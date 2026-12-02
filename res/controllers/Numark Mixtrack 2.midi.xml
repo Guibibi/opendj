@@ -6,7 +6,7 @@
         <description>Version v2.0</description>
         <manual>numark_mixtrack_pro_ii</manual>
     </info>
-    <controller id="MixTrack">
+    <controller category="decks" id="MixTrack">
         <scriptfiles>
             <file functionprefix="NumarkMixTrackII" filename="Numark-Mixtrack-2-scripts.js"/>
         </scriptfiles>

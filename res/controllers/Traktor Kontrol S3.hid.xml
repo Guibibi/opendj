@@ -10,7 +10,7 @@
       <product protocol="hid" vendor_id="0x17cc" product_id="0x1900" usage_page="0xff01" usage="0x1" interface_number="0x3" />
     </devices>
   </info>
-  <controller id="Traktor">
+  <controller category="decks" id="Traktor">
     <scriptfiles>
       <file filename="common-hid-packet-parser.js" functionprefix="" />
       <file filename="Traktor-Kontrol-S3-hid-scripts.js" functionprefix="TraktorS3" />

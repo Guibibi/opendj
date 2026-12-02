@@ -5,7 +5,7 @@
         <author>Maximilian Beiersdorfer, DJMaxergy</author>
         <description>Pioneer DDJ-RZX: openDJ's DDJ-RX mapping (Mixxx's DDJ-SX mapping by Maximilian Beiersdorfer, with QUANTIZE), which the RZX matches message for message apart from the browser, with the Sound Color FX buttons (SWEEP plays the filter). The screens, the video section, the OSCILLATOR section, the USB A/B buttons and the sequencer are not mapped.</description>
     </info>
-    <controller id="DDJ-RZX">
+    <controller category="decks" id="DDJ-RZX">
         <scriptfiles>
             <file filename="lodash.mixxx.js" />
             <file filename="midi-components-0.0.js" />

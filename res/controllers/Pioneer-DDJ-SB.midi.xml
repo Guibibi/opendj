@@ -6,7 +6,7 @@
         <description>Pioneer DDJ-SB configuration for 4 decks. Use the tempo range buttons to switch decks.</description>
         <manual>pioneer_ddj_sb</manual>
     </info>
-    <controller id="PIONEER">
+    <controller category="decks" id="PIONEER">
         <scriptfiles>
             <file functionprefix="PioneerDDJSB" filename="Pioneer-DDJ-SB-scripts.js"/>
         </scriptfiles>

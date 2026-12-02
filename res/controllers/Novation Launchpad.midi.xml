@@ -16,7 +16,7 @@
         <description>Novation Launchpad MK1 mapping for Mixxx</description>
         <forums>https://github.com/dszakallas/mixxx-launchpad</forums>
     </info>
-    <controller id="Novation Launchpad">
+    <controller category="pads" id="Novation Launchpad">
         <scriptfiles>
             <file functionprefix="NLMK1" filename="Novation-Launchpad-scripts.js"/>
         </scriptfiles>

@@ -5,7 +5,7 @@
         <description>American Audio Radius 2000 mapping for Deck 1</description>
         <manual>american_audio_radius_2000</manual>
     </info>
-    <controller id="Radius 2000 MIDI 1">
+    <controller category="decks" id="Radius 2000 MIDI 1">
         <scriptfiles>
             <file functionprefix="RADIUS2000" filename="American-Audio-RADIUS-2000-scripts.js"/>
         </scriptfiles>

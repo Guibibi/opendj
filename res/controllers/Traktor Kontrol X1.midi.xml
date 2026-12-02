@@ -6,7 +6,7 @@
     <forums>http://www.mixxx.org/forums/viewtopic.php?f=7&amp;t=3809</forums>
     <manual>native_instruments_traktor_kontrol_x1</manual>
   </info>
-  <controller id="KontrolX1" port="">
+  <controller category="decks" id="KontrolX1" port="">
     <scriptfiles>
       <file functionprefix="KontrolX1" filename="Traktor-Kontrol-X1.js" />
     </scriptfiles>

@@ -5,7 +5,7 @@
         <author>tecywiz121</author>
         <manual>behringer_cmd_micro</manual>
     </info>
-    <controller id="CMD">
+    <controller category="decks" id="CMD">
         <scriptfiles>
             <file functionprefix="BehringerCMDMicro" filename="Behringer-CMD-Micro-scripts.js"/>
         </scriptfiles>

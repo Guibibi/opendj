@@ -6,7 +6,7 @@
         <description>openDJ's mapping for the Pioneer DDJ-REV5: openDJ's DDJ-FLX6 mapping moved to the DDJ-REV5's messages from AlphaTheta's MIDI message list and rekordbox's mapping file.</description>
         <manual>pioneer_ddj_flx6</manual>
     </info>
-    <controller id="DDJ-REV5">
+    <controller category="decks" id="DDJ-REV5">
         <scriptfiles>
             <file functionprefix="PioneerDDJFLX6" filename="Pioneer-DDJ-FLX6-script.js"/>
             <file functionprefix="PioneerDDJREV5" filename="Pioneer-DDJ-REV5-script.js"/>

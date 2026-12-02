@@ -21,7 +21,7 @@
       <description>Blink the record arm LED on the beat</description>
     </option>
   </settings>
-  <controller id="icon-p1nano">
+  <controller category="surfaces" id="icon-p1nano">
     <scriptfiles>
       <file filename="midi-components-0.0.js" functionprefix=""/>
       <file filename="Icon-P1Nano-scripts.js" functionprefix="P1Nano"/>

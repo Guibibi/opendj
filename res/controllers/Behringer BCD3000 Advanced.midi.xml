@@ -6,7 +6,7 @@
       <forums>http://www.mixxx.org/forums/viewtopic.php?f=7&amp;t=4013</forums>
       <manual>behringer_b_control_deejay_bcd3000</manual>
     </info>
-    <controller id="BCD3000 MIDI 1">
+    <controller category="decks" id="BCD3000 MIDI 1">
         <scriptfiles>
             <file functionprefix="BehringerBCD3000" filename="Behringer-BCD3000-Advanced-scripts.js"/>
         </scriptfiles>

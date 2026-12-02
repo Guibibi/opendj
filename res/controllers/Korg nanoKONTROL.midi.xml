@@ -6,7 +6,7 @@
       <forums>http://www.mixxx.org/forums/viewtopic.php?f=7&amp;t=1999</forums>
       <manual>korg_nanokontrol</manual>
     </info>
-    <controller id="nanoKONTROL MIDI 1">
+    <controller category="surfaces" id="nanoKONTROL MIDI 1">
         <scriptfiles/>
         <controls>
             <control>

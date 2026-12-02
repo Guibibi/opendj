@@ -279,7 +279,7 @@
       </row>
     </group>
   </settings>
-  <controller id="dj-techtools-midi-fighter-spectra">
+  <controller category="pads" id="dj-techtools-midi-fighter-spectra">
     <scriptfiles>
       <file filename="midi-components-0.0.js" functionprefix=""/>
       <file functionprefix="MidiFighterSpectra" filename="DJ TechTools-MIDI Fighter Spectra-scripts.js"/>

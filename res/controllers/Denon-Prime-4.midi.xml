@@ -7,7 +7,7 @@
         <wiki>https://github.com/mixxxdj/mixxx/wiki/Denon-Prime-4</wiki>
         <forum>https://mixxx.discourse.group/t/denon-prime-4-mapping/22404</forum>
     </info>
-    <controller id="denonprime4">
+    <controller category="standalone" id="denonprime4">
         <scriptfiles>
             <file filename="lodash.mixxx.js"/>
             <file filename="midi-components-0.0.js"/>

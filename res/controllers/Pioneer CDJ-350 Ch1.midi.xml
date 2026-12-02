@@ -6,7 +6,7 @@
         <forums>http://www.mixxx.org/forums/viewtopic.php?f=7&amp;t=1917</forums>
         <manual>pioneer_cdj_350</manual>
     </info>
-    <controller id="USB Audio Device">
+    <controller category="decks" id="USB Audio Device">
         <scriptfiles>
             <file functionprefix="PioneerCDJ350" filename="Pioneer-CDJ-350-scripts.js"/>
         </scriptfiles>

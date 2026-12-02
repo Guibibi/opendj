@@ -5,7 +5,7 @@
         <author>openDJ</author>
         <description>openDJ's own mapping, from the control list djay Pro's mapping uses.</description>
     </info>
-    <controller id="Mixon 4">
+    <controller category="decks" id="Mixon 4">
         <scriptfiles>
             <file functionprefix="" filename="Reloop-djay-scripts.js"/>
             <file functionprefix="ReloopMixon4" filename="Reloop-Mixon-4-scripts.js"/>

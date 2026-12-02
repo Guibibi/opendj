@@ -7,7 +7,7 @@
         <manual>pioneer_ddj_FLX4</manual>
         <forums>https://mixxx.discourse.group/t/pioneer-ddj-flx4</forums>
     </info>
-    <controller id="DDJ-800">
+    <controller category="decks" id="DDJ-800">
         <scriptfiles>
             <file functionprefix="PioneerDDJFLX4" filename="Pioneer-DDJ-FLX4-script.js"/>
             <file functionprefix="PioneerDDJ800" filename="Pioneer-DDJ-800-script.js"/>

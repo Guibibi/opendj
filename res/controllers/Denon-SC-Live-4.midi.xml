@@ -130,7 +130,7 @@
             </option>
         </group>
     </settings>
-    <controller id="denonsclive4">
+    <controller category="standalone" id="denonsclive4">
         <scriptfiles>
             <file filename="lodash.mixxx.js"/>
             <file filename="midi-components-0.0.js"/>

@@ -22,7 +22,7 @@
         </row>
     </group>
   </settings>
-  <controller id="MiniMixxx">
+  <controller category="decks" id="MiniMixxx">
     <scriptfiles>
       <file filename="Yaeltex-MiniMixxx-scripts.js" functionprefix="MiniMixxx" />
     </scriptfiles>

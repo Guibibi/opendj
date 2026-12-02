@@ -8,7 +8,7 @@
     <wiki>      <!-- Encoded URL to Mixxx wiki page documenting this controller mapping (coming soon!) --></wiki>
     <forums>https://www.mixxx.org/forums/viewtopic.php?f=7&amp;t=9232</forums>
   </info>
-  <controller id="Numark Party Mix">
+  <controller category="decks" id="Numark Party Mix">
     <scriptfiles>
       <file functionprefix="" filename="midi-components-0.0.js" />
       <file filename="Numark-Party-Mix.scripts.js" functionprefix="NumarkPartyMix" />

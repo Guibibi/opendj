@@ -7,7 +7,7 @@
         <forums>https://mixxx.discourse.group/t/create-a-mapping-for-reloop-jockey-3-me/13703</forums>
         <manual>reloop_jockey_3_master_edition</manual>
     </info>
-    <controller id="Reloop">
+    <controller category="decks" id="Reloop">
         <scriptfiles>
             <file functionprefix="Jockey3ME" filename="Reloop-Jockey-3-ME-scripts.js"/>
         </scriptfiles>

@@ -5,7 +5,7 @@
         <author>openDJ</author>
         <description>openDJ's mapping for the Pioneer DDJ-ERGO, written from AlphaTheta's MIDI message list and rekordbox's list of the DDJ-ERGO's messages.</description>
     </info>
-    <controller id="DDJ-ERGO">
+    <controller category="decks" id="DDJ-ERGO">
         <scriptfiles>
             <file functionprefix="PioneerDDJWeGO" filename="Pioneer-DDJ-WeGO-script.js"/>
         </scriptfiles>

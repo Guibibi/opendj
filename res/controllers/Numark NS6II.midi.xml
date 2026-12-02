@@ -44,7 +44,7 @@
             <description>This specifies the smallest loop size, the larger loopsizes are automatically available on the other pads. This can also be changed on the fly using :hwbtn:SHIFT + "parameter adjust"</description>
         </option>
     </settings>
-    <controller id="NS6">
+    <controller category="decks" id="NS6">
         <scriptfiles>
             <file functionprefix="" filename="lodash.mixxx.js"/>
             <file functionprefix="" filename="midi-components-0.0.js"/>

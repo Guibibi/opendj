@@ -5,7 +5,7 @@
       <forums>http://www.mixxx.org/forums/viewtopic.php?f=7&amp;t=3884</forums>
       <manual>gemini_firstmix</manual>
     </info>
-    <controller id=" firstmix  ">
+    <controller category="decks" id=" firstmix  ">
         <scriptfiles>
             <file functionprefix="firstmix" filename="Gemini-FirstMix-scripts.js"/>
         </scriptfiles>

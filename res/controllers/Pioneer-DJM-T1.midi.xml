@@ -5,7 +5,7 @@
         <author>openDJ</author>
         <description>openDJ mapping for the Pioneer DJM-T1: the browser, loops, performance pads, effects and faders. The mixer mixes the sound itself; openDJ follows its faders. Beta: written from the mixer's MIDI messages, not yet tried on the hardware.</description>
     </info>
-    <controller id="DJM-T1">
+    <controller category="mixers" id="DJM-T1">
         <scriptfiles>
             <file functionprefix="PioneerDJM" filename="Pioneer-DJM-script.js"/>
         </scriptfiles>

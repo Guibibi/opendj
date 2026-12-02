@@ -5,7 +5,7 @@
         <author>Stephane List, from the work of Anders Gunnarsson</author>
         <description>Hercules DJ Control Steel controller mapping, v1.8.1. Requires script v1.8.1</description>
     </info>
-    <controller id="Hercules DJ Control Steel MIDI">
+    <controller category="decks" id="Hercules DJ Control Steel MIDI">
         <scriptfiles>
             <file filename="Hercules-DJ-Control-Steel-scripts.js" functionprefix="HerculesSteel"/>
         </scriptfiles>

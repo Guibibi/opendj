@@ -6,7 +6,7 @@
         <description>openDJ mapping for the XDJ-XZ all-in-one in PC control (MIDI) mode: four decks, hot cue, pad FX, beat jump and sampler pads, jog displays; the XDJ-XZ mixes on its own mixer. Beta: written from AlphaTheta's XDJ-XZ MIDI message list and rekordbox's XDJ-XZ mapping, not yet tried on the hardware.</description>
         <manual>pioneer_xdj_xz</manual>
     </info>
-    <controller id="XDJ-XZ">
+    <controller category="standalone" id="XDJ-XZ">
         <scriptfiles>
             <file functionprefix="" filename="Pioneer-all-in-one-script.js"/>
             <file functionprefix="PioneerXDJXZ" filename="Pioneer-XDJ-XZ-script.js"/>

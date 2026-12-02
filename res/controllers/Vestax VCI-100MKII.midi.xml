@@ -6,7 +6,7 @@
     <description>2018-4-15</description>
     <manual>vestax_vci_100mkii</manual>
   </info>
-  <controller id="VCI-100MKII">
+  <controller category="decks" id="VCI-100MKII">
     <scriptfiles>
       <file functionprefix="VCI102" filename="Vestax-VCI-100MKII-scripts.js"/>
     </scriptfiles>

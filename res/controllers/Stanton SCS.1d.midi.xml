@@ -8,7 +8,7 @@
         or ALSA's HSS1394 MIDI driver on Linux (in the ALSA tree as of 12 November 2012.)</description>
         <manual>stanton_scs1d</manual>
     </info>
-    <controller id="Stanton SCS.1d">
+    <controller category="decks" id="Stanton SCS.1d">
         <scriptfiles>
             <file filename="Stanton-SCS1d-scripts.js" functionprefix="StantonSCS1d"/>
         </scriptfiles>

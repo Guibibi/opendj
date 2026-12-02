@@ -6,7 +6,7 @@
     <description>MIDI Mapping for Evolution X-Session</description>
     <manual>evolution_x_session</manual>
   </info>
-  <controller id="Evolution Xsession" port="Port">
+  <controller category="assignable" id="Evolution Xsession" port="Port">
     <controls>
       <control>
         <group>[Master]</group>

@@ -6,7 +6,7 @@
       <description>4 channel MIDI Mapping for Numark N4</description>
       <manual>numark_n4</manual>
   </info>
-  <controller id="N4 MIDI 1">
+  <controller category="decks" id="N4 MIDI 1">
     <scriptfiles>
       <file filename="common-controller-scripts.js"/>
       <file filename="lodash.mixxx.js"/>

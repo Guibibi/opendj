@@ -6,7 +6,7 @@
         <description>Controller mapping for Vestax VCI-400</description>
         <manual>vestax_vci_400</manual>
     </info>
-    <controller id="Vestax">
+    <controller category="decks" id="Vestax">
         <scriptfiles>
             <file filename="Vestax-VCI-400-scripts.js" functionprefix="VestaxVCI400"/>
         </scriptfiles>

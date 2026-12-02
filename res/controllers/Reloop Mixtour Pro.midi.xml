@@ -5,7 +5,7 @@
         <author>openDJ</author>
         <description>Reloop Mixtour Pro, written for openDJ from the MIDI notes djay Pro's built-in mapping uses. Four decks, eight pad modes and STEMS EQ.</description>
     </info>
-    <controller id="Reloop Mixtour Pro">
+    <controller category="decks" id="Reloop Mixtour Pro">
         <scriptfiles>
             <file functionprefix="ReloopMixtourPro" filename="Reloop-Mixtour-Pro-scripts.js"/>
         </scriptfiles>

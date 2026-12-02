@@ -10,7 +10,7 @@
           <product protocol="midi" vendor_id="0x1d03" product_id="0x001a" />
         </devices>
     </info>
-    <controller id="icon-icontrols">
+    <controller category="surfaces" id="icon-icontrols">
         <scriptfiles>
             <file filename="midi-components-0.0.js" functionprefix=""/>
             <file filename="Icon-iControls-scripts.js" functionprefix="iControls"/>

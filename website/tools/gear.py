@@ -1,8 +1,9 @@
 #!/usr/bin/env python3
 """Writes the data for the Gear page (website/gear/) into dist/gear/.
 
-Every controller mapping in res/controllers plus the planned entries in
-crates/controllers/support.json, each with its brand, model, status, type
+Every controller mapping in res/controllers, the planned entries in
+crates/controllers/support.json and the hardware synth profiles in
+crates/studio-engine/synths, each with its brand, model, status, category
 and picture: the top-view photo from docs/photos if there is one, else the
 Controller Editor drawing that tools/controllers.py wrote for its docs page
 (with the numbers taken off). Runs in build.sh after the docs build.
@@ -35,11 +36,24 @@ BRANDS = [
 # Traktor names keep their "Traktor".
 KEEP_PREFIX = {"Traktor"}
 
-MIXER = re.compile(r"DJM|Xone:K2 - Mixer|\bMX2\b|Kontrol Z\d|\bZ1\b|mixer|DN-X|X1800|X1850", re.I)
-KEYS = re.compile(r"Twister|Launchpad|Launch Control|Maschine|Komplete|Keyboard|QuNeo|Push|Fighter|nano"
-                  r"|Kontrol F1|Kontrol X1|Circuit|KeyLab|MiniLab|joyMIDI|BCR|CMD Micro|CMD MM|K1/K2"
-                  r"|Xone K|Xone:K2 - 2|TEK2|MidiControl|P1-Nano|iControls|for light|Yaeltex|FaderFox"
-                  r"|FM-1|MiniMixxx|LPD8|MPD", re.I)
+# The twelve categories, in menu order. A mapping names its own with
+# category="..." on <controller> (or "category" in an .opendj-mapping's
+# controller, or in support.json for planned gear); GUESS covers the rest.
+CATEGORIES = ["decks", "mixers", "standalone", "keys", "pads", "assignable", "surfaces",
+              "sequencers", "grooveboxes", "synths", "pedals", "wind"]
+GUESS = [
+    ("standalone", r"XDJ-|OPUS-QUAD|OMNIS-DUO|Prime 4|Prime GO|SC Live|\bAnima\b|Mixstream"),
+    ("mixers", r"DJM-|euphonia|Kontrol Z\d|\bZ1\b|\bMX2\b|DDM4000|Mixer One|CMD MM|SCS\.\dm|DN-X|X1800|X1850"),
+    ("surfaces", r"SMC-Mixer|P1-Nano|iControls|nanoKONTROL|US-428|X-Touch|FaderPort|Mackie"),
+    ("pads", r"Launchpad|LPD8|\bMPD|nanoPAD|QuNeo|MIDI Fighter(?! Twister)|\bPush\b|Maschine|Dicer|Kontrol F1"),
+    ("keys", r"KeyLab|MiniLab|Komplete Kontrol|Launchkey|SMK-25|Keyboard"),
+    ("assignable", r"Twister|Xone|BCR2000|MidiControl|for light|joyMIDI|TEK2|X-Session|Launch Control|MIDImix"),
+    ("sequencers", r"KeyStep|BeatStep|SQ-64"),
+    ("grooveboxes", r"\bMPC\b|Circuit|MC-707"),
+    ("pedals", r"FCB1010|FC-300"),
+    ("wind", r"\bEWI\b|Aerophone"),
+]
+CATEGORY_ATTR = re.compile(r'<controller\b[^>]*\bcategory="([a-z]+)"')
 
 # The drawing's numbers and badges come off; its colours suit the dark tiles.
 BADGE = re.compile(r'<circle[^>]*fill="#(?:B69CFF|5b5770)"[^>]*/>')
@@ -55,12 +69,25 @@ def brand_and_model(name):
     return first, rest or name
 
 
-def kind(name):
-    if MIXER.search(name):
-        return "mixer"
-    if KEYS.search(name):
-        return "keys"
-    return "controller"
+def guess(name):
+    for cat, pattern in GUESS:
+        if re.search(pattern, name):
+            return cat
+    return "decks"
+
+
+def category(path, name):
+    """The mapping's own category, else a guess from its name."""
+    text = path.read_text(errors="replace")
+    if path.suffix == ".opendj-mapping":
+        cat = json.loads(text).get("controller", {}).get("category")
+    else:
+        found = CATEGORY_ATTR.search(text)
+        cat = found and found.group(1)
+    if cat and cat not in CATEGORIES:
+        print(f"gear: {path.name}: unknown category {cat!r}", file=sys.stderr)
+        cat = None
+    return cat or guess(name)
 
 
 def main():
@@ -99,7 +126,7 @@ def main():
             pic = f"/gear/drawings/{s}.svg"
         entries.append({
             "name": model, "brand": brand, "status": status.get(m.path.name, "community"),
-            "type": kind(m.name), "hid": m.hid, "page": f"/docs/controllers/{s}.html",
+            "type": category(m.path, m.name), "hid": m.hid, "page": f"/docs/controllers/{s}.html",
             "pic": pic, "guide": (figures / f"{s}.svg").exists(),
             "featured": featured.get(m.path.name, ""),
         })
@@ -107,7 +134,14 @@ def main():
         if c["file"]:
             continue
         brand, model = brand_and_model(c["name"])
-        entries.append({"name": model, "brand": brand, "status": "planned", "type": kind(c["name"]),
+        entries.append({"name": model, "brand": brand, "status": "planned",
+                        "type": c.get("category") or guess(c["name"]),
+                        "hid": False, "page": "", "pic": "", "guide": False, "featured": ""})
+
+    # Hardware synths openDJ plays as an instrument deck source.
+    for f in sorted((root / "crates/studio-engine/synths").glob("*.json")):
+        p = json.loads(f.read_text())
+        entries.append({"name": p["name"], "brand": p["maker"], "status": "beta", "type": "synths",
                         "hid": False, "page": "", "pic": "", "guide": False, "featured": ""})
 
     (out / "gear.json").write_text(json.dumps(entries, separators=(",", ":"), ensure_ascii=False))

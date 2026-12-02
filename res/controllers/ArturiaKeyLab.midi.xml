@@ -48,7 +48,7 @@
       </option>
     </group>
   </settings>
-  <controller id="ArturiaKeyLabMk1">
+  <controller category="keys" id="ArturiaKeyLabMk1">
     <scriptfiles>
       <file filename="midi-components-0.0.js"/>
       <file filename="Arturia-KeyLab-Mk1-scripts.js" functionprefix="KeyLabMk1"/>

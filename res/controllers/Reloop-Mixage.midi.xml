@@ -8,7 +8,7 @@
     <wiki>https://github.com/mixxxdj/mixxx/wiki/Reloop%20Mixage</wiki>
     <manual>reloop_mixage</manual>
   </info>
-  <controller id="Reloop Mixage">
+  <controller category="decks" id="Reloop Mixage">
     <scriptfiles>
       <file functionprefix="Mixage" filename="Reloop-Mixage.scripts.js" />
     </scriptfiles>

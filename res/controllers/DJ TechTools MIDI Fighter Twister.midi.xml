@@ -161,7 +161,7 @@
       <value color="#a400c0" label="Purple">108</value>
     </option>
   </settings>
-  <controller id="DJ TechTools MIDI Fighter Twister">
+  <controller category="assignable" id="DJ TechTools MIDI Fighter Twister">
     <scriptfiles>
       <file filename="midi-components-0.0.js" functionprefix=""/>
       <file functionprefix="MidiFighterTwister" filename="DJ TechTools-MIDI Fighter Twister-scripts.js"/>

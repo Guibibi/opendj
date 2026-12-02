@@ -6,7 +6,7 @@
     <description>MIDI Mapping for Hercules DJ Console (Mac Edition)</description>
     <manual>hercules_dj_console_mac_edition</manual>
   </info>
-  <controller id="Hercules DJ Console Mac Edition" port="Port">
+  <controller category="decks" id="Hercules DJ Console Mac Edition" port="Port">
     <controls>
       <control>
         <group>[Master]</group>

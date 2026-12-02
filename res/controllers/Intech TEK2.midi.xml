@@ -4,7 +4,7 @@
         <name>Intech TEK2</name>
         <manual>intech_TEK2</manual>
     </info>
-    <controller id="TEK2">
+    <controller category="assignable" id="TEK2">
         <scriptfiles>
             <file functionprefix="" filename="Intech TEK2.scripts.js"/>
         </scriptfiles>

@@ -8,7 +8,7 @@
             <product protocol="hid" vendor_id="0x17cc" product_id="0x1700" />
         </devices>
     </info>
-    <controller id="MikroMK3">
+    <controller category="pads" id="MikroMK3">
         <scriptfiles>
             <file filename="Native-Instruments-Maschine-Mikro-MK3.js" functionprefix="MikroMK3" />
         </scriptfiles>

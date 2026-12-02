@@ -8,7 +8,7 @@ Modify by Darío José Freije 06/27/2012-->
       <forums>https://mixxx.discourse.group/t/numark-mixtrack-pro-with-backspin-and-more/12557</forums>
       <manual>numark_mixtrack_pro</manual>
     </info>
-    <controller id="Numark Mix Track Pro MIDI 1">
+    <controller category="decks" id="Numark Mix Track Pro MIDI 1">
         <scriptfiles>
             <file functionprefix="NumarkMixTrackPro" filename="Numark-Mixtrack-Pro-scripts.js"/>
         </scriptfiles>

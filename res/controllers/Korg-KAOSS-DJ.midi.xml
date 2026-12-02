@@ -6,7 +6,7 @@
         <description>Controller mapping for the Korg KAOSS DJ Controller.</description>
         <forums>https://www.mixxx.org/forums/viewtopic.php?f=7&amp;t=8479</forums>
     </info>
-    <controller id="KAOSS">
+    <controller category="decks" id="KAOSS">
         <scriptfiles>
             <file filename="Korg-KAOSS-DJ-scripts.js" functionprefix="KAOSSDJ"/>
         </scriptfiles>

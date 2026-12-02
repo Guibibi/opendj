@@ -14,7 +14,7 @@
       <product protocol="midi" vendor_id="0x4353" product_id="0x4b4d" />
     </devices>
   </info>
-  <controller id="mvave-smc-mixer">
+  <controller category="surfaces" id="mvave-smc-mixer">
     <scriptfiles>
       <file filename="midi-components-0.0.js" functionprefix=""/>
       <file filename="MVave-SMC-Mixer-scripts.js" functionprefix="SMCMixer"/>

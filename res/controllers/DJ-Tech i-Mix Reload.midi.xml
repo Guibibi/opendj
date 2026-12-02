@@ -6,7 +6,7 @@
     <forums>https://mixxx.discourse.group/t/dj-tech-i-mix-reload-mapping-for-trunk-as-of-date-of-post/10776</forums>
     <manual>dj_tech_imix_reload</manual>
   </info>
-  <controller id="DJ-Tech i-Mix Reload">
+  <controller category="decks" id="DJ-Tech i-Mix Reload">
     <scriptfiles>
       <file filename="DJ-Tech-i-Mix-Reload-scripts.js" functionprefix="DJTechiMixReload"/>
     </scriptfiles>

@@ -6,7 +6,7 @@
         <description>openDJ mapping for the XDJ-AN all-in-one in PC control (MIDI) mode: two decks, the mixer, Beat FX, hot cue, pad FX, beat jump and sampler pads. Beta: written from the XDJ-AN's MIDI messages as rekordbox maps them, not yet tried on the hardware.</description>
         <manual>pioneer_xdj_an</manual>
     </info>
-    <controller id="XDJ-AN">
+    <controller category="standalone" id="XDJ-AN">
         <scriptfiles>
             <file functionprefix="" filename="Pioneer-all-in-one-script.js"/>
             <file functionprefix="PioneerXDJAN" filename="Pioneer-XDJ-AN-script.js"/>

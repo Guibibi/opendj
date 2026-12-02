@@ -10,7 +10,7 @@
             <product protocol="hid" vendor_id="0x17cc" product_id="0x1210" />
         </devices>
     </info>
-    <controller id="Traktor">
+    <controller category="mixers" id="Traktor">
         <scriptfiles>
             <file filename="common-hid-packet-parser.js" functionprefix="" />
             <file filename="Traktor-Kontrol-Z1-scripts.js" functionprefix="TraktorZ1" />

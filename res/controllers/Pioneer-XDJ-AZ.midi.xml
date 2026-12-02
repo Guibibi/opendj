@@ -6,7 +6,7 @@
         <description>openDJ mapping for the Pioneer XDJ-AZ in PC control (MIDI) mode: four decks, the mixer, Beat FX and Color FX, pads that follow the screen, jog displays. Beta: written from AlphaTheta's MIDI message list, not yet tried on the hardware.</description>
         <manual>pioneer_xdj_az</manual>
     </info>
-    <controller id="XDJ-AZ">
+    <controller category="standalone" id="XDJ-AZ">
         <scriptfiles>
             <file functionprefix="PioneerXDJAZ" filename="Pioneer-XDJ-AZ-script.js"/>
         </scriptfiles>

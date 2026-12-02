@@ -6,7 +6,7 @@
         <description>openDJ mapping for the Pioneer DDJ-FLX10: four decks, the four-channel mixer, Beat FX and Sound Color FX, pads that follow the screen, stems, jog displays. Beta: written from AlphaTheta's MIDI message list, not yet tried on the hardware.</description>
         <manual>pioneer_ddj_flx10</manual>
     </info>
-    <controller id="DDJ-FLX10">
+    <controller category="decks" id="DDJ-FLX10">
         <scriptfiles>
             <file functionprefix="PioneerDDJFLX10" filename="Pioneer-DDJ-FLX10-script.js"/>
         </scriptfiles>

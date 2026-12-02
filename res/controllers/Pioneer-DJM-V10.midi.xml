@@ -5,7 +5,7 @@
         <author>openDJ</author>
         <description>openDJ mapping for the Pioneer DJM-V10 as an external mixer: its channel faders, crossfader and crossfader assign and INPUT SELECT tell openDJ which decks are on air, while the mixer does the mixing. Beta: written from the mixer's MIDI messages, not yet tried on the hardware.</description>
     </info>
-    <controller id="DJM-V10">
+    <controller category="mixers" id="DJM-V10">
         <scriptfiles>
             <file functionprefix="PioneerDJM" filename="Pioneer-DJM-script.js"/>
         </scriptfiles>

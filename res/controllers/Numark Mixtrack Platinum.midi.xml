@@ -6,7 +6,7 @@
         <description>Numark Mixtrack Platinum mapping with support for LCD screens and 4 deck playback.</description>
         <forums>https://www.mixxx.org/forums/viewtopic.php?f=7&amp;t=8863</forums>
     </info>
-    <controller id="MixTrack">
+    <controller category="decks" id="MixTrack">
         <settings>
             <group label="Performance Pads">
                 <option variable="manualLoopMode" type="enum" label="Manual Loop Buttons">

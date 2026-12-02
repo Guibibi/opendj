@@ -25,7 +25,7 @@ Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston, MA  02110-1301, USA.
         <forums>https://mixxx.discourse.group/t/electrix-tweaker-mapping/15071</forums>
         <manual>electrix_tweaker</manual>
     </info>
-    <controller id="Tweaker">
+    <controller category="decks" id="Tweaker">
         <scriptfiles>
             <file functionprefix="ElectrixTweaker" filename="Electrix-Tweaker-scripts.js"/>
         </scriptfiles>

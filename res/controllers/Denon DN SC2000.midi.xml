@@ -5,7 +5,7 @@
           <forums>http://www.mixxx.org/forums/viewtopic.php?f=7&amp;t=2048</forums>
           <manual>denon_dn_sc2000</manual>
     </info>
-    <controller id="Denon DN-SC2000">
+    <controller category="decks" id="Denon DN-SC2000">
         <scriptfiles>
            <file filename="Denon-DN-SC2000.midi.js" functionprefix="DenonDNSC2000"/>
         </scriptfiles>

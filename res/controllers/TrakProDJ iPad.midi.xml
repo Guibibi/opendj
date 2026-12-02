@@ -6,7 +6,7 @@
     <description>TrakProDJ iPad application midi mapping</description>
     <manual>trakprodj</manual>
   </info>
-  <controller id="Network" port="">
+  <controller category="decks" id="Network" port="">
     <scriptfiles>
       <file functionprefix="TrakProDJ" filename="TrakProDJ-iPad-scripts.js"/>
     </scriptfiles>

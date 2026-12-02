@@ -7,7 +7,7 @@
         <forums>https://mixxx.discourse.group/t/v1-0-mixvibes-u-mix-control-pro-2-mapping/13322</forums>
         <manual>mixvibes_u_mix_control_2</manual>
     </info>
-    <controller id="MixVibes">
+    <controller category="decks" id="MixVibes">
     <scriptfiles>
     <file filename="MixVibes-U-Mix-Control-Pro-2-scripts.js" functionprefix="ControlPro2"/>
     </scriptfiles>

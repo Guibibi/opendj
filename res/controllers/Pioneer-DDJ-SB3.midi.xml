@@ -8,7 +8,7 @@
     <manual>pioneer_ddj_sb3</manual>
     <forums>https://mixxx.discourse.group/t/pioneer-ddj-sb3-mapping-v1-0-now-available/22186</forums>
   </info>
-  <controller>
+  <controller category="decks">
     <scriptfiles>
       <file filename="lodash.mixxx.js"/>
       <file filename="midi-components-0.0.js"/>

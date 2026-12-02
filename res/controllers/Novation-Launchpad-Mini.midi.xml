@@ -7,7 +7,7 @@
         <forums>https://mixxx.discourse.group/t/novation-launchpad-mini-mapping-official-forum/14299</forums>
         <manual>novation_launchpad_mini</manual>
     </info>
-    <controller id="Novation Launchpad Mini">
+    <controller category="pads" id="Novation Launchpad Mini">
         <scriptfiles>
             <file filename="Novation-Launchpad-Mini-scripts.js" functionprefix="NLM"/>
         </scriptfiles>

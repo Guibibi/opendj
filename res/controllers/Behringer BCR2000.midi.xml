@@ -5,7 +5,7 @@
     <author>Christian</author>
     <description>Mixxx controller preset for a Behringer B-Control BCR2000 controller.</description>
   </info>
-  <controller id="BCR2000">
+  <controller category="assignable" id="BCR2000">
     <scriptfiles>
       <file filename="midi-components-0.0.js"/>
       <file filename="Behringer-Extension-scripts.js" />

@@ -7,7 +7,7 @@
 Assumes "Post EQ" mode. (See Wiki for full setup instructions.)</description>
       <manual>american_audio_vms4</manual>
    </info>
-   <controller id="American Audio VMS4">
+   <controller category="decks" id="American Audio VMS4">
       <scriptfiles>
          <file filename="American-Audio-VMS4-scripts.js" functionprefix="VMS4"/>
       </scriptfiles>

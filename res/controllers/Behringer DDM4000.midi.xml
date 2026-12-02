@@ -5,7 +5,7 @@
     <author>Christian</author>
     <description>Mixxx controller preset for a Behringer DDM4000 mixer.</description>
   </info>
-  <controller id="DDM4000">
+  <controller category="mixers" id="DDM4000">
     <scriptfiles>
       <file filename="midi-components-0.0.js" />
       <file filename="Behringer-Extension-scripts.js" />

@@ -5,7 +5,7 @@
         <author>openDJ</author>
         <description>openDJ's mapping for the Pioneer DDJ-WeGO4, written from AlphaTheta's MIDI message list and rekordbox's list of the DDJ-WeGO4's messages.</description>
     </info>
-    <controller id="DDJ-WeGO4">
+    <controller category="decks" id="DDJ-WeGO4">
         <scriptfiles>
             <file functionprefix="PioneerDDJWeGO" filename="Pioneer-DDJ-WeGO-script.js"/>
         </scriptfiles>

@@ -18,7 +18,7 @@ Channel 8 (H): four effect units ordered 1 2 3 4
 
 If you are using K2s, they must have Latching Layers turned off, which is the default (the K1 does not have Latching Layers). If you are using the Xone K3, update it to firmware v1.0.4 r 93846 before using this mapping. Refer to the Mixxx manual for details.</description>
     </info>
-    <controller id="XONE:K2">
+    <controller category="assignable" id="XONE:K2">
         <scriptfiles>
             <file filename="lodash.mixxx.js"/>
             <file filename="midi-components-0.0.js"/>

@@ -6,7 +6,7 @@
         <description>openDJ mapping for the Pioneer XDJ-RX3 in PC control (MIDI) mode: four decks, the mixer, Beat FX and Color FX, pads that follow the screen, jog displays. Beta: written from AlphaTheta's MIDI message list, not yet tried on the hardware.</description>
         <manual>pioneer_xdj_rx3</manual>
     </info>
-    <controller id="XDJ-RX3">
+    <controller category="standalone" id="XDJ-RX3">
         <scriptfiles>
             <file functionprefix="PioneerXDJRX3" filename="Pioneer-XDJ-RX3-script.js"/>
         </scriptfiles>
