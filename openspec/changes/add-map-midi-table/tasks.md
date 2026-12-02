@@ -1,0 +1,27 @@
+# Tasks
+
+## 1. Map mode column
+
+- [x] 1.1 Table of the controller's mapped controls (Ch, Control, Target, Action), sorted by channel, with type icon and SHIFT chip; Normal | SHIFT switch, search, target chips with counts; collapsible column
+- [x] 1.2 ● Learn toggle in the column header; overlay dashed for free, filled for mapped; the row just learned flashes; Undo and Keep both in the bar
+- [x] 1.3 Hover a row lights its control, hover a control lights its row; × removes a mapping
+- [x] 1.4 Opens from a Controller row in the Master panel, a MIDI Map menu item with a shortcut, and the Controller Editor
+- [x] 1.5 A backup of the mapping in use when Map mode starts; Restore backup… in the Mapping menu
+
+## 2. Show Advanced and Settings
+
+- [ ] 2.1 Show Advanced drawer in the column for the selected row (type, acts on, button mode, invert, only when, does)
+- [ ] 2.2 The Controller Editor uses the same table and drawer beside the picture; the picture marks mapped, free and selected; the old tabs and function-grouped list go
+
+## 3. Feel
+
+- [ ] 3.1 Pick-up per binding, smoothing, speed for endless knobs, range (min/max) applied by the runtime and edited in Show Advanced
+
+## 4. Lights
+
+- [ ] 4.1 Light column: what each light follows, on/off, with defaults (Play and Cue lit while active, hot cue pads in the cue colour)
+- [ ] 4.2 Light popover: follows, on and off colour from the controller's colours, Test light, None; light capabilities (on/off, 3-colour, RGB by velocity or SysEx) in controller profiles for the FLX4, Xone K2 and Midi Fighter Twister first
+
+## 5. Docs
+
+- [ ] 5.1 Update the controllers guide page for the table, Learn and lights

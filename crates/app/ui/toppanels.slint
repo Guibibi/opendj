@@ -8,6 +8,7 @@ import { EffectList, FxSlot } from "deck.slint";
 import { AudioSettings, Knob } from "mixer.slint";
 import { Preferences } from "preferences.slint";
 import { RoomEqUi } from "room_eq.slint";
+import { MapMode } from "mapmark.slint";
 
 // A speaker, with one or two waves; for the ends of a level slider.
 component SpeakerIcon inherits Path {
@@ -436,6 +437,63 @@ component LoudnessSection inherits VerticalLayout {
     }
 }
 
+// The controller plugged in, in the MASTER panel under SYNC follows: a
+// light, its name and the mapping it runs, and MIDI Map, which starts Map
+// mode with the table of what is mapped.
+component ControllerRow inherits HorizontalLayout {
+    callback close();
+    spacing: 8px;
+    init => { MapMode.refresh-device(); }
+    VerticalLayout {
+        horizontal-stretch: 1;
+        alignment: center;
+        spacing: 2px;
+        Text { text: "Controller"; color: Theme.text; font-size: 12px; font-weight: 600; }
+        HorizontalLayout {
+            spacing: 6px;
+            if MapMode.connected: VerticalLayout {
+                alignment: center;
+                Rectangle {
+                    width: 6px;
+                    height: 6px;
+                    border-radius: 3px;
+                    background: Theme.c-30d158;
+                }
+            }
+            Text {
+                text: !MapMode.connected ? "None plugged in"
+                    : MapMode.device + (MapMode.mapping != "" ? "  ·  " + MapMode.mapping : "");
+                color: Theme.text-dim;
+                font-size: 11px;
+                overflow: elide;
+            }
+        }
+    }
+    VerticalLayout {
+    alignment: center;
+    Rectangle {
+        height: 26px;
+        width: ml.preferred-width;
+        border-radius: 7px;
+        border-width: 1px;
+        border-color: Theme.lilac;
+        background: mta.has-hover ? Theme.lilac.with-alpha(0.15) : transparent;
+        ml := HorizontalLayout {
+            padding-left: 10px;
+            padding-right: 10px;
+            Text { text: "MIDI Map"; color: Theme.lilac-text; font-size: 11px; font-weight: 700; vertical-alignment: center; }
+        }
+        mta := TouchArea {
+            mouse-cursor: pointer;
+            clicked => {
+                root.close();
+                MapMode.start();
+            }
+        }
+    }
+    }
+}
+
 // MASTER: the main, headphone and booth (when a booth output is set up)
 // levels, the headphones' cue/mix balance, and Ableton Link. Audio
 // routing is in the settings.
@@ -491,6 +549,8 @@ export component MasterPanel inherits PopupWindow {
         if !Edition.lite: LinkRow { }
         ClockRow { }
         LeaderRow { }
+        EdgeLine { line-color: Theme.border; }
+        ControllerRow { close => { root.close(); } }
         PanelLink {
             text: "Audio Settings…";
             clicked => {

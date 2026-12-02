@@ -152,16 +152,36 @@ the list by any of those words.
 
 ## Map mode
 
-The quickest way to change a few controls: open the Controller Editor
-(Settings → Controllers, **Edit**) and press **MIDI map**. The editor makes
-way for the main window, and every control on screen that can be
-mapped turns lilac, brighter where the controller already does it. Click
-one, then press, turn or move a control on the controller, and from then on
-it does that. The bar says what changed and what the control did before.
+The quickest way to see and change what a controller does: press **MIDI
+Map** in the MASTER panel (under SYNC follows, beside the controller's
+name), pick **File › MIDI Map** (⌘L, Ctrl+L on Windows and Linux), or press
+**MIDI map** in the Controller Editor.
+
+A column opens on the right with a table of everything the controller has
+mapped, as Ableton Live lists its MIDI mappings: **Ch** (the MIDI channel),
+**Control** (the note, such as D#2 with middle C as C3, or CC 21), **Target**
+(Deck 1, Mixer, Library…) and **Action**. It is sorted by channel, which on
+most DJ controllers groups it by deck. The chips over it pick a target, with
+how many controls each has; **Normal | SHIFT** switches to what the controls
+do with SHIFT held; the search finds a control by any of its columns. Point
+at a row and its control lights up on screen, and the other way round; ×
+takes a mapping away. The column folds away with ›, and the tab on the
+window's edge brings it back. When the window is wide enough the column sits
+beside everything else; otherwise it covers the right side.
+
+With **Learn** on (it is when Map mode starts), every control on screen that
+can be mapped is marked: a thin dashed outline when the controller doesn't
+do it yet, filled lilac when it does. Click one, then press, turn or move a
+control on the controller, and from then on it does that. Its row flashes in
+the table, and the bar says what changed and what the control did before.
 **Keep both** makes it do both, **Undo** (or ⌘Z, Ctrl+Z on Windows and
-Linux) takes the last one back, and **Done** or Esc ends Map mode and brings
-the editor back. While Map mode is on, the controller only teaches:
-pressing PLAY doesn't start a deck.
+Linux) takes the last change back, removals included, and **Done** or Esc
+ends Map mode. While learning, the controller only teaches: pressing PLAY
+doesn't start a deck. Turn Learn off to read the table with the controller
+playing as usual.
+
+Starting Map mode keeps a copy of the mapping in use: **Restore backup** in
+the column's ⋯ menu puts it back as it was, however much was changed.
 
 Besides the deck and mixer controls, the effects (ON, D/W, the second
 control's slider and the ‹ › that step through effects), the pad mode tabs
@@ -178,7 +198,8 @@ control does, so even those read in plain words.
 
 For a controller openDJ has no mapping for, or to map one from scratch:
 press **Map it** next to it in **Settings › Controllers**, or **Mapping
-wizard** in the Map mode bar. From the bar it first asks which controller,
+wizard** in the Map mode bar or the column's ⋯ menu. From there it first
+asks which controller,
 with a button for each one plugged in (or press a button on one that
 already runs a mapping); the
 computer's own MIDI ports, such as macOS's Network Session, are never

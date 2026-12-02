@@ -16,19 +16,21 @@ use std::cell::RefCell;
 use std::collections::HashSet;
 use std::path::PathBuf;
 use std::rc::Rc;
+use std::sync::mpsc::{self, Receiver};
 use std::time::{Duration, Instant};
 
 use opendj_controllers::edit;
-use opendj_controllers::format::{Action, Midi, OpenDjMapping, Row};
+use opendj_controllers::format::{Action, Midi, OpenDjMapping, Row as MappingRow};
 use opendj_controllers::learn::{self, Heard};
 use opendj_controllers::own::{self, OwnMapping};
 use opendj_controllers::quick;
+use opendj_controllers::view::{MappingView, Row};
 use opendj_controllers::{
     device_key, is_own_file, is_system_port, Controllers, Mapping, MappingChoice,
 };
-use slint::ComponentHandle;
+use slint::{ComponentHandle, ModelRc, VecModel};
 
-use crate::{settings, short_port_name, AppWindow, ControllerEditor, MapMode};
+use crate::{settings, short_port_name, AppWindow, ControllerEditor, MapChip, MapEntry, MapMode};
 
 /// How long a knob or fader is listened to before it's learned, if it
 /// doesn't send enough to tell sooner.
@@ -40,6 +42,8 @@ const LAST_PRESS: Duration = Duration::from_millis(1200);
 /// How long the control learned last has to be still before it can start
 /// another.
 const SETTLE: Duration = Duration::from_millis(600);
+/// How long a row just learned flashes in the table.
+const FRESH: Duration = Duration::from_secs(4);
 
 /// A change Map mode made, to undo it, or to do again keeping what the
 /// control did before.
@@ -54,6 +58,26 @@ struct Step {
     name: String,
     /// The Quick map step it answered.
     walk_at: Option<usize>,
+    /// A mapping taken away with × in the table, rather than learned.
+    removed: bool,
+}
+
+/// The table's mapping: the controller's port and mapping file, and its
+/// rows once read.
+struct Table {
+    port: String,
+    file: String,
+    view: Option<MappingView>,
+    /// The rows shown, in the order of `MapMode.entries`.
+    shown: Vec<usize>,
+}
+
+/// A copy of a mapping as Map mode started, to put back.
+struct Backup {
+    file: String,
+    /// The own mapping in use then; `None` when the original ran.
+    own: Option<OwnMapping>,
+    at: chrono::DateTime<chrono::Local>,
 }
 
 /// Quick map under way.
@@ -88,6 +112,12 @@ pub struct Mapper {
     /// Map mode was started from the Controller Editor, which opens again
     /// when it's done.
     from_editor: bool,
+    table: Option<Table>,
+    /// The table being read, off the UI thread.
+    reading: Option<Receiver<Result<MappingView, String>>>,
+    /// The message learned last, and when: its row flashes.
+    fresh: Option<((u8, u8), Instant)>,
+    backups: Vec<Backup>,
 }
 
 impl Mapper {
@@ -107,6 +137,10 @@ impl Mapper {
             mapped: mapped.clone(),
             tick: 0,
             from_editor: false,
+            table: None,
+            reading: None,
+            fresh: None,
+            backups: Vec::new(),
         }));
         let g = app.global::<MapMode>();
         g.on_mapped(move |key, _| mapped.borrow().contains(key.as_str()));
@@ -137,6 +171,28 @@ impl Mapper {
         g.on_choose_decks(move |n| e.borrow_mut().choose_decks(n.clamp(2, 4) as u8));
         let e = m.clone();
         g.on_skip(move || e.borrow_mut().next_step());
+        let e = m.clone();
+        g.on_remove(move |i| e.borrow_mut().remove(i as usize));
+        let e = m.clone();
+        g.on_filter(move || e.borrow_mut().fill());
+        let e = m.clone();
+        g.on_set_learning(move |on| e.borrow_mut().set_learning(on));
+        let e = m.clone();
+        g.on_restore_backup(move || e.borrow_mut().restore_backup());
+        let e = m.clone();
+        g.on_refresh_device(move || e.borrow().refresh_device());
+        let e = m.clone();
+        g.on_open_editor(move || {
+            let Some(app) = e.borrow().app.upgrade() else {
+                return;
+            };
+            // From the editor, ending Map mode opens it again.
+            let reopens = e.borrow().from_editor;
+            e.borrow_mut().set_active(false);
+            if !reopens {
+                app.global::<ControllerEditor>().invoke_show();
+            }
+        });
         m
     }
 
@@ -153,7 +209,22 @@ impl Mapper {
             g.set_last("".into());
             g.set_replaced("".into());
             g.set_can_undo(false);
+            g.set_learning(true);
+            g.set_column_open(true);
+            g.set_chip("".into());
+            g.set_layer(0);
+            g.set_search("".into());
+            g.set_hovered("".into());
+            self.back_up();
             self.refresh_mapped();
+            self.read_table();
+        } else {
+            self.table = None;
+            self.reading = None;
+            self.fresh = None;
+            g.set_entries(ModelRc::default());
+            g.set_chips(ModelRc::default());
+            g.set_total(0);
         }
         self.active = on;
         self.armed = None;
@@ -261,6 +332,19 @@ impl Mapper {
     pub fn poll(&mut self) {
         if !self.active {
             return;
+        }
+        if let Some(rx) = &self.reading {
+            if let Ok(v) = rx.try_recv() {
+                self.reading = None;
+                if let Some(t) = &mut self.table {
+                    t.view = v.ok();
+                }
+                self.fill();
+            }
+        }
+        if self.fresh.is_some_and(|(_, at)| at.elapsed() > FRESH) {
+            self.fresh = None;
+            self.fill();
         }
         let Some(c) = self.controllers.clone() else {
             return;
@@ -414,6 +498,7 @@ impl Mapper {
             control,
             name,
             walk_at: walking.as_ref().map(|(at, _, _)| *at),
+            removed: false,
         };
         self.apply(&step, false);
         if step.walk_at.is_some() {
@@ -457,7 +542,12 @@ impl Mapper {
         let what = describe(&step.control);
         g.set_last(format!("{} now does {what}.", step.name).into());
         g.set_replaced(if keep { String::new() } else { was.join(", ") }.into());
+        self.fresh = Some((
+            opendj_controllers::probe::message_key(step.heard.midi.status, step.heard.midi.number),
+            Instant::now(),
+        ));
         self.refresh_mapped();
+        self.read_table();
     }
 
     /// The Mixxx mapping `file` is, or the one the own mapping in `file`
@@ -519,6 +609,7 @@ impl Mapper {
         g.set_replaced("".into());
         g.set_can_undo(!self.steps.is_empty());
         self.refresh_mapped();
+        self.read_table();
         // Quick map asks for that control again.
         if let (Some(w), Some(at)) = (&mut self.walk, step.walk_at) {
             w.at = at;
@@ -527,6 +618,9 @@ impl Mapper {
     }
 
     fn keep_both(&mut self) {
+        if self.steps.last().is_some_and(|s| s.removed) {
+            return;
+        }
         let Some(step) = self.steps.pop() else {
             return;
         };
@@ -753,7 +847,8 @@ impl Mapper {
                     .iter()
                     .any(|r| (r.midi.status, r.midi.number) == (midi.status, midi.number));
                 if !used {
-                    let mut row = Row::bind(*midi, &format!("[Channel1],hotcue_{n}_activate"), &[]);
+                    let mut row =
+                        MappingRow::bind(*midi, &format!("[Channel1],hotcue_{n}_activate"), &[]);
                     row.name = format!("Pad {n} · deck 1");
                     mine.mapping.rows.push(row);
                 }
@@ -832,6 +927,366 @@ impl Mapper {
     }
 
     /// Reads which controls the controllers plugged in have bound.
+    /// Keeps a copy of each controller's mapping as Map mode starts, for
+    /// Restore backup: in memory, and the own mapping in use on disk too
+    /// (`controller-mappings/backups/<id>.json`), in case the app stops.
+    fn back_up(&mut self) {
+        let Some(dir) = settings::own_mappings_dir() else {
+            return;
+        };
+        let at = chrono::Local::now();
+        self.backups = self
+            .ports()
+            .into_iter()
+            .map(|(_, file)| {
+                let own = if is_own_file(&file) {
+                    OwnMapping::read(&dir.join(&file))
+                } else {
+                    settings::controller_version(&file)
+                        .and_then(|id| own::all(&dir).into_iter().find(|m| m.id == id))
+                };
+                if let Some(m) = &own {
+                    let backups = dir.join("backups");
+                    let _ = std::fs::create_dir_all(&backups);
+                    let _ = std::fs::copy(
+                        own::path(&dir, &m.id),
+                        backups.join(format!("{}.json", m.id)),
+                    );
+                }
+                Backup { file, own, at }
+            })
+            .collect();
+        if let Some(app) = self.app.upgrade() {
+            let time = if self.backups.is_empty() {
+                String::new()
+            } else {
+                at.format("%-I:%M %p").to_string()
+            };
+            app.global::<MapMode>().set_backup_time(time.into());
+        }
+    }
+
+    /// Puts every controller's mapping back as it was when Map mode
+    /// started: the own mapping then in use, or the original.
+    fn restore_backup(&mut self) {
+        let (Some(app), Some(dir)) = (self.app.upgrade(), settings::own_mappings_dir()) else {
+            return;
+        };
+        let g = app.global::<MapMode>();
+        for b in &self.backups {
+            match &b.own {
+                Some(m) => {
+                    if let Err(e) = own::save(&dir, m) {
+                        g.set_status(format!("Couldn't restore the mapping: {e}").into());
+                        return;
+                    }
+                    if !is_own_file(&b.file) {
+                        settings::set_controller_version(&b.file, Some(&m.id));
+                        if let Some(c) = &self.controllers {
+                            c.set_version(&b.file, Some(own::path(&dir, &m.id)));
+                        }
+                    }
+                }
+                None if !is_own_file(&b.file) => {
+                    settings::set_controller_version(&b.file, None);
+                    if let Some(c) = &self.controllers {
+                        c.set_version(&b.file, None);
+                    }
+                }
+                None => {}
+            }
+            if let Some(c) = &self.controllers {
+                c.reload(&b.file);
+            }
+        }
+        let when = self
+            .backups
+            .first()
+            .map(|b| b.at.format("%-I:%M %p").to_string())
+            .unwrap_or_default();
+        self.steps.clear();
+        g.set_can_undo(false);
+        g.set_replaced("".into());
+        g.set_last(format!("Restored the mapping as it was at {when}.").into());
+        self.fresh = None;
+        self.refresh_mapped();
+        self.read_table();
+    }
+
+    fn set_learning(&mut self, on: bool) {
+        let Some(app) = self.app.upgrade() else {
+            return;
+        };
+        let g = app.global::<MapMode>();
+        g.set_learning(on);
+        if !on {
+            self.armed = None;
+            self.heard = None;
+            g.set_armed("".into());
+        }
+        if let Some(c) = &self.controllers {
+            // Off, the controller plays again while the table is open.
+            c.set_learning(on);
+            c.take_monitored();
+        }
+    }
+
+    /// The controller plugged in and the mapping it runs, for the MASTER
+    /// panel and the column.
+    fn refresh_device(&self) {
+        let Some(app) = self.app.upgrade() else {
+            return;
+        };
+        let g = app.global::<MapMode>();
+        let port = self
+            .table
+            .as_ref()
+            .map(|t| t.port.clone())
+            .or_else(|| self.ports().into_iter().next().map(|(p, _)| p));
+        let running = self.controllers.as_ref().and_then(|c| {
+            let ports = c.ports();
+            let p = match &port {
+                Some(name) => ports.into_iter().find(|p| &p.name == name),
+                // A controller with no mapping yet still shows.
+                None => ports
+                    .into_iter()
+                    .find(|p| !p.hid && !is_system_port(&p.name) && p.mapping_file.is_none()),
+            }?;
+            Some((p.name, p.running.unwrap_or_default()))
+        });
+        match running {
+            Some((name, mapping)) => {
+                g.set_connected(true);
+                g.set_device(short_port_name(&name).into());
+                g.set_mapping(mapping.into());
+            }
+            None => {
+                g.set_connected(false);
+                g.set_device("".into());
+                g.set_mapping("".into());
+            }
+        }
+    }
+
+    /// Reads the table's mapping again, off the UI thread: the controller
+    /// learned on last, or the one shown, or the first plugged in.
+    fn read_table(&mut self) {
+        let ports = self.ports();
+        let want = self
+            .steps
+            .last()
+            .map(|s| s.file.clone())
+            .or_else(|| self.table.as_ref().map(|t| t.file.clone()));
+        let Some((port, file)) = want
+            .and_then(|f| ports.iter().find(|(_, pf)| *pf == f).cloned())
+            .or_else(|| ports.first().cloned())
+        else {
+            self.table = None;
+            self.refresh_device();
+            self.fill();
+            return;
+        };
+        let (Some(dir), Some(own_dir)) = (self.dir.clone(), settings::own_mappings_dir()) else {
+            return;
+        };
+        let (path, own) = if is_own_file(&file) {
+            (own_dir.join(&file), None)
+        } else {
+            let own = settings::controller_version(&file)
+                .and_then(|id| OpenDjMapping::read(&own::path(&own_dir, &id)).ok());
+            (dir.join(&file), own)
+        };
+        let view = self
+            .table
+            .take()
+            .filter(|t| t.file == file)
+            .and_then(|t| t.view);
+        self.table = Some(Table {
+            port,
+            file,
+            view,
+            shown: Vec::new(),
+        });
+        self.refresh_device();
+        let (tx, rx) = mpsc::channel();
+        std::thread::Builder::new()
+            .name("map-mode-table".into())
+            .spawn(move || {
+                let (v, _) = crate::controller_editor::sandbox_view(&path, own);
+                let _ = tx.send(v);
+            })
+            .expect("spawn map mode table thread");
+        self.reading = Some(rx);
+    }
+
+    /// Fills the table from the mapping read, as the chips, the SHIFT
+    /// switch and the search pick.
+    fn fill(&mut self) {
+        let Some(app) = self.app.upgrade() else {
+            return;
+        };
+        let g = app.global::<MapMode>();
+        let fresh = self.fresh.map(|(k, _)| k);
+        let Some(t) = &mut self.table else {
+            g.set_entries(ModelRc::default());
+            g.set_chips(ModelRc::default());
+            g.set_total(0);
+            return;
+        };
+        let rows: Vec<(usize, &Row)> = t
+            .view
+            .as_ref()
+            .map(|v| {
+                v.rows
+                    .iter()
+                    .enumerate()
+                    .filter(|(_, r)| !r.off && !r.sources.is_empty())
+                    .collect()
+            })
+            .unwrap_or_default();
+        let shift = g.get_layer() == 1;
+        let chip = g.get_chip().to_string();
+        let search = g.get_search().to_lowercase();
+        // The chips: each target there is, with how many rows it has in
+        // the layer shown, in the order of `target_order`.
+        let mut chips: Vec<(String, i32)> = Vec::new();
+        let in_layer: Vec<&(usize, &Row)> = rows
+            .iter()
+            .filter(|(_, r)| is_shift(&r.layer) == shift)
+            .collect();
+        for (_, r) in &in_layer {
+            let target = target_of(r);
+            match chips.iter_mut().find(|(t, _)| *t == target) {
+                Some((_, n)) => *n += 1,
+                None => chips.push((target, 1)),
+            }
+        }
+        chips.sort_by(|a, b| {
+            target_order(&a.0)
+                .cmp(&target_order(&b.0))
+                .then(a.0.cmp(&b.0))
+        });
+        let mut shown: Vec<(usize, &Row)> = in_layer
+            .into_iter()
+            .filter(|(_, r)| chip.is_empty() || target_of(r) == chip)
+            .filter(|(_, r)| {
+                search.is_empty() || {
+                    let s = &r.sources[0];
+                    format!(
+                        "{} {} {} {} {}",
+                        control_text(s.status, s.number),
+                        target_of(r),
+                        r.function.name,
+                        r.layer,
+                        r.control
+                    )
+                    .to_lowercase()
+                    .contains(&search)
+                }
+            })
+            .copied()
+            .collect();
+        // By channel, then notes before CCs, then number.
+        shown.sort_by_key(|(_, r)| {
+            let s = &r.sources[0];
+            (s.status & 0x0F, s.status & 0xF0, s.number, r.layer.clone())
+        });
+        let entries: Vec<MapEntry> = shown
+            .iter()
+            .map(|(_, r)| {
+                let s = &r.sources[0];
+                MapEntry {
+                    ch: (s.status & 0x0F) as i32 + 1,
+                    control: control_text(s.status, s.number).into(),
+                    layer: layer_chip(&r.layer).into(),
+                    kind: r.kind.clone().into(),
+                    target: target_of(r).into(),
+                    action: r.function.name.clone().into(),
+                    key: r
+                        .sources
+                        .iter()
+                        .find(|s| s.is_control())
+                        .map(|s| format!("{},{}", s.group, s.key))
+                        .unwrap_or_default()
+                        .into(),
+                    fresh: fresh == Some(s.message()),
+                }
+            })
+            .collect();
+        t.shown = shown.iter().map(|(i, _)| *i).collect();
+        g.set_total(
+            rows.iter()
+                .filter(|(_, r)| is_shift(&r.layer) == shift)
+                .count() as i32,
+        );
+        g.set_chips(ModelRc::new(VecModel::from(
+            chips
+                .into_iter()
+                .map(|(name, count)| MapChip {
+                    name: name.into(),
+                    count,
+                })
+                .collect::<Vec<_>>(),
+        )));
+        g.set_entries(ModelRc::new(VecModel::from(entries)));
+    }
+
+    /// Takes the mapping away from the row at `index` of the table.
+    fn remove(&mut self, index: usize) {
+        let (Some(app), Some(dir)) = (self.app.upgrade(), settings::own_mappings_dir()) else {
+            return;
+        };
+        let g = app.global::<MapMode>();
+        let Some(t) = &self.table else {
+            return;
+        };
+        let Some(row) = t
+            .shown
+            .get(index)
+            .and_then(|i| t.view.as_ref()?.rows.get(*i))
+            .cloned()
+        else {
+            return;
+        };
+        let file = t.file.clone();
+        let Some(mut mine) = self.own_for(&file) else {
+            g.set_status("Couldn't make a mapping of your own.".into());
+            return;
+        };
+        let before = mine.mapping.clone();
+        let mut b = edit::Binding::of(&row);
+        b.control = None;
+        edit::set(&mut mine.mapping, &row, &b);
+        if let Err(e) = own::save(&dir, &mine) {
+            g.set_status(format!("Couldn't save the mapping: {e}").into());
+            return;
+        }
+        if let Some(c) = &self.controllers {
+            c.reload(&file);
+        }
+        let s = &row.sources[0];
+        let name = format!("{} {}", control_text(s.status, s.number), row.function.name);
+        self.steps.push(Step {
+            file,
+            id: mine.id.clone(),
+            before,
+            heard: Heard {
+                midi: Midi::new(s.status, s.number),
+                options: Vec::new(),
+            },
+            control: String::new(),
+            name: name.clone(),
+            walk_at: None,
+            removed: true,
+        });
+        g.set_last(format!("Removed: {name}.").into());
+        g.set_replaced("".into());
+        g.set_can_undo(true);
+        g.set_hovered("".into());
+        self.refresh_mapped();
+        self.read_table();
+    }
+
     fn refresh_mapped(&mut self) {
         let mut bound = HashSet::new();
         let own_dir = settings::own_mappings_dir();
@@ -885,5 +1340,71 @@ fn describe(control: &str) -> String {
         f.name
     } else {
         format!("{} · {}", f.name, f.target)
+    }
+}
+
+/// A note by name, middle C (60) as C3 as in Ableton Live: 0 is C-2.
+fn note_name(n: u8) -> String {
+    const NAMES: [&str; 12] = [
+        "C", "C#", "D", "D#", "E", "F", "F#", "G", "G#", "A", "A#", "B",
+    ];
+    format!("{}{}", NAMES[(n % 12) as usize], (n / 12) as i32 - 2)
+}
+
+/// The table's Control column: the note ("D#2"), "CC 21" or "Pitch bend".
+fn control_text(status: u8, number: u8) -> String {
+    match status & 0xF0 {
+        0x80 | 0x90 => note_name(number),
+        0xB0 => format!("CC {number}"),
+        0xE0 => "Pitch bend".to_string(),
+        0xA0 => format!("Aftertouch {}", note_name(number)),
+        0xC0 => format!("Program {number}"),
+        _ => opendj_controllers::view::message_text(status, number),
+    }
+}
+
+/// A row on the SHIFT layer: its layer names SHIFT.
+fn is_shift(layer: &str) -> bool {
+    layer.to_uppercase().contains("SHIFT")
+}
+
+/// The chip beside the control: SHIFT for the shift layer, otherwise the
+/// layer's own name (a pad mode), with SHIFT left out.
+fn layer_chip(layer: &str) -> String {
+    if layer.is_empty() {
+        return String::new();
+    }
+    if is_shift(layer) {
+        return "SHIFT".to_string();
+    }
+    layer.to_string()
+}
+
+/// What a row acts on, for the Target column and the chips.
+fn target_of(r: &Row) -> String {
+    let t = r.function.target.trim();
+    if t.is_empty() {
+        match r.function.category {
+            "Browser" => "Library".to_string(),
+            _ => "Main".to_string(),
+        }
+    } else {
+        t.to_string()
+    }
+}
+
+/// The chips' order: decks first, then the mixer and effects, then the
+/// rest.
+fn target_order(t: &str) -> u8 {
+    if t.starts_with("Deck") {
+        0
+    } else if t.starts_with("Mixer") || t == "Main" || t == "Headphones" {
+        1
+    } else if t.starts_with("FX") {
+        2
+    } else if t == "Library" {
+        3
+    } else {
+        4
     }
 }

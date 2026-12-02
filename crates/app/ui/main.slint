@@ -50,6 +50,7 @@ import { StatsDialog, StatsPrompt } from "stats_consent.slint";
 export { StatsPrompt }
 import { Tour, TourSetup, TourSetupDialog, TourTip, TourOffer } from "tour.slint";
 import { MapMode } from "mapmark.slint";
+import { MapColumn, MapColumnTab } from "mapcolumn.slint";
 import { RemoteButton, RemoteUi, RemoteDevice } from "remote.slint";
 import { ControllerEditor, ControllerEditorOverlay, EditorRow, EditorPart, EditorPanel, EditorOption, EditorSetting } from "controller_editor.slint";
 
@@ -1674,6 +1675,11 @@ export component AppWindow inherits Window {
     preferred-height: 1050px;
     min-width: 1280px;
     min-height: 720px;
+    // Map mode's table column: beside everything else when the window
+    // is wide enough for both, so nothing it maps is covered.
+    property <length> map-column-width: 420px;
+    property <bool> map-docked: MapMode.active && MapMode.column-open
+        && root.width - map-column-width >= 1280px;
     background: Theme.n-000000;
     default-font-family: Theme.font-family;
 
@@ -2238,6 +2244,15 @@ export component AppWindow inherits Window {
                 mini-player();
                 return accept;
             }
+            // ⌘L (Ctrl+L): MIDI Map on and off.
+            if (e.text == "l" || e.text == "L") && e.modifiers.control && !e.modifiers.shift && !e.modifiers.alt && !Preferences.open {
+                if MapMode.active {
+                    MapMode.done();
+                } else {
+                    MapMode.start();
+                }
+                return accept;
+            }
             // ⇧⌘K (Ctrl+Shift+K): the karaoke screen, from any layout.
             if (e.text == "k" || e.text == "K") && e.modifiers.control && e.modifiers.shift && !e.modifiers.alt && !Preferences.open {
                 LyricsUi.set-karaoke(!LyricsUi.karaoke);
@@ -2310,7 +2325,9 @@ export component AppWindow inherits Window {
             }
             reject
         }
-        VerticalLayout {
+        main-layout := VerticalLayout {
+            x: 0px;
+            width: map-docked ? parent.width - map-column-width : parent.width;
             // The window's black shows between the panels as thin lines:
             // one line under each panel that shows, so the panels folded to
             // nothing add no gaps.
@@ -2719,6 +2736,14 @@ export component AppWindow inherits Window {
                 }
             }
         }
+        // Map mode's table, beside the window when there is room for it,
+        // over its right side otherwise.
+        if map-docked: MapColumn {
+            x: parent.width - map-column-width;
+            y: 0px;
+            width: map-column-width;
+            height: parent.height;
+        }
 
         // The grip on the line under the waveforms, to make them taller
         // or shorter; over everything, so it can be grabbed from just
@@ -2846,8 +2871,18 @@ export component AppWindow inherits Window {
             border-width: 3px;
             border-color: Theme.lilac;
         }
+        if MapMode.active && MapMode.column-open && !map-docked: MapColumn {
+            x: root.width - map-column-width;
+            y: 52px;
+            width: map-column-width;
+            height: root.height - 52px;
+        }
+        if MapMode.active && !MapMode.column-open: MapColumnTab {
+            x: root.width - self.width + 1px;
+            y: 220px;
+        }
         if MapMode.active: MapBar {
-            x: (root.width - self.width) / 2;
+            x: ((map-docked ? root.width - map-column-width : root.width) - self.width) / 2;
             y: 58px;
         }
 

@@ -458,17 +458,7 @@ impl Editor {
         std::thread::Builder::new()
             .name("controller-editor".into())
             .spawn(move || {
-                // A sandbox with every control the app has, so the mapping
-                // runs as it would for real without touching the decks.
-                let registry = ControlRegistry::new();
-                opendj_engine::create_controls(&registry);
-                let _library = crate::browser::LibraryControls::create(&registry);
-                let _automix = crate::automix::AutoMix::new(&registry);
-                let functions = edit::choices(&registry);
-                let v = match own {
-                    Some(own) => view::build_own(&path, &own, registry),
-                    None => view::build(&path, registry),
-                };
+                let (v, functions) = sandbox_view(&path, own);
                 let _ = tx.send((v, functions));
             })
             .expect("spawn controller editor thread");
@@ -1886,6 +1876,26 @@ type Found = (&'static str, usize, EditorRow);
 /// group that is one category (Effects), by target ("FX 1", "FX 2") when
 /// there are many. A group with one section has no second heading.
 /// The greyed rows of an import, grouped by why, most first.
+/// The mapping at `path` (with `own` put over it) read into rows, and the
+/// functions a row can be given. It runs in a sandbox with every control
+/// the app has, so the mapping runs as it would for real without touching
+/// the decks: slow, so call it off the UI thread.
+pub fn sandbox_view(
+    path: &std::path::Path,
+    own: Option<OpenDjMapping>,
+) -> (Result<MappingView, String>, Vec<edit::Choice>) {
+    let registry = ControlRegistry::new();
+    opendj_engine::create_controls(&registry);
+    let _library = crate::browser::LibraryControls::create(&registry);
+    let _automix = crate::automix::AutoMix::new(&registry);
+    let functions = edit::choices(&registry);
+    let v = match own {
+        Some(own) => view::build_own(path, &own, registry),
+        None => view::build(path, registry),
+    };
+    (v, functions)
+}
+
 fn greyed(m: &opendj_controllers::format::OpenDjMapping) -> String {
     let mut why: Vec<(String, usize)> = Vec::new();
     let notes = m
