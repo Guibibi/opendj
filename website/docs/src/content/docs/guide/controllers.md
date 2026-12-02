@@ -122,7 +122,10 @@ how many controls each has, and the search finds a row by any of its words.
 - **Advanced**, folded under the function, sets when the row acts (press,
   release, long press, tap or double press, so one button can do more than one
   thing), how a button is read, the knob type (absolute, or one of the endless
-  kinds), pick-up for knobs and faders, and invert. Each has a short hint.
+  kinds) and invert. A knob or fader also has **Range** (the part of the
+  control it covers, such as 0% to 50% for a filter that should only go half
+  way) and **Smoothing** for one that jitters; an endless encoder has
+  **Speed**, how far each click moves. Each has a short hint.
   A row run by the mapping's script can be given a plain function too; the
   script keeps running the other controls.
 - **Scripts, shift and modes.** **Does**, at the top of the panel, picks
@@ -187,7 +190,9 @@ for the row you click: what it **Does** (a function, a line of openDJscript,
 or a shift or mode switch), the function and the deck it acts on, **Only
 when** (the modifiers that must be held), and under Advanced when it acts
 (press, release, long press…), how a button behaves (toggle, hold…), the
-knob type (absolute or one of the endless kinds) and **Invert**. Changes are
+knob type (absolute or one of the endless kinds), **Range** and
+**Smoothing** for knobs and faders, **Speed** for endless encoders, and
+**Invert**. Changes are
 saved as you make them and the table updates.
 
 Starting Map mode keeps a copy of the mapping in use: **Restore backup** in

@@ -23,6 +23,8 @@ pub struct Binding {
     /// Soft takeover: a knob or fader only takes over once it passes the
     /// value on screen.
     pub pickup: bool,
+    /// Range, smoothing and encoder speed.
+    pub feel: crate::mapping::Feel,
 }
 
 /// How a button's press is read.
@@ -155,6 +157,7 @@ impl Binding {
             },
             invert: o.has(Options::INVERT),
             pickup: o.has(Options::SOFT_TAKEOVER),
+            feel: s.feel,
         }
     }
 
@@ -166,6 +169,7 @@ impl Binding {
             encoder: Encoder::Absolute,
             invert: false,
             pickup: false,
+            feel: Default::default(),
         }
     }
 
@@ -272,6 +276,11 @@ pub fn set(own: &mut OpenDjMapping, row: &view::Row, b: &Binding) {
     new.name = row.control.clone();
     if b.pickup && b.control.is_some() {
         new.takeover = Some("pickup".into());
+    }
+    if b.control.is_some() {
+        new.range = b.feel.range.filter(|&(lo, hi)| (lo, hi) != (0.0, 1.0));
+        new.smooth = b.feel.smooth;
+        new.speed = b.feel.speed;
     }
     own.rows.push(new);
 }
@@ -640,6 +649,7 @@ mod tests {
                 action: None,
                 layer: Vec::new(),
                 when: When::Press,
+                feel: Default::default(),
             }],
             edited: false,
             off: false,

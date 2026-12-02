@@ -114,6 +114,10 @@ pub struct Row {
     pub takeover: Option<String>,
     /// The part of the control's range the hardware covers, 0 to 1.
     pub range: Option<(f64, f64)>,
+    /// How much a knob or fader's moves are smoothed, 0 to 0.9.
+    pub smooth: f64,
+    /// An encoder's steps times this; 0 for as sent.
+    pub speed: f64,
     /// Kept but doing nothing, greyed in the editor.
     pub off: bool,
     /// The action as the other app wrote it.
@@ -143,6 +147,8 @@ impl Row {
             action,
             takeover: None,
             range: None,
+            smooth: 0.0,
+            speed: 0.0,
             off: false,
             original: String::new(),
             note: String::new(),
@@ -374,6 +380,8 @@ impl Row {
             action,
             takeover,
             range,
+            smooth: o.remove("smooth").and_then(|v| v.as_f64()).unwrap_or(0.0),
+            speed: o.remove("speed").and_then(|v| v.as_f64()).unwrap_or(0.0),
             off: take_bool(&mut o, "off"),
             original: take_str(&mut o, "original"),
             note: take_str(&mut o, "note"),
@@ -414,6 +422,12 @@ impl Row {
         }
         if let Some((a, b)) = self.range {
             o.insert("range".into(), json!([a, b]));
+        }
+        if self.smooth > 0.0 {
+            o.insert("smooth".into(), json!(self.smooth));
+        }
+        if self.speed > 0.0 {
+            o.insert("speed".into(), json!(self.speed));
         }
         if self.off {
             o.insert("off".into(), json!(true));
@@ -1120,6 +1134,11 @@ impl OpenDjMapping {
                 when: row.when,
                 name: row.name.clone(),
                 description: row.description.clone(),
+                feel: crate::mapping::Feel {
+                    range: row.range,
+                    smooth: row.smooth.clamp(0.0, 0.9),
+                    speed: row.speed.max(0.0),
+                },
                 ..Default::default()
             };
             match &row.action {
@@ -1297,6 +1316,21 @@ fn push(m: &mut Mapping, key: (u8, u8), input: Input) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_rows_feel_round_trips_and_reaches_its_input() {
+        let v = json!({ "midi": "B0 13", "bind": "[Channel1],volume", "range": [0.2, 0.8], "smooth": 0.5, "speed": 2.0 });
+        let row = Row::from_json(&v).unwrap();
+        assert_eq!(row.range, Some((0.2, 0.8)));
+        assert_eq!((row.smooth, row.speed), (0.5, 2.0));
+        let back = row.to_json();
+        assert_eq!(back["smooth"], json!(0.5));
+        assert_eq!(back["speed"], json!(2.0));
+        assert_eq!(back["range"], json!([0.2, 0.8]));
+        let plain =
+            Row::from_json(&json!({ "midi": "B0 13", "bind": "[Channel1],volume" })).unwrap();
+        assert!(plain.to_json().get("smooth").is_none());
+    }
 
     #[test]
     fn midi_text_round_trips() {

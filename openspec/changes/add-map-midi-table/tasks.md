@@ -15,7 +15,7 @@
 
 ## 3. Feel
 
-- [ ] 3.1 Pick-up per binding, smoothing, speed for endless knobs, range (min/max) applied by the runtime and edited in Show Advanced
+- [x] 3.1 Smoothing, speed for endless knobs, range (min/max) applied by the runtime and edited in Show Advanced (pick-up stays on for every knob and fader, as the runtime already does)
 
 ## 4. Lights
 

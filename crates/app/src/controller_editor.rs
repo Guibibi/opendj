@@ -32,6 +32,35 @@ use crate::{
 };
 
 /// What a row can do, in the row editor's Does menu (see [`Does`]).
+/// The row editor's Smoothing menu, and how much each smooths.
+const SMOOTHING: [(&str, f64); 4] = [
+    ("Off", 0.0),
+    ("Light", 0.3),
+    ("Medium", 0.6),
+    ("Heavy", 0.85),
+];
+/// The row editor's Speed menu for endless encoders: steps times this.
+const SPEEDS: [(&str, f64); 5] = [
+    ("×0.25", 0.25),
+    ("×0.5", 0.5),
+    ("×1", 0.0),
+    ("×2", 2.0),
+    ("×4", 4.0),
+];
+/// The row editor's Min and Max menus: the part of the control the
+/// hardware covers, in tenths.
+const RANGE_STEPS: [&str; 11] = [
+    "0%", "10%", "20%", "30%", "40%", "50%", "60%", "70%", "80%", "90%", "100%",
+];
+
+/// The menu entry nearest `v`, by each entry's value.
+fn nearest(values: impl Iterator<Item = f64>, v: f64) -> i32 {
+    values
+        .enumerate()
+        .min_by(|a, b| (a.1 - v).abs().total_cmp(&(b.1 - v).abs()))
+        .map_or(0, |(i, _)| i as i32)
+}
+
 const DOES_MODES: [&str; 4] = [
     "A function",
     "An openDJscript line",
@@ -289,6 +318,24 @@ impl Editor {
         let e = editor.clone();
         g.on_set_invert(move |on| e.borrow_mut().change(|b| b.invert = on));
         let e = editor.clone();
+        g.on_set_smooth(move |i| {
+            let s = SMOOTHING[(i.max(0) as usize).min(SMOOTHING.len() - 1)].1;
+            e.borrow_mut().change(|b| b.feel.smooth = s);
+        });
+        let e = editor.clone();
+        g.on_set_speed(move |i| {
+            let s = SPEEDS[(i.max(0) as usize).min(SPEEDS.len() - 1)].1;
+            e.borrow_mut().change(|b| b.feel.speed = s);
+        });
+        let e = editor.clone();
+        g.on_set_range(move |lo, hi| {
+            let lo = f64::from(lo.clamp(0, 10)) / 10.0;
+            let hi = f64::from(hi.clamp(0, 10)) / 10.0;
+            e.borrow_mut().change(|b| {
+                b.feel.range = ((lo, hi) != (0.0, 1.0)).then_some((lo, hi));
+            });
+        });
+        let e = editor.clone();
         g.on_set_nothing(move || e.borrow_mut().change(|b| b.control = None));
         let e = editor.clone();
         g.on_reset_row(move || e.borrow_mut().apply(edit::reset));
@@ -298,6 +345,9 @@ impl Editor {
         g.set_button_modes(labels(Buttons::ALL.iter().map(|b| b.label())));
         g.set_encoder_modes(labels(Encoder::ALL.iter().map(|e| e.label())));
         g.set_does_modes(labels(DOES_MODES.iter().copied()));
+        g.set_smooth_modes(labels(SMOOTHING.iter().map(|s| s.0)));
+        g.set_speed_modes(labels(SPEEDS.iter().map(|s| s.0)));
+        g.set_range_steps(labels(RANGE_STEPS.iter().copied()));
         editor
     }
 
@@ -1399,7 +1449,17 @@ impl Editor {
             }
             .into(),
         );
-        g.set_edit_midi(row.midi.clone().into());
+        // As the table writes it: "CC 17 · ch 15", "D#2 · ch 1".
+        let midi = match row
+            .keys
+            .first()
+            .copied()
+            .filter(|k| k.0 != view::HID_STATUS)
+        {
+            Some((st, n)) => format!("{} · ch {}", map_mode::control_text(st, n), (st & 0x0F) + 1),
+            None => row.midi.clone(),
+        };
+        g.set_edit_midi(midi.into());
         // Run by the mapping's JavaScript (not an openDJscript line).
         let script = row
             .sources
@@ -1440,6 +1500,11 @@ impl Editor {
                 .unwrap_or(0) as i32,
         );
         g.set_edit_invert(b.invert);
+        g.set_edit_smooth(nearest(SMOOTHING.iter().map(|s| s.1), b.feel.smooth));
+        g.set_edit_speed(nearest(SPEEDS.iter().map(|s| s.1), b.feel.speed));
+        let (lo, hi) = b.feel.range.unwrap_or((0.0, 1.0));
+        g.set_edit_min((lo * 10.0).round().clamp(0.0, 10.0) as i32);
+        g.set_edit_max((hi * 10.0).round().clamp(0.0, 10.0) as i32);
         let does = Does::of(self.current_own().map(|o| &o.mapping), row);
         g.set_edit_does(match &does {
             Does::Function => 0,

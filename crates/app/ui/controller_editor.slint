@@ -170,6 +170,15 @@ export global ControllerEditor {
     in property <[string]> encoder-modes;
     in property <int> edit-encoder;
     in property <bool> edit-invert;
+    // Feel: smoothing and encoder speed (menu indexes), and the range's
+    // ends in tenths of the control.
+    in property <[string]> smooth-modes;
+    in property <int> edit-smooth;
+    in property <[string]> speed-modes;
+    in property <int> edit-speed;
+    in property <[string]> range-steps;
+    in property <int> edit-min;
+    in property <int> edit-max: 10;
     // A button (notes) rather than a knob, fader or encoder.
     in property <bool> edit-is-button;
     // Changed from the original, so it can be reset.
@@ -230,6 +239,9 @@ export global ControllerEditor {
     callback set-buttons(index: int);
     callback set-encoder(index: int);
     callback set-invert(on: bool);
+    callback set-smooth(index: int);
+    callback set-speed(index: int);
+    callback set-range(min: int, max: int);
     callback set-nothing();
     callback reset-row();
     callback set-playing(id: string, index: int);
@@ -929,6 +941,54 @@ export component RowEditor inherits Rectangle {
                     choices: ControllerEditor.encoder-modes;
                     chosen: ControllerEditor.edit-encoder;
                     picked(i) => { ControllerEditor.set-encoder(i); }
+                }
+                Rectangle { horizontal-stretch: 1; }
+            }
+            if !ControllerEditor.edit-is-button && ControllerEditor.edit-encoder == 0: EditField {
+                label: "Range";
+                hint: "The part of the control the knob or fader covers: 0% to 100% is all of it.";
+                MenuField {
+                    title: "Min";
+                    width: 90px;
+                    text: ControllerEditor.range-steps[ControllerEditor.edit-min];
+                    choices: ControllerEditor.range-steps;
+                    chosen: ControllerEditor.edit-min;
+                    picked(i) => { ControllerEditor.set-range(i, ControllerEditor.edit-max); }
+                }
+                Text { text: "to"; color: Theme.text-dim; font-size: 11px; vertical-alignment: center; }
+                MenuField {
+                    title: "Max";
+                    width: 90px;
+                    text: ControllerEditor.range-steps[ControllerEditor.edit-max];
+                    choices: ControllerEditor.range-steps;
+                    chosen: ControllerEditor.edit-max;
+                    picked(i) => { ControllerEditor.set-range(ControllerEditor.edit-min, i); }
+                }
+                Rectangle { horizontal-stretch: 1; }
+            }
+            if !ControllerEditor.edit-is-button && ControllerEditor.edit-encoder == 0: EditField {
+                label: "Smoothing";
+                hint: "Evens out a jittery knob or fader; the ends still go all the way.";
+                MenuField {
+                    title: "Smoothing";
+                    width: 200px;
+                    text: ControllerEditor.smooth-modes[ControllerEditor.edit-smooth];
+                    choices: ControllerEditor.smooth-modes;
+                    chosen: ControllerEditor.edit-smooth;
+                    picked(i) => { ControllerEditor.set-smooth(i); }
+                }
+                Rectangle { horizontal-stretch: 1; }
+            }
+            if !ControllerEditor.edit-is-button && ControllerEditor.edit-encoder != 0: EditField {
+                label: "Speed";
+                hint: "How far each click of the encoder moves the control.";
+                MenuField {
+                    title: "Speed";
+                    width: 200px;
+                    text: ControllerEditor.speed-modes[ControllerEditor.edit-speed];
+                    choices: ControllerEditor.speed-modes;
+                    chosen: ControllerEditor.edit-speed;
+                    picked(i) => { ControllerEditor.set-speed(i); }
                 }
                 Rectangle { horizontal-stretch: 1; }
             }

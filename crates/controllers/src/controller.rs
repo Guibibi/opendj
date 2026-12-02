@@ -31,6 +31,8 @@ pub struct Controller {
     prefixes: Vec<String>,
     /// The first half of a 14-bit pair, waiting for the second.
     fourteen_bit: Vec<(Input, u8)>,
+    /// Each smoothed knob or fader's last value sent on, by its message.
+    smoothed: std::collections::HashMap<(u8, u8), f64>,
     outputs: Vec<OutputState>,
     /// When to send every LED again. Some controllers (the DDJ-FLX4) ignore
     /// what arrives while they are still starting up, so the states sent
@@ -153,7 +155,55 @@ fn parameter_for_midi(midi: f64) -> f64 {
     }
 }
 
+/// A knob or fader's 0-127 value within `range` (0 to 1 of the control).
+fn in_range(range: Option<(f64, f64)>, v: f64) -> f64 {
+    match range {
+        Some((lo, hi)) => (lo + v / 127.0 * (hi - lo)).clamp(0.0, 1.0) * 127.0,
+        None => v,
+    }
+}
+
 impl Controller {
+    /// Applies a row's feel (range, smoothing, encoder speed) to the value
+    /// worked out for it, `prev` being the control's value now.
+    fn shape(&mut self, input: &Input, key: (u8, u8), prev: f64, v: f64) -> f64 {
+        let feel = input.feel;
+        let o = input.options;
+        if o.has(Options::BUTTON) || o.has(Options::SWITCH) {
+            return v;
+        }
+        if is_absolute(o) {
+            let v = in_range(feel.range, v);
+            if feel.smooth <= 0.0 {
+                return v;
+            }
+            // The ends go through as they are, so a fader pushed all the
+            // way gets there.
+            let lo = in_range(feel.range, 0.0);
+            let hi = in_range(feel.range, 127.0);
+            let s = if v <= lo.min(hi) || v >= lo.max(hi) {
+                v
+            } else {
+                let last = self.smoothed.get(&key).copied().unwrap_or(v);
+                last + (v - last) * (1.0 - feel.smooth.clamp(0.0, 0.9))
+            };
+            self.smoothed.insert(key, s);
+            return s;
+        }
+        if feel.speed <= 0.0 {
+            return v;
+        }
+        if o.has(Options::SELECT_KNOB) || o.has(Options::SPREAD64) {
+            return v * feel.speed;
+        }
+        let out = prev + (v - prev) * feel.speed;
+        if o.has(Options::ROT64) || o.has(Options::ROT64_INV) || o.has(Options::ROT64_FAST) {
+            out.clamp(0.0, 127.0)
+        } else {
+            out
+        }
+    }
+
     /// Loads the mapping's scripts and calls their `init` functions.
     pub fn new(
         name: &str,
@@ -250,6 +300,7 @@ impl Controller {
             script,
             prefixes,
             fourteen_bit: Vec::new(),
+            smoothed: std::collections::HashMap::new(),
             outputs,
             resend_at: Some(Instant::now() + RESEND_AFTER),
             debug: std::env::var_os("OPENDJ_MIDI_DEBUG").is_some(),
@@ -452,6 +503,12 @@ impl Controller {
         } else {
             compute_value(input.options, target.midi_parameter(), value as f64)
         };
+        let new_value = if input.feel.is_plain() {
+            new_value
+        } else {
+            let prev = target.midi_parameter();
+            self.shape(input, (status, control), prev, new_value)
+        };
         let note_off = opcode == 0x80
             && !(input.options.has(Options::BUTTON) || input.options.has(Options::SWITCH));
         // Every knob and fader picks up (see `pickup`), whatever the
@@ -624,4 +681,18 @@ fn serde_str(s: &str) -> String {
     }
     out.push('"');
     out
+}
+
+#[cfg(test)]
+mod feel_tests {
+    use super::in_range;
+
+    #[test]
+    fn a_range_squeezes_the_hardware_into_part_of_the_control() {
+        assert_eq!(in_range(None, 64.0), 64.0);
+        assert!((in_range(Some((0.25, 0.75)), 0.0) - 31.75).abs() < 1e-9);
+        assert!((in_range(Some((0.25, 0.75)), 127.0) - 95.25).abs() < 1e-9);
+        // Upside down works too.
+        assert!((in_range(Some((1.0, 0.0)), 127.0)).abs() < 1e-9);
+    }
 }

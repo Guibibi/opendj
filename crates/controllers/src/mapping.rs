@@ -143,6 +143,24 @@ impl When {
     }
 }
 
+/// How a knob, fader or encoder's values are shaped before they reach the
+/// control, as set in the row editor's Advanced: openDJ mappings only.
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub struct Feel {
+    /// The part of the control's range the hardware covers, 0 to 1.
+    pub range: Option<(f64, f64)>,
+    /// How much a knob or fader's moves are smoothed, 0 (none) to 0.9.
+    pub smooth: f64,
+    /// An encoder's steps times this; 0 for as sent.
+    pub speed: f64,
+}
+
+impl Feel {
+    pub fn is_plain(&self) -> bool {
+        *self == Feel::default()
+    }
+}
+
 #[derive(Clone, Debug, Default)]
 pub struct Input {
     pub group: String,
@@ -159,6 +177,7 @@ pub struct Input {
     pub when: When,
     /// The control's name in the app the row came from (`PLAY_PAUSE`).
     pub name: String,
+    pub feel: Feel,
 }
 
 /// Lights an LED while a control's value is within `min..=max`, or, in an
