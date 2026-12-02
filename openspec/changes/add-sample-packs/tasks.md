@@ -35,7 +35,7 @@
 
 ## 5. Get more Packs
 
-- [ ] 5.1 Design the dialog and the pack source (see design.md), then build it
+- [x] 5.1 Design the dialog and the pack source (see design.md), then build it: free CC0 packs downloaded from open sample libraries pinned to a commit (issue #1254)
 
 ## Workflow follow-up
 

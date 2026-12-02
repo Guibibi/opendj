@@ -85,6 +85,8 @@ Options to look at when that dialog is designed:
 2. **Freesound** directly: huge CC catalogue and real "packs", but downloading originals needs OAuth2 (a Freesound login) and is limited to 500 a day; previews work with an API key. Licences are mixed (CC0, CC-BY, CC-BY-NC), so we'd filter out NC since DJs play paid gigs.
 3. **Add-on packs**: sample-pack add-ons from add-on repositories (`add-stores-and-purchasing` step 0), for third parties to publish their own.
 
+Built (issue #1254, 2026-12-01): a lighter form of option 1 with no repository of our own. Get more Packs lists packs defined in the app (`crates/app/src/sample_store.rs`), each made only of CC0 sounds fetched file by file from open sample libraries on GitHub at a fixed commit (Sonic Pi's `etc/samples`, VCSL), and written as an ordinary pack folder with `licence: CC0-1.0`. A curated `opendj-sample-packs` index can replace the built-in list later without changing the pack format.
+
 ## Phases (one PR each)
 
 1. **Engine**: 16 slots, file loading, stereo, play modes, level, `num_samplers`, FLX4 check.

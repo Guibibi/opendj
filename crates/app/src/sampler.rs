@@ -21,7 +21,8 @@ use serde_json::{json, Map, Value};
 use slint::{ComponentHandle, DataTransfer, Image, ModelRc, SharedString, VecModel, Weak};
 
 use crate::browser::{file_stem, Browser};
-use crate::{settings, AppWindow, SampleChoice, SamplePack, SamplerPad, SamplerUi};
+use crate::sample_store::{self, STORE};
+use crate::{settings, AppWindow, SampleChoice, SamplePack, SamplerPad, SamplerUi, StorePackRow};
 
 pub const DEFAULT_PACK: &str = "default";
 const DEFAULT_PACK_NAME: &str = "Default DJ Sample Pack";
@@ -514,6 +515,12 @@ struct Loaded {
     result: Result<f64, String>,
 }
 
+/// News from a Get more Packs download, by its place in [`STORE`].
+enum StoreNews {
+    Progress(usize, f32),
+    Done(usize, Result<PathBuf, String>),
+}
+
 struct Slot {
     pregain: ControlHandle,
     mode: ControlHandle,
@@ -543,6 +550,10 @@ pub struct Sampler {
     import_rx: Receiver<PathBuf>,
     /// A level or mode changed and isn't saved yet: when it last changed.
     unsaved: Option<Instant>,
+    /// Get more Packs: how far each download in [`STORE`] has got, while it runs.
+    store_progress: Vec<Option<f32>>,
+    store_tx: Sender<StoreNews>,
+    store_rx: Receiver<StoreNews>,
 }
 
 impl Sampler {
@@ -578,6 +589,7 @@ impl Sampler {
         let (loaded_tx, loaded_rx) = mpsc::channel();
         let (picked_tx, picked_rx) = mpsc::channel();
         let (import_tx, import_rx) = mpsc::channel();
+        let (store_tx, store_rx) = mpsc::channel();
         let s = Rc::new(RefCell::new(Sampler {
             app: app.as_weak(),
             engine,
@@ -596,6 +608,9 @@ impl Sampler {
             import_tx,
             import_rx,
             unsaved: None,
+            store_progress: vec![None; STORE.len()],
+            store_tx,
+            store_rx,
         }));
         s.borrow_mut().apply_pack();
         let g = app.global::<SamplerUi>();
@@ -617,6 +632,8 @@ impl Sampler {
         g.on_import_pack(move || w(Box::new(|s| s.pick_pack_file())));
         let w = with.clone();
         g.on_show_pack(move || w(Box::new(|s| s.show_pack())));
+        let w = with.clone();
+        g.on_get_store_pack(move |i| w(Box::new(move |s| s.get_store_pack(i.max(0) as usize))));
         let w = with.clone();
         g.on_browse(move |i| w(Box::new(move |s| s.browse(i.max(0) as usize))));
         let w = with.clone();
@@ -652,6 +669,9 @@ impl Sampler {
         }
         while let Ok(path) = self.import_rx.try_recv() {
             self.import(&path);
+        }
+        while let Ok(news) = self.store_rx.try_recv() {
+            self.store_news(news);
         }
         while let Ok((slot, path)) = self.picked_rx.try_recv() {
             let name = file_stem(&path);
@@ -943,6 +963,53 @@ impl Sampler {
         }
     }
 
+    /// Downloads Get more Packs' pack `index` in the background.
+    fn get_store_pack(&mut self, index: usize) {
+        let (Some(pack), Some(dir)) = (STORE.get(index), self.dir.clone()) else {
+            return;
+        };
+        if self.store_progress[index].is_some() {
+            return;
+        }
+        self.store_progress[index] = Some(0.0);
+        self.refresh();
+        let tx = self.store_tx.clone();
+        std::thread::spawn(move || {
+            let result = sample_store::install(pack, &dir, |done, total| {
+                let _ = tx.send(StoreNews::Progress(index, done as f32 / total as f32));
+            });
+            let _ = tx.send(StoreNews::Done(index, result));
+        });
+    }
+
+    /// A download moved on, or finished: a finished pack is played at once.
+    fn store_news(&mut self, news: StoreNews) {
+        match news {
+            StoreNews::Progress(i, f) => {
+                if let Some(p) = self.store_progress.get_mut(i) {
+                    *p = Some(f);
+                }
+            }
+            StoreNews::Done(i, result) => {
+                self.store_progress[i] = None;
+                match result {
+                    Ok(_) => {
+                        self.packs = load_packs(self.dir.as_deref());
+                        self.pack = self
+                            .packs
+                            .iter()
+                            .position(|p| p.id == STORE[i].id)
+                            .unwrap_or(0);
+                        self.save_choice();
+                        self.apply_pack();
+                    }
+                    Err(e) => self.engine.alert(format!("{}: {e}", STORE[i].name)),
+                }
+            }
+        }
+        self.refresh();
+    }
+
     fn show_pack(&self) {
         if let Some(folder) = self.pack_folder() {
             crate::files::reveal(&folder);
@@ -1075,6 +1142,19 @@ impl Sampler {
             .collect();
         g.set_packs(ModelRc::new(VecModel::from(packs)));
         g.set_pack(self.pack as i32);
+        let store: Vec<StorePackRow> = STORE
+            .iter()
+            .zip(&self.store_progress)
+            .map(|(p, progress)| StorePackRow {
+                name: p.name.into(),
+                about: p.about.into(),
+                credit: p.author.into(),
+                installed: self.packs.iter().any(|q| q.id == p.id),
+                busy: progress.is_some(),
+                progress: progress.unwrap_or(0.0),
+            })
+            .collect();
+        g.set_store(ModelRc::new(VecModel::from(store)));
         let pads: Vec<SamplerPad> = self
             .pads
             .iter()

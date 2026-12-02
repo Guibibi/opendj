@@ -78,6 +78,7 @@ that deck.
 | Ducker | Dips the sound on every beat and swells it back, like a pumping compressor |
 | Rhythm | Cuts the beat into slices and replays some from a little earlier, for a new rhythm |
 | Solo | Plays only the bands chosen in Band, muting the rest |
+| Resonator | The music strikes a bank of tuned metal and string resonances that ring on in the track's key. Structure goes from string-like to bell-like, Brightness opens the overtones, Decay sets how long it rings |
 
 ## Release
 

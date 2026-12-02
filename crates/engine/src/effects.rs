@@ -28,7 +28,7 @@ use crate::inputs::{input_group, MICROPHONE, NUM_INPUTS};
 use crate::tap_tempo::{tap_time, TapTempo};
 
 /// Mixxx's built-in effects that this engine implements, in `loaded_effect` order.
-pub const AVAILABLE_EFFECTS: [&str; 22] = [
+pub const AVAILABLE_EFFECTS: [&str; 23] = [
     "Echo",
     "Reverb",
     "Filter",
@@ -51,6 +51,7 @@ pub const AVAILABLE_EFFECTS: [&str; 22] = [
     "Ducker",
     "Rhythm",
     "Solo",
+    "Resonator",
 ];
 
 /// The built-in effects' `loaded_effect` numbers in the order the effect
@@ -58,8 +59,8 @@ pub const AVAILABLE_EFFECTS: [&str; 22] = [
 /// distortion, rhythm), then A to Z. `next_effect`, `prev_effect` and
 /// `effect_selector` step through them in this order, then through the
 /// plugins; the numbers themselves never change.
-pub const EFFECT_MENU_ORDER: [usize; 22] = [
-    1, 9, 18, 12, 19, 16, 17, 2, 3, 15, 22, 14, 4, 6, 5, 13, 11, 20, 10, 7, 21, 8,
+pub const EFFECT_MENU_ORDER: [usize; 23] = [
+    1, 9, 18, 12, 19, 16, 23, 17, 2, 3, 15, 22, 14, 4, 6, 5, 13, 11, 20, 10, 7, 21, 8,
 ];
 
 /// The effect `step` places from `current` in list order, over the built-in
@@ -350,9 +351,10 @@ enum Kind {
     Ducker,
     Rhythm,
     Solo,
+    Resonator,
 }
 
-const KINDS: [Kind; 22] = [
+const KINDS: [Kind; 23] = [
     Kind::Echo,
     Kind::Reverb,
     Kind::Filter,
@@ -375,6 +377,7 @@ const KINDS: [Kind; 22] = [
     Kind::Ducker,
     Kind::Rhythm,
     Kind::Solo,
+    Kind::Resonator,
 ];
 
 impl Kind {
@@ -405,7 +408,8 @@ impl Kind {
             | Kind::Drive
             | Kind::Ladder
             | Kind::Ducker
-            | Kind::Solo => Memory::None,
+            | Kind::Solo
+            | Kind::Resonator => Memory::None,
         }
     }
 }
@@ -416,7 +420,7 @@ struct Manifest {
     defaults: &'static [f64],
 }
 
-const MANIFESTS: [Manifest; 22] = [
+const MANIFESTS: [Manifest; 23] = [
     Manifest {
         names: &["Time", "Feedback", "Ping Pong", "Send"],
         // Time: 1/2 beat.
@@ -512,6 +516,10 @@ const MANIFESTS: [Manifest; 22] = [
         names: &[],
         defaults: &[],
     },
+    Manifest {
+        names: &["Structure", "Brightness", "Decay", "Send"],
+        defaults: &[0.25, 0.6, 0.5, 1.0],
+    },
 ];
 
 /// The beat switch's range: 1/16 to 64 beats, as powers of two. Each effect
@@ -542,7 +550,8 @@ fn time_parameter(kind: Kind) -> Option<(usize, i32, i32, bool)> {
         | Kind::Drive
         | Kind::Ladder
         | Kind::Hall
-        | Kind::Solo => None,
+        | Kind::Solo
+        | Kind::Resonator => None,
     }
 }
 
@@ -563,7 +572,9 @@ fn beat_limit(kind: Option<Kind>, hi: i32, beat_fx: bool) -> i32 {
 /// at 0 and turning up sweeps its high-pass.
 fn link(kind: Kind, meta: f64) -> [Option<f64>; MAX_PARAMETERS] {
     match kind {
-        Kind::Echo | Kind::Reverb | Kind::Hall | Kind::TapeEcho => [None, None, None, Some(meta)],
+        Kind::Echo | Kind::Reverb | Kind::Hall | Kind::TapeEcho | Kind::Resonator => {
+            [None, None, None, Some(meta)]
+        }
         Kind::Ducker => [Some(meta), None, None, None],
         // Its pattern is the FX bar's slider; Solo has nothing to turn.
         Kind::Rhythm | Kind::Solo => [None; MAX_PARAMETERS],
@@ -1015,6 +1026,9 @@ struct Ctx {
     /// beats, if it has one and the unit follows it (not a tapped tempo).
     /// Gates, LFOs and rolls lock to it.
     beat: Option<f64>,
+    /// The target's key root, 0..12 from C, if it has a key; the Resonator
+    /// tunes to it.
+    tonic: Option<u8>,
 }
 
 /// Phase errors (in cycles) bigger than this are a jump (a seek, a loop, a
@@ -1090,6 +1104,7 @@ struct Instance {
     tape_echo: remix_fx::TapeEcho,
     ducker: remix_fx::Ducker,
     rhythm: remix_fx::Rhythm,
+    resonator: resonator::Resonator,
 }
 
 impl Instance {
@@ -1129,6 +1144,7 @@ impl Instance {
             tape_echo: remix_fx::TapeEcho::new(sample_rate),
             ducker: remix_fx::Ducker::default(),
             rhythm: remix_fx::Rhythm::new(sample_rate),
+            resonator: resonator::Resonator::new(sample_rate),
         }
     }
 
@@ -1229,6 +1245,7 @@ impl Instance {
             Some(Kind::TapeEcho) => self.tape_echo.reset(&mut self.mem),
             Some(Kind::Ducker) => self.ducker = remix_fx::Ducker::default(),
             Some(Kind::Rhythm) => self.rhythm.reset(&mut self.mem),
+            Some(Kind::Resonator) => self.resonator.reset(),
             Some(Kind::Solo) => {}
             None => {}
         }
@@ -1263,6 +1280,7 @@ impl Instance {
             Some(Kind::TapeEcho) => self.tape_echo.prepare(p, ctx),
             Some(Kind::Ducker) => self.ducker.prepare(p, ctx),
             Some(Kind::Rhythm) => self.rhythm.prepare(p, ctx),
+            Some(Kind::Resonator) => self.resonator.prepare(p, ctx),
             Some(Kind::Solo) => {}
             None => {}
         }
@@ -1291,6 +1309,7 @@ impl Instance {
             Some(Kind::TapeEcho) => self.tape_echo.process(&mut self.mem, x),
             Some(Kind::Ducker) => self.ducker.process(x),
             Some(Kind::Rhythm) => self.rhythm.process(&mut self.mem, x),
+            Some(Kind::Resonator) => self.resonator.process(x),
             // Solo keeps its bands and drops the rest (see `process_bands`).
             Some(Kind::Solo) => x,
             None => x,
@@ -1316,6 +1335,8 @@ pub(crate) struct EffectRack {
     /// Each target's beat-grid position at the start of this buffer (see
     /// [`EffectRack::set_beats`]).
     beats: [Option<f64>; TARGETS],
+    /// Each target's key root (see [`EffectRack::set_tonics`]).
+    tonics: [Option<u8>; TARGETS],
     /// Scratch for [`EffectRack::process_blocks`]: a unit's wet signal and
     /// released tails, [`BLOCK`] frames for each of up to [`PARALLEL`]
     /// blocks, made up front.
@@ -1736,6 +1757,7 @@ impl EffectRack {
             index,
             active: [[false; TARGETS]; NUM_EFFECT_UNITS],
             beats: [None; TARGETS],
+            tonics: [None; TARGETS],
             wet: vec![[0.0; 2]; BLOCK * PARALLEL],
             tails: vec![[0.0; 2]; BLOCK * PARALLEL],
             rest: vec![[0.0; 2]; BLOCK * PARALLEL],
@@ -1851,6 +1873,12 @@ impl EffectRack {
     /// (no track, no tempo, the inputs); those targets' effects run free.
     pub(crate) fn set_beats(&mut self, beats: [Option<f64>; TARGETS]) {
         self.beats = beats;
+    }
+
+    /// Each target's key root, 0..12 from C, as it plays now (`None` for a
+    /// target with no key). The Resonator tunes to it.
+    pub(crate) fn set_tonics(&mut self, tonics: [Option<u8>; TARGETS]) {
+        self.tonics = tonics;
     }
 
     /// Bytes of delay memory the rack holds, lent out or not.
@@ -2280,6 +2308,7 @@ impl EffectRack {
                                 sample_rate: self.sample_rate,
                                 beat_seconds: beat_seconds[t] as f32,
                                 beat: if bpm > 0.0 { None } else { self.beats[t] },
+                                tonic: self.tonics[t],
                             };
                             inst.prepare(&params, ctx);
                             if let Some(a) = self.attached[i as usize].as_deref_mut() {
@@ -3769,6 +3798,7 @@ impl ColorFx {
             sample_rate: self.sample_rate,
             beat_seconds: beat_seconds as f32,
             beat: None,
+            tonic: None,
         };
         let p = match preset {
             // Decay, bandwidth, damping, send.
@@ -4095,6 +4125,7 @@ impl StemFx {
             sample_rate: self.sample_rate,
             beat_seconds: beat_seconds as f32,
             beat: None,
+            tonic: None,
         };
         let p = match preset {
             // Decay, bandwidth, damping, send: a big, slightly dark hall.
@@ -4297,6 +4328,7 @@ mod extra;
 pub(crate) mod remix;
 mod remix_fx;
 mod remix_pads;
+mod resonator;
 mod scenes;
 
 #[cfg(test)]
@@ -4497,6 +4529,7 @@ mod tests {
         sample_rate: SR,
         beat_seconds: 0.5,
         beat: None,
+        tonic: None,
     };
 
     /// An instance of `kind` with its default parameters, fed `input` frames.

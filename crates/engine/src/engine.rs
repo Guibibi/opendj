@@ -3605,6 +3605,17 @@ impl Engine {
                 None
             }
         }));
+        // The Resonator rings in each deck's key as it plays now.
+        let tonic = |d: &Deck| Key::from_mixxx_number(d.c.key.get()).map(|k| k.tonic);
+        self.fx.set_tonics(std::array::from_fn(|t| {
+            if t < MAIN {
+                tonic(&self.decks[t])
+            } else if t == MAIN {
+                tonic(&self.decks[main_deck])
+            } else {
+                None
+            }
+        }));
         // The Remix deck follows its source deck's grid, else the main mix's.
         if let Some(r) = self.remix_deck() {
             let c = &self.remix_controls[r];
