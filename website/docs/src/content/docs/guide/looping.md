@@ -38,8 +38,8 @@ pad to loop, and press it again (or another one) to leave or change it. See
 
 A loop roll loops only while you hold the pad. Let go and the track carries
 on from where it would have been had it never looped, so the mix stays in
-phrase. On BEAT LOOP, press **Roll** in the column left of the pads (and
-**Loop** to go back), or right-click a pad tab and choose **LOOP ROLL**. Its pads go from **1/16** to **8** beats; short rolls make stutters
+phrase. Right-click a pad tab and choose **LOOP ROLL** to put the page
+there. Its pads go from **1/16** to **8** beats; short rolls make stutters
 and build-ups.
 
 ## Saved loops

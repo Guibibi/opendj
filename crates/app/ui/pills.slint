@@ -334,36 +334,3 @@ export component SectionTitle inherits Text {
     color: Theme.section-title;
     vertical-alignment: center;
 }
-
-// One of the two buttons in the column left of a deck's pads, one per pad
-// row: the open pad page's options (hot cue bank A or B, Loop or Roll, ×2
-// or ÷2). Grey like the pad tabs, the chosen one filled like the open tab.
-// `blank`: the page has no options here, and only the room stays, so the
-// pads never move.
-export component PadSideButton inherits Rectangle {
-    in property <string> text;
-    in property <bool> on;
-    in property <bool> enabled: true;
-    in property <bool> blank;
-    callback clicked();
-    width: 34px;
-    min-height: 24px;
-    border-radius: Theme.pad-radius;
-    background: root.blank ? transparent
-        : root.on ? Theme.tab-on
-        : ta.pressed && root.enabled ? Theme.control-pressed
-        : ta.has-hover && root.enabled ? Theme.pill-hover : Theme.tab-strip;
-    if !root.blank: Text {
-        text: root.text;
-        color: !root.enabled ? Theme.n-48484c : root.on || ta.has-hover ? Theme.text : Theme.text-dim;
-        font-size: 10.5px;
-        font-weight: 600;
-        horizontal-alignment: center;
-        vertical-alignment: center;
-    }
-    ta := TouchArea {
-        enabled: !root.blank && root.enabled;
-        mouse-cursor: pointer;
-        clicked => { root.clicked(); }
-    }
-}

@@ -9,7 +9,7 @@ import { Theme, KeyNotation, EdgeLine, EdgeVLine, CloseIcon } from "theme.slint"
 import { Caption, ControlButton, ControlFader, ControlKnob, Controls, HoverTip, KnobTip, PitchReset, Switch, SyncButton, TipWatch, VuMeter } from "controls.slint";
 import { TourMark } from "tourmark.slint";
 import { MapMark } from "mapmark.slint";
-import { ArcKnob, ListRow, MenuTitle, PadSideButton, PillCaret, SectionTitle, StepArrow, StepperPill, SwitchPill, TitledList, ValuePill } from "pills.slint";
+import { ArcKnob, ListRow, MenuTitle, PillCaret, SectionTitle, StepArrow, StepperPill, SwitchPill, TitledList, ValuePill } from "pills.slint";
 import { RemixMode, RemixPanel, RemixSource } from "remix.slint";
 import { DeckAuto } from "deck_auto.slint";
 import { PresetBox } from "preset_picker.slint";
@@ -3248,35 +3248,9 @@ component PadPage inherits VerticalLayout {
     in property <int> first;
     in property <bool> fixed;
     // Beat Jump's pads at full size (1), halved or quartered.
-    in-out property <float> jump-scale: 1;
+    in property <float> jump-scale: 1;
     property <int> page: slots[tab];
     property <int> sampler-page: Controls.value(Controls.resolve(group, "sampler_page"), Controls.tick);
-    // HOT CUES: bank A (hot cues 1-8) or B (9-16).
-    property <int> hotcue-page-index: Controls.resolve(group, "hotcue_page");
-    property <int> hotcue-page: Controls.value(hotcue-page-index, Controls.tick);
-    // The column left of the pads: the open page's two options, one per
-    // pad row. Its width and the gap after it; the tabs leave the same room
-    // so they stay over the pads.
-    property <length> side-w: 34px + 6px;
-    property <bool> has-side: page == 0 || page == 2 || page == 5 || page == 8 || page == 9;
-    // A press on the column's button for pad row `row` (0 top, 1 bottom).
-    function side(row: int) {
-        if page == 0 {
-            Controls.set-value(hotcue-page-index, row);
-        } else if page == 2 {
-            jump-scale = row == 0 ? min(1, jump-scale * 2) : max(0.25, jump-scale / 2);
-        } else if page == 5 || page == 9 {
-            // Beat Loop: Loop sets loops, Roll loop rolls (back to where
-            // the track would have been on letting go).
-            Controls.set-value(slot-index[tab], row == 0 ? 5 : 9);
-        } else if page == 8 {
-            // Key Shift: the key that mixes with the other deck, or the
-            // track's own.
-            let k = Controls.resolve(group, row == 0 ? "sync_key" : "reset_key");
-            Controls.set-value(k, 1);
-            Controls.set-value(k, 0);
-        }
-    }
     property <color> tint: Theme.deck-color(deck);
     // The STEMS pads: the four stems on top (stems 1 to 4 are drums,
     // bass, melody and vocals; see opendj_engine::stems::default_info),
@@ -3343,22 +3317,19 @@ component PadPage inherits VerticalLayout {
     property <[float]> key-steps: [1, 2, 3, 4, -4, -3, -2, -1];
     // KEYBOARD pads take the color of the hot cue they play.
     property <int> cue-focus: Controls.value(Controls.resolve(group, "hotcue_focus"), Controls.tick);
-    property <color> keyboard-tint: cue-focus >= 1 && cue-focus <= 16 ? Theme.hotcues[cue-focus - 1] : tint;
+    property <color> keyboard-tint: cue-focus >= 1 && cue-focus <= 8 ? Theme.hotcues[cue-focus - 1] : tint;
     // The tabs sit right on the grid.
     spacing: 0px;
-    HorizontalLayout {
-        padding-left: root.side-w;
-        PadTabs {
-            deck-number: deck + 1;
-            names: ["Hot cues", "Pad FX 1", "Beat jump", "Sampler", "Stems", "Beat loop", "Pad FX 2", "Keyboard", "Key shift", "Loop roll", "Slicer", "Freeze"];
-            slots: slots;
-            selected <=> tab;
-            pick(t, p) => { Controls.set-value(slot-index[t], p); }
-            first: first;
-            fixed: fixed;
-        }
+    PadTabs {
+        deck-number: deck + 1;
+        names: ["Hot cues", "Pad FX 1", "Beat jump", "Sampler", "Stems", "Beat loop", "Pad FX 2", "Keyboard", "Key shift", "Loop roll", "Slicer", "Freeze"];
+        slots: slots;
+        selected <=> tab;
+        pick(t, p) => { Controls.set-value(slot-index[t], p); }
+        first: first;
+        fixed: fixed;
     }
-    if page == 3: SamplerPanel { bank: sampler-page; group: group; vertical-stretch: 1; }
+    if page == 3: SamplerPanel { bank: sampler-page; vertical-stretch: 1; }
     // Pads centred under the tabs, at most 120 px wide.
     if page != 3: grid := Rectangle {
         vertical-stretch: 1;
@@ -3377,28 +3348,13 @@ component PadPage inherits VerticalLayout {
                 min-height: 24px;
                 // Room either side once the pads are as large as they get.
                 Rectangle { horizontal-stretch: 0.001; }
-                // The column's button for this row, or its room.
-                PadSideButton {
-                    blank: !root.has-side;
-                    text: page == 0 ? (row == 0 ? "A" : "B")
-                        : page == 2 ? (row == 0 ? "×2" : "÷2")
-                        : page == 8 ? (row == 0 ? "Match" : "Orig")
-                        : (row == 0 ? "Loop" : "Roll");
-                    on: page == 0 ? root.hotcue-page == row
-                        : page == 5 ? row == 0
-                        : page == 9 ? row == 1 : false;
-                    enabled: page != 2 || (row == 0 ? root.jump-scale < 1 : root.jump-scale > 0.25);
-                    max-height: grid.cell;
-                    clicked => { root.side(row); }
-                }
-                Rectangle { width: 6px; }
                 if page == 0: HorizontalLayout {
                     spacing: grid.gap;
                     horizontal-stretch: 1;
                     for i in 4: HotcueCell {
                         group: group;
-                        number: root.hotcue-page * 8 + row * 4 + i + 1;
-                        tint: Theme.hotcues[root.hotcue-page * 8 + row * 4 + i];
+                        number: row * 4 + i + 1;
+                        tint: Theme.hotcues[row * 4 + i];
                         horizontal-stretch: 1; min-width: 0px; preferred-width: 0px; max-width: grid.cell-w; max-height: grid.cell;
                     }
                 }
@@ -3412,8 +3368,8 @@ component PadPage inherits VerticalLayout {
                     horizontal-stretch: 1;
                     for i in 4: PadCell {
                         group: group;
-                        // 4, 8, 16, 32 beats, halved or quartered by
-                        // ×2 | ÷2 left of the pads.
+                        // 4, 8, 16, 32 beats, halved or quartered by the
+                        // size stepper under the pads.
                         property <float> size: [4, 8, 16, 32][row * 2 + floor(i / 2)] * jump-scale;
                         property <string> beats: size + (size < 16 ? (size == 1 ? " beat" : " beats") : "");
                         key: "beatjump_" + size + (mod(i, 2) == 0 ? "_backward" : "_forward");
@@ -3481,6 +3437,58 @@ component PadPage inherits VerticalLayout {
         }
         // The tour points at the pads as a whole.
         TourMark { id: group + ",pads"; glow: false; }
+    }
+}
+
+// The open page's setting, under its pads: Bank, ×1, Match or Roll.
+component PadSetting inherits HorizontalLayout {
+    in property <string> group;
+    in property <int> page;
+    in-out property <float> jump-scale;
+    // Puts `panel` in the page's tab.
+    callback set-panel(panel: int);
+    property <int> sampler-page-index: Controls.resolve(group, "sampler_page");
+    property <int> sampler-page: Controls.value(sampler-page-index, Controls.tick);
+    spacing: 4px;
+    // Sampler: its two banks of eight, a press stepping on.
+    if page == 3: SwitchPill {
+        text: "Bank " + (sampler-page + 1);
+        on: true;
+        height: 24px;
+        font-size: 11px;
+        clicked => { Controls.set-value(sampler-page-index, 1 - sampler-page); }
+    }
+    // Beat Jump: every pad halved or quartered.
+    if page == 2: StepperPill {
+        width: 76px;
+        height: 24px;
+        prev-enabled: jump-scale > 0.25;
+        next-enabled: jump-scale < 1;
+        prev => { jump-scale = jump-scale / 2; }
+        next => { jump-scale = jump-scale * 2; }
+        Text { horizontal-stretch: 1; text: jump-scale == 1 ? "×1" : jump-scale == 0.5 ? "×½" : "×¼"; color: Theme.text; font-size: 11.5px; font-weight: 500; horizontal-alignment: center; vertical-alignment: center; }
+    }
+    // Key Shift: the key that mixes with the other deck, or back to
+    // the track's own.
+    if page == 8: SwitchPill {
+        text: "Match";
+        // Pads 1 and 8 put the track back in its own key.
+        on: false;
+        height: 24px;
+        font-size: 11px;
+        clicked => {
+            Controls.set-value(Controls.resolve(group, "sync_key"), 1);
+            Controls.set-value(Controls.resolve(group, "sync_key"), 0);
+        }
+    }
+    // Beat Loop: Roll turns the pads into loop rolls (back to where
+    // the track would have been on letting go), and back.
+    if page == 5 || page == 9: SwitchPill {
+        text: "Roll";
+        on: page == 9;
+        height: 24px;
+        font-size: 11px;
+        clicked => { root.set-panel(page == 9 ? 5 : 9); }
     }
 }
 
@@ -3591,6 +3599,9 @@ export component Pads inherits HorizontalLayout {
     property <float> jump-scale2: 1;
     // 2-Deck: the loop goes under the pads too, in the deck's bar.
     in property <bool> bar: false;
+    // The open page has a setting (Bank, ×1, Match, Roll).
+    property <bool> has-setting: page == 2 || page == 3 || page == 5 || page == 8 || page == 9
+        || (two && (page2 == 2 || page2 == 3 || page2 == 5 || page2 == 8 || page2 == 9));
     spacing: 4px;
     VerticalLayout {
         horizontal-stretch: 1;
@@ -3608,7 +3619,7 @@ export component Pads inherits HorizontalLayout {
                 tab <=> root.tab;
                 first: two ? 0 : (root.tab >= 4 ? 4 : 0);
                 fixed: two;
-                jump-scale <=> root.jump-scale;
+                jump-scale: root.jump-scale;
             }
             if two: PadPage {
                 horizontal-stretch: 1;
@@ -3620,36 +3631,56 @@ export component Pads inherits HorizontalLayout {
                 tab <=> root.tab2;
                 first: 4;
                 fixed: true;
-                jump-scale <=> root.jump-scale2;
+                jump-scale: root.jump-scale2;
             }
         }
-        // Under the pads on 2-Deck: the deck's bar, with the loop unit and
-        // Instrumental | Acapella under the middle of the pads. (Each page's
-        // options sit in the column left of its pads.)
+        // Under the pads: on 2-Deck the deck's bar, the loop unit under the
+        // middle of the pads and the open page's setting at their right
+        // edge (with two pages, each page's under its own right edge);
+        // elsewhere a slim row with the setting alone.
         if bar: Rectangle { height: 8px; }
-        if bar: Rectangle {
-            height: 42px;
-            // One page's width, and the pads' width in it after the column
-            // (see PadPage's side-w).
+        if bar || has-setting: Rectangle {
+            height: bar ? 42px : 28px;
+            // One page's width, and the pads' width in it.
             property <length> page-w: two ? (self.width - 24px) / 2 : self.width;
-            property <length> gw: min(page-w - 40px, 4 * 120px + 15px);
-            property <length> left: 40px + (page-w - 40px - gw) / 2;
+            property <length> gw: min(page-w, 4 * 120px + 15px);
+            property <length> left: (page-w - gw) / 2;
+            // Centred under all the pads where it has room, else as far left
+            // as the setting needs.
             // The loop unit and Instrumental | Acapella on its inner side,
-            // as one group, centred under all the pads.
+            // as one group.
             property <length> group-w: 136px + 10px + 89px;
             property <length> group-x: two ? (self.width - group-w) / 2
-                : left + max(0px, (gw - group-w) / 2);
-            LoopUnit {
+                : left + max(0px, min((gw - group-w) / 2, gw - setting.preferred-width - 8px - group-w));
+            if bar: LoopUnit {
                 x: root.mirrored ? parent.group-x + 89px + 10px : parent.group-x;
                 y: 5px;
                 height: 32px;
                 group: group;
                 info: info;
             }
-            StemMixButtons {
+            if bar: StemMixButtons {
                 x: root.mirrored ? parent.group-x : parent.group-x + 136px + 10px;
                 y: 5px;
                 deck: deck;
+            }
+            setting := PadSetting {
+                x: parent.left + parent.gw - self.preferred-width;
+                y: bar ? 9px : 4px;
+                height: 24px;
+                group: group;
+                page: page;
+                jump-scale <=> root.jump-scale;
+                set-panel(p) => { Controls.set-value(slot-index[tab], p); }
+            }
+            if two: PadSetting {
+                x: parent.page-w + 24px + parent.left + parent.gw - self.preferred-width;
+                y: bar ? 9px : 4px;
+                height: 24px;
+                group: group;
+                page: page2;
+                jump-scale <=> root.jump-scale2;
+                set-panel(p) => { Controls.set-value(slot-index[tab2], p); }
             }
         }
     }

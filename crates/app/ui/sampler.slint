@@ -6,7 +6,6 @@ import { LineEdit } from "std-widgets.slint";
 import { ScrollView } from "scroll.slint";
 import { Theme } from "theme.slint";
 import { Controls, ControlKnob } from "controls.slint";
-import { PadSideButton } from "pills.slint";
 
 export struct SamplerPad {
     name: string,
@@ -578,9 +577,6 @@ component SamplerPadCell inherits Rectangle {
 // grid as the other pad pages.
 export component SamplerPanel inherits Rectangle {
     in property <int> bank;
-    // The deck, whose `sampler_page` the A | B column left of the pads
-    // sets.
-    in property <string> group;
     // As the other pad pages' grid (see Pads): rounded tiles, the same
     // size on every page.
     property <length> gap: 5px;
@@ -592,14 +588,6 @@ export component SamplerPanel inherits Rectangle {
             min-height: 24px;
             vertical-stretch: 1;
             Rectangle { horizontal-stretch: 0.001; }
-            // Bank A (slots 1-8) on the top row, B (9-16) on the bottom.
-            PadSideButton {
-                text: row == 0 ? "A" : "B";
-                on: root.bank == row;
-                max-height: 64px;
-                clicked => { Controls.set-value(Controls.resolve(root.group, "sampler_page"), row); }
-            }
-            Rectangle { width: 6px; }
             HorizontalLayout {
                 spacing: root.gap;
                 horizontal-stretch: 1;

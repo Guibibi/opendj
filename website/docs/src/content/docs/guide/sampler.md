@@ -3,7 +3,7 @@ title: Sampler
 ---
 
 The **SAMPLER** pad page plays short sounds over the mix: drops, horns,
-rewinds, name tags. There are 16 pads, eight at a time: **A** and **B**
+rewinds, name tags. There are 16 pads, eight at a time: the **1** and **2**
 in the narrow column left of the pads switch between them. On a DDJ-FLX4 the
 pads in SAMPLER mode play the same eight the screen shows.
 

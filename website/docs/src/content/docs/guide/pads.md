@@ -25,23 +25,14 @@ the right, each with its own tabs. Right-click a tab on the right to put
 in place of the sampler. A controller's pad mode button then opens whatever
 page is in its tab. The menu's last row turns to the other four tabs.
 
-A page's own options sit in a slim column left of the pads, one button per
-pad row:
-
-| Page | Column |
-|---|---|
-| **HOT CUES** | **A** (hot cues 1–8) or **B** (9–16) |
-| **SAMPLER** | **A** (slots 1–8) or **B** (9–16) |
-| **BEAT JUMP** | **×2** or **÷2**: every jump doubled or halved, down to a quarter |
-| **BEAT LOOP**, **LOOP ROLL** | **Loop** or **Roll** |
-| **KEY SHIFT** | **Match** (the key that mixes with the other deck) or **Orig** (the track's own) |
-
-Other pages leave the column blank, so the pads stay where they are. Quantize
-is on **SYNC**'s right-click menu (see [Sync and quantize](decks.md#sync-and-quantize)).
+A page's own setting sits under the pads, on the right: the bank on SAMPLER,
+**×1**, **×½** or **×¼** on BEAT JUMP, **Match** on KEY SHIFT and **Roll**
+on BEAT LOOP. In 2-Deck it shares that row with the loop box. Quantize is on
+**SYNC**'s right-click menu (see [Sync and quantize](decks.md#sync-and-quantize)).
 
 | Page | Pads |
 |---|---|
-| **HOT CUES** | 16 hot cues, eight at a time |
+| **HOT CUES** | Eight hot cues |
 | **PAD FX 1** | Echo, reverb, filters, flanger and more, while held (see [Effects](fx.md#pad-fx)) |
 | **BEAT JUMP** | Jump back or forward 4, 8, 16 or 32 beats |
 | **SAMPLER** | 16 short sounds, eight at a time (see [Sampler](sampler.md)) |
@@ -63,16 +54,12 @@ A hot cue marks a place in the track to jump back to.
 - **Press a set pad** to jump there and play, also on a paused deck.
 - **Shift-click a pad** to delete its cue.
 
-Each track has 16 hot cues in two banks: **A** shows hot cues 1–8 and **B**
-9–16. Pick the bank in the column left of the pads. Hot cues 9–16 that come
-in from other DJ apps are in bank B.
-
-Hot cues 1–8 are blue, green, yellow, orange, red, pink, purple and
-teal, and 9–16 take the same colors. They show in the same color on the waveform. A pad shows its cue's
+The eight hot cues are blue, green, yellow, orange, red, pink, purple and
+teal, and show in the same color on the waveform. A pad shows its cue's
 time, such as **0:32**; a saved loop shows **Loop** before it. Hot cues from VirtualDJ come in with their names
 and colors, and are written to the stick in a
-[USB export](usb-export.md). Players have eight hot cues, so 9–16 go to the
-stick as memory cues.
+[USB export](usb-export.md). Players have eight hot cues, so hot cues 9–16 go
+to the stick as memory cues.
 
 ## Slicer
 
