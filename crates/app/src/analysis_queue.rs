@@ -192,6 +192,18 @@ impl AnalysisQueue {
         !t.info.missing && (t.bpm <= 0.0 || t.key.is_empty() || t.grid.is_empty())
     }
 
+    /// Queues every track of a list, folder or stage (Analyze All): one
+    /// analysed before keeps its cached analysis, so it is done in a moment
+    /// rather than decoded and analysed again, while the others are
+    /// analysed. All get a cover and lyrics looked up if they have none.
+    /// Returns how many were queued.
+    pub fn add_all<'a>(&mut self, tracks: impl IntoIterator<Item = &'a Arc<Track>>) -> usize {
+        tracks
+            .into_iter()
+            .filter(|t| !t.info.missing && self.send(t, false, true))
+            .count()
+    }
+
     /// Queues tracks that need analysing and aren't queued yet.
     pub fn add<'a>(&mut self, tracks: impl IntoIterator<Item = &'a Arc<Track>>) {
         for t in tracks {

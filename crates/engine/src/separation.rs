@@ -732,7 +732,9 @@ fn htdemucs(
     // original they are taken out of, so muting one would add it back late
     // instead of removing it.
     let model_rate = opendj_separation::SAMPLE_RATE;
-    let threads = std::thread::available_parallelism().map_or(1, |n| n.get());
+    // One core while a deck plays, on the low-priority separation thread.
+    let threads =
+        crate::background::threads(std::thread::available_parallelism().map_or(1, |n| n.get()));
     let back = (rate != model_rate).then(|| Rates::new(model_rate, rate));
     let (ml, mr) = match back {
         Some(_) => {

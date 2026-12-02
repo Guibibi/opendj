@@ -112,6 +112,13 @@ export struct TrackRow {
     cues: [ListCue],
     // Queued for analysis: 1 waiting, 2 being analysed; 0 neither.
     analysing: int,
+    // High-quality stems: 0 none, 1 waiting or being made (`hq` says how
+    // far, 0 to 1), 2 ready. Shown as a small HQ ring in the status slot.
+    hq-state: int,
+    hq: float,
+    // A library file not analysed yet: a faint dashed line where its mini
+    // waveform will be.
+    unanalysed: bool,
     // Shown dimmed: a duplicate copy that a fix would merge away.
     fade: bool,
     // A streaming service's track (in a streaming playlist, or standing in
@@ -2640,6 +2647,44 @@ component RefreshButton inherits Rectangle {
 
 // The lilac check on a track played in this History session. Hovering
 // shows when it was played.
+// A track's high-quality stems in the list's status slot: the Stems bar's
+// HQ ring, small. Grey and filling while they are made, closed when ready.
+component ListHqRing inherits Rectangle {
+    in property <int> state;
+    in property <float> progress;
+    in property <bool> selected;
+    property <bool> ready: state == 2;
+    property <angle> a: clamp(progress, 0, 1) * 360deg;
+    width: 16px;
+    height: 16px;
+    Rectangle {
+        width: 15px;
+        height: 15px;
+        border-radius: 7.5px;
+        border-width: 1.5px;
+        border-color: ready ? (selected ? Theme.on-row-selection : Theme.text) : (selected ? Theme.on-row-selection.with-alpha(0.4) : Theme.n-38373d);
+    }
+    if !ready && progress > 0.005: Path {
+        width: 15px;
+        height: 15px;
+        viewbox-width: 15;
+        viewbox-height: 15;
+        fill: transparent;
+        stroke: selected ? Theme.on-row-selection : Theme.n-a9aaab;
+        stroke-width: 1.5px;
+        stroke-line-cap: round;
+        commands: "M 7.5 0.75 A 6.75 6.75 0 " + (progress > 0.5 ? "1" : "0") + " 1 " + (7.5 + 6.75 * sin(a)) + " " + (7.5 - 6.75 * cos(a));
+    }
+    Text {
+        text: "HQ";
+        font-size: 5.5px;
+        font-weight: 800;
+        color: ready ? (selected ? Theme.on-row-selection : Theme.text) : (selected ? Theme.on-row-selection.with-alpha(0.75) : Theme.text-dim);
+        horizontal-alignment: center;
+        vertical-alignment: center;
+    }
+}
+
 component PlayedCheck inherits Rectangle {
     in property <string> played;
     in property <bool> selected;
@@ -6166,6 +6211,14 @@ component TrackList inherits Rectangle {
                             selected: selected;
                             clicked => { current = i; }
                         }
+                        // HQ stems: the Stems bar's ring, small; filling while they
+                        // are made, closed when ready. Analysis, a deck or a played
+                        // check take the slot first.
+                        if r.hq-state > 0 && r.analysing == 0 && r.deck < 0 && !r.missing && r.available && r.played == "": ListHqRing {
+                            state: r.hq-state;
+                            progress: r.hq;
+                            selected: selected;
+                        }
                         if r.deck >= 0: Rectangle {
                             width: 16px;
                             height: 16px;
@@ -6256,6 +6309,20 @@ component TrackList inherits Rectangle {
                                 border-radius: 3px;
                                 background: r.fetch-failed ? Theme.c-ff9f0a : selected ? Theme.on-row-selection : Theme.lilac;
                                 opacity: r.fetch-failed || r.fetch > 0 ? 1 : 0.4 + 0.6 * abs(sin(animation-tick() / 1ms * 0.25deg));
+                            }
+                        }
+                        // Not analysed yet: a faint dashed line in the wave's place.
+                        if col.kind == 6 && r.unanalysed && !r.has-wave && !r.fetching: Rectangle {
+                            y: (parent.height - 1px) / 2;
+                            width: 100%;
+                            height: 1px;
+                            clip: true;
+                            opacity: 0.55;
+                            for d in 64: Rectangle {
+                                x: d * 6px;
+                                width: 3px;
+                                height: 1px;
+                                background: selected ? Theme.on-row-selection : Theme.text-dim;
                             }
                         }
                         if col.kind == 6 && r.has-wave && !r.fetching: Image {

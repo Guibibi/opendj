@@ -104,7 +104,7 @@ impl Browser {
         edit.on_analyze(move |first, last| {
             w(&|b| {
                 let picked = b.picked_rows(first, last);
-                b.analyze(&picked);
+                b.analyze(&picked, true);
             })
         });
         let w = with.clone();
@@ -120,7 +120,9 @@ impl Browser {
                     .into_iter()
                     .filter(|&t| !b.is_mixed_set(&b.library[t]))
                     .collect();
-                b.analyze(&tracks);
+                // Tracks analysed before keep their analysis: only Analyze
+                // Track analyses one again from scratch.
+                b.analyze(&tracks, false);
             })
         });
         let w = with.clone();
@@ -218,8 +220,10 @@ impl Browser {
         self.show_analysis();
     }
 
-    /// Queues library tracks (by index) to be analysed afresh.
-    pub(super) fn analyze(&mut self, indices: &[usize]) {
+    /// Queues library tracks (by index) to be analysed: afresh with
+    /// `fresh` (Analyze Track), else from their cached analysis when they
+    /// have one (Analyze All).
+    pub(super) fn analyze(&mut self, indices: &[usize], fresh: bool) {
         // Files shown in Folders join the collection first, as loading one
         // does: the analysis is kept with the collection's tracks, so a
         // browsed file was left out and nothing was analysed.
@@ -232,7 +236,11 @@ impl Browser {
             .filter(|t| matches!(t.source, Source::File(_)) && !is_browsed(t))
             .cloned()
             .collect();
-        self.analysis.add_fresh(&tracks);
+        if fresh {
+            self.analysis.add_fresh(&tracks);
+        } else {
+            self.analysis.add_all(&tracks);
+        }
         // High-quality stems too, in the background tasks panel's queue
         // (Settings › Analysis › High quality stems); not for mixed sets.
         for t in &tracks {

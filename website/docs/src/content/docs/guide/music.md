@@ -390,10 +390,12 @@ once the grid is locked. Controllers and keyboard shortcuts can use
 
 To analyse tracks yourself, right-click them and choose **Analyze Track**
 (or **Analyze 12 Tracks** when you picked several), or right-click a
-list, folder or stage and choose **Analyze All**. They are analysed again
-from scratch in the background, one at a time: tempo, beat grid, key,
-loudness, mini waveform and phrases. A grid you edited and a key you typed
-in or got from the tags stay as they are. While it runs, each waiting
+list, folder or stage and choose **Analyze All**. **Analyze Track**
+analyses the tracks again from scratch in the background, one at a time:
+tempo, beat grid, key, loudness, mini waveform and phrases. **Analyze All**
+skips that work for tracks analysed before, which keep their analysis, so
+running it again on a folder only analyses what is new. A grid you edited
+and a key you typed in or got from the tags stay as they are. While it runs, each waiting
 track has a gray dot by its title (lilac and pulsing while it is being
 analysed), and the footer's ring shows how far along it is (see
 [Background work](#background-work)).
@@ -982,9 +984,14 @@ restart until you resume it. The ring turns amber while everything is
 paused and shows a green check once it is all done.
 
 **While a deck plays** at the panel's foot says what background work does
-during a set: **Slow down** (one core, resting between tracks), **Pause**
-(it waits until the decks stop) or **Keep going**.
+during a set: **Slow down** (one core, resting between tracks; high
+quality stems rest between parts of a track, unless a deck is waiting for
+them), **Pause** (it waits until the decks stop) or **Keep going**.
 
-The track list's **Stems** column (right-click the header to show it) says
-where each track's high quality stems are: **Waiting**, the percent done,
+In the track list, a small **HQ** ring left of the title shows a track's
+high quality stems: grey and filling while they are made, closed once they
+are ready (the gray analysis dot takes its place while the track waits to
+be analysed). A track not analysed yet shows a faint dashed line where its
+mini waveform will be. The **Stems** column (right-click the header to show
+it) says where each track's high quality stems are in words: **Waiting**, the percent done,
 **Paused**, **Ready** or **Failed**.

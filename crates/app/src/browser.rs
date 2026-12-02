@@ -487,6 +487,14 @@ fn reveal_dir(nodes: &mut Vec<Node>, path: &Path) -> Option<usize> {
 /// collection until they're loaded or added.
 const BROWSED_BASE: usize = 800_000;
 
+/// Whether a library file has yet to be analysed: no tempo or no beat
+/// grid. Its row shows a dashed line where its mini waveform will be.
+fn unanalysed(t: &Track) -> bool {
+    matches!(t.source, opendj_engine::Source::File(_))
+        && !t.info.missing
+        && (t.bpm <= 0.0 || t.grid.is_empty())
+}
+
 fn is_browsed(t: &Track) -> bool {
     (BROWSED_BASE..opendj_library::ID_BASE).contains(&t.id)
 }
@@ -6616,6 +6624,11 @@ impl Browser {
             .map(|r| {
                 let cover = r.local.and_then(|id| art.get(&library[id]));
                 let color = r.local.and_then(|id| library[id].info.color);
+                // From what is known already; the rows in view look at the
+                // disk in `show_hq_marks`.
+                let (hq_state, hq) = r
+                    .local
+                    .map_or((0, 0.0), |id| self.hq_mark(&library[id], &mut 0));
                 let row = TrackRow {
                     has_cover: cover.is_some(),
                     cover: cover.unwrap_or_default(),
@@ -6657,6 +6670,9 @@ impl Browser {
                     has_wave: false,
                     cues: Default::default(),
                     analysing: 0,
+                    hq_state,
+                    hq,
+                    unanalysed: r.local.is_some_and(|id| unanalysed(&library[id])),
                     fade: r.local.is_some_and(|id| fade.contains(&library[id].id)),
                     streamed: r.stream.is_some(),
                     // Only while the day is in play order.
