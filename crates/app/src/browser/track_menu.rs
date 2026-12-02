@@ -112,6 +112,10 @@ impl Browser {
         });
         let w = with.clone();
         edit.on_show_info(move |row| w(&|b| b.show_info(row)));
+        let w = with.clone();
+        edit.on_fetch_info(move |first, last| w(&|b| b.fetch_track_info(first, last)));
+        let w = with.clone();
+        edit.on_auto_hotcues(move |first, last| w(&|b| b.auto_hotcues_rows(first, last)));
         edit.on_key_for(|script| crate::shortcuts::key_for(&script).into());
         let w = with.clone();
         edit.on_go_to_text(move |row| {
@@ -348,6 +352,30 @@ impl Browser {
         app.global::<crate::TrackInfo>().set_subject(0);
         app.set_side_tab(super::info::INFO_TAB as i32);
         app.set_side_panel_visible(true);
+    }
+
+    /// Right-click "Fetch Info & Cover Art": opens the Info tab for the
+    /// selected track(s), runs online tag lookup (MusicBrainz / AcoustID /
+    /// Discogs), triggers cover art search for a single track, and queues
+    /// background audio analysis for any selected track still missing BPM.
+    pub(super) fn fetch_track_info(&mut self, first: i32, last: i32) {
+        let picked = self.picked_rows(first, last);
+        let unanalyzed: Vec<usize> = picked
+            .iter()
+            .copied()
+            .filter(|&i| self.library.get(i).is_some_and(|t| t.bpm <= 0.0))
+            .collect();
+        if !unanalyzed.is_empty() {
+            self.analyze(&unanalyzed);
+        }
+        self.show_info(first);
+        if let Some(app) = self.app.upgrade() {
+            self.refresh_info(&app);
+        }
+        self.info_look_up();
+        if self.info.many.is_empty() {
+            self.find_covers();
+        }
     }
 }
 

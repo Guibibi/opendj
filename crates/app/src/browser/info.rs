@@ -1439,7 +1439,7 @@ impl Browser {
     /// Looks the track shown up online; what's found waits in its fields
     /// for Apply. Several tracks shown are looked up together, and the
     /// review table opens with what was found.
-    fn info_look_up(&mut self) {
+    pub(super) fn info_look_up(&mut self) {
         let Some(app) = self.app.upgrade() else {
             return;
         };
@@ -1543,7 +1543,7 @@ impl Browser {
     }
 
     /// Starts looking for covers for the track shown.
-    fn find_covers(&mut self) {
+    pub(super) fn find_covers(&mut self) {
         let Some((_, t)) = &self.info.shown else {
             return;
         };

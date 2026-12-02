@@ -3734,6 +3734,11 @@ impl Browser {
         self.index_of.get(&id).map(|&i| &self.library[i])
     }
 
+    /// All tracks currently in the collection.
+    pub fn library(&self) -> &[Arc<Track>] {
+        &self.library
+    }
+
     /// A track's album art thumbnail, once found (as in the list).
     pub fn cover_of(&self, track: &Track) -> Option<slint::Image> {
         self.art.get(track)

@@ -607,6 +607,9 @@ pub fn size_name(size: f64) -> String {
 pub(crate) enum Action {
     BeatLoop(f64),
     BeatLoopToggle,
+    /// Loops the `beatloop_size` beats that just played behind the playhead
+    /// (VirtualDJ-style backward loop), or exits if already looping.
+    BeatLoopBackToggle,
     LoopHalve,
     LoopDouble,
     LoopIn,
@@ -646,6 +649,7 @@ pub(crate) struct Push {
 pub(crate) fn deck_pushes(reg: &ControlRegistry, g: &str) -> Vec<Push> {
     let mut v = vec![
         ("beatloop_activate".to_string(), Action::BeatLoopToggle),
+        ("beatloop_back_activate".into(), Action::BeatLoopBackToggle),
         ("loop_halve".into(), Action::LoopHalve),
         ("loop_double".into(), Action::LoopDouble),
         ("loop_in".into(), Action::LoopIn),

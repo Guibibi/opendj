@@ -50,6 +50,19 @@ pub enum Action {
     Tutorial2,
     Tutorial3,
     Tutorial4,
+    Tutorial5,
+    Tutorial6,
+    Tutorial7,
+    Tutorial8,
+    Tutorial9,
+    Tutorial10,
+    Tutorial11,
+    Tutorial12,
+    Tutorial13,
+    Tutorial14,
+    Tutorial15,
+    Tutorial16,
+    Tutorial17,
     UserGuide,
     ReportProblem,
     SuggestFeature,
@@ -60,6 +73,12 @@ pub enum Action {
     Remote,
     /// Plays a Live set's clips on the Session channel.
     OpenLiveSet,
+    /// Opens the interactive scored DJ Coach picker.
+    DjCoach,
+    /// Toggles the always-on 8-bar Phrase Countdown Guide on each deck.
+    PhraseGuide,
+    /// Opens the Hercules DJControl Instinct Cheat-Sheet overlay.
+    ControllerSheet,
 }
 
 /// The tour's parts and the tutorials, in Help's order.
@@ -69,12 +88,25 @@ const TOUR_PARTS: [Action; 4] = [
     Action::TourPart2,
     Action::TourPart3,
 ];
-const TUTORIALS: [Action; 5] = [
+const TUTORIALS: [Action; 18] = [
     Action::Tutorial0,
     Action::Tutorial1,
     Action::Tutorial2,
     Action::Tutorial3,
     Action::Tutorial4,
+    Action::Tutorial5,
+    Action::Tutorial6,
+    Action::Tutorial7,
+    Action::Tutorial8,
+    Action::Tutorial9,
+    Action::Tutorial10,
+    Action::Tutorial11,
+    Action::Tutorial12,
+    Action::Tutorial13,
+    Action::Tutorial14,
+    Action::Tutorial15,
+    Action::Tutorial16,
+    Action::Tutorial17,
 ];
 // One menu item for each part and tutorial.
 const _: () = assert!(TOUR_PARTS.len() == crate::tour::PART_NAMES.len());
@@ -87,7 +119,7 @@ const UPDATE_CHECK: &str = "update_check";
 const USER_GUIDE: &str = "https://opendj.app/docs";
 
 impl Action {
-    const ALL: [Action; 36] = [
+    const ALL: [Action; 52] = [
         Action::Settings,
         Action::Quit,
         Action::Undo,
@@ -125,6 +157,22 @@ impl Action {
         // Last, so the other items keep their numbers.
         Action::Remote,
         Action::OpenLiveSet,
+        Action::DjCoach,
+        Action::Tutorial5,
+        Action::Tutorial6,
+        Action::Tutorial7,
+        Action::Tutorial8,
+        Action::Tutorial9,
+        Action::Tutorial10,
+        Action::Tutorial11,
+        Action::Tutorial12,
+        Action::Tutorial13,
+        Action::Tutorial14,
+        Action::Tutorial15,
+        Action::Tutorial16,
+        Action::Tutorial17,
+        Action::PhraseGuide,
+        Action::ControllerSheet,
     ];
 
     /// Its number, as the ☰ menu and the macOS menu items carry it.
@@ -156,12 +204,28 @@ impl Action {
                 | Action::Tutorial2
                 | Action::Tutorial3
                 | Action::Tutorial4
+                | Action::Tutorial5
+                | Action::Tutorial6
+                | Action::Tutorial7
+                | Action::Tutorial8
+                | Action::Tutorial9
+                | Action::Tutorial10
+                | Action::Tutorial11
+                | Action::Tutorial12
+                | Action::Tutorial13
+                | Action::Tutorial14
+                | Action::Tutorial15
+                | Action::Tutorial16
+                | Action::Tutorial17
                 | Action::UserGuide
                 | Action::ReportProblem
                 | Action::SuggestFeature
                 | Action::ShowLogs
                 | Action::CheckForUpdates
                 | Action::OpenLiveSet
+                | Action::DjCoach
+                | Action::PhraseGuide
+                | Action::ControllerSheet
                 | Action::RecordMix
                 | Action::Remote
                 | Action::MiniPlayer
@@ -292,6 +356,11 @@ pub const MENUS: &[Menu] = &[
                 title: "Karaoke Screen",
                 key: None,
             },
+            Entry::Item {
+                action: Action::PhraseGuide,
+                title: "Phrase Countdown Guide (Bar 1–8)",
+                key: None,
+            },
             Entry::Separator,
             // The large waveforms' zoom. ⌘= / ⌘− / ⌘0 (Ctrl elsewhere) are
             // the window's keys; a key here too would zoom twice on macOS.
@@ -367,6 +436,42 @@ pub const MENUS: &[Menu] = &[
                 title: "Tutorials",
                 entries: &[
                     Entry::Item {
+                        action: Action::Tutorial11,
+                        title: crate::tutorials::TUTORIALS[11].name,
+                        key: None,
+                    },
+                    Entry::Item {
+                        action: Action::Tutorial12,
+                        title: crate::tutorials::TUTORIALS[12].name,
+                        key: None,
+                    },
+                    Entry::Item {
+                        action: Action::Tutorial13,
+                        title: crate::tutorials::TUTORIALS[13].name,
+                        key: None,
+                    },
+                    Entry::Item {
+                        action: Action::Tutorial14,
+                        title: crate::tutorials::TUTORIALS[14].name,
+                        key: None,
+                    },
+                    Entry::Item {
+                        action: Action::Tutorial15,
+                        title: crate::tutorials::TUTORIALS[15].name,
+                        key: None,
+                    },
+                    Entry::Item {
+                        action: Action::Tutorial16,
+                        title: crate::tutorials::TUTORIALS[16].name,
+                        key: None,
+                    },
+                    Entry::Item {
+                        action: Action::Tutorial17,
+                        title: crate::tutorials::TUTORIALS[17].name,
+                        key: None,
+                    },
+                    Entry::Separator,
+                    Entry::Item {
                         action: Action::Tutorial0,
                         title: crate::tutorials::TUTORIALS[0].name,
                         key: None,
@@ -391,7 +496,49 @@ pub const MENUS: &[Menu] = &[
                         title: crate::tutorials::TUTORIALS[4].name,
                         key: None,
                     },
+                    Entry::Item {
+                        action: Action::Tutorial5,
+                        title: crate::tutorials::TUTORIALS[5].name,
+                        key: None,
+                    },
+                    Entry::Separator,
+                    Entry::Item {
+                        action: Action::Tutorial6,
+                        title: crate::tutorials::TUTORIALS[6].name,
+                        key: None,
+                    },
+                    Entry::Item {
+                        action: Action::Tutorial7,
+                        title: crate::tutorials::TUTORIALS[7].name,
+                        key: None,
+                    },
+                    Entry::Item {
+                        action: Action::Tutorial8,
+                        title: crate::tutorials::TUTORIALS[8].name,
+                        key: None,
+                    },
+                    Entry::Item {
+                        action: Action::Tutorial9,
+                        title: crate::tutorials::TUTORIALS[9].name,
+                        key: None,
+                    },
+                    Entry::Separator,
+                    Entry::Item {
+                        action: Action::Tutorial10,
+                        title: crate::tutorials::TUTORIALS[10].name,
+                        key: None,
+                    },
                 ],
+            },
+            Entry::Item {
+                action: Action::DjCoach,
+                title: "DJ Coach…",
+                key: None,
+            },
+            Entry::Item {
+                action: Action::ControllerSheet,
+                title: "Controller Cheat-Sheet…",
+                key: None,
             },
             Entry::Item {
                 action: Action::UserGuide,
@@ -641,7 +788,20 @@ pub fn run(app: &AppWindow, action: Action) {
         | Action::Tutorial1
         | Action::Tutorial2
         | Action::Tutorial3
-        | Action::Tutorial4 => {
+        | Action::Tutorial4
+        | Action::Tutorial5
+        | Action::Tutorial6
+        | Action::Tutorial7
+        | Action::Tutorial8
+        | Action::Tutorial9
+        | Action::Tutorial10
+        | Action::Tutorial11
+        | Action::Tutorial12
+        | Action::Tutorial13
+        | Action::Tutorial14
+        | Action::Tutorial15
+        | Action::Tutorial16
+        | Action::Tutorial17 => {
             if let Some(t) = tutorial(action) {
                 app.global::<crate::Tour>()
                     .invoke_start_tutorial(t.id.into());
@@ -672,6 +832,17 @@ pub fn run(app: &AppWindow, action: Action) {
             remote.set_open_requests(remote.get_open_requests() + 1);
         }
         Action::OpenLiveSet => crate::session::open_dialog(app),
+        Action::DjCoach => app.global::<crate::Coach>().invoke_open_picker(),
+        Action::PhraseGuide => {
+            let on = !crate::settings::flag("phrase_guide", false);
+            crate::settings::set("phrase_guide", serde_json::json!(on));
+            app.global::<crate::BeatCounter>().set_phrase_guide(on);
+            set_checked(action, on);
+        }
+        Action::ControllerSheet => {
+            let sheet = app.global::<crate::ControllerSheetUi>();
+            sheet.set_open(!sheet.get_open());
+        }
         Action::RecordMix => {
             let controls = app.global::<crate::Controls>();
             let index = controls.invoke_resolve("[Recording]".into(), "toggle_recording".into());
@@ -690,7 +861,11 @@ fn tutorial(action: Action) -> Option<&'static crate::tutorials::Tutorial> {
 
 /// Whether an item that is a tick is on; None for other items.
 pub fn checked(action: Action) -> Option<bool> {
-    (action == Action::CheckForUpdates).then(|| crate::settings::flag(UPDATE_CHECK, true))
+    match action {
+        Action::CheckForUpdates => Some(crate::settings::flag(UPDATE_CHECK, true)),
+        Action::PhraseGuide => Some(crate::settings::flag("phrase_guide", false)),
+        _ => None,
+    }
 }
 
 /// Ticks an item, or takes its tick off, in whichever menus this platform

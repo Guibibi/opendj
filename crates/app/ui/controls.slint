@@ -370,7 +370,7 @@ export component ControlKnob inherits Rectangle {
             accept
         }
     }
-    TourMark { id: root.tour-id; }
+    TourMark { id: root.tour-id; guide-kind: 3; knob-size: root.size; }
     MapMark { key: root.group + "," + root.key; }
 }
 
@@ -757,7 +757,7 @@ export component ControlFader inherits Rectangle {
         let c = max(0, min(1, p));
         inv ? 1 - c : c
     }
-    TourMark { id: root.tour-id; }
+    TourMark { id: root.tour-id; guide-kind: root.vertical ? 1 : 2; }
     MapMark { key: root.group + "," + root.key; }
 }
 
@@ -831,7 +831,7 @@ export component Crossfader inherits Rectangle {
             }
         }
     }
-    TourMark { id: root.tour-id; }
+    TourMark { id: root.tour-id; guide-kind: 2; }
 }
 
 // Segmented level meter: green, then yellow, then red at the top.

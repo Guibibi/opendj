@@ -15,6 +15,127 @@ use slint::{Color, ComponentHandle, ModelRc, SharedString, VecModel};
 use super::Browser;
 use crate::{AppWindow, CueList, CueRow};
 
+/// Auto-places up to 4 bar-aligned hot cues (Intro, Break/Verse, Drop, Mix Out)
+/// on pads 1–4 using phrase analysis when available or musical percentages of
+/// the track's grid as a clean fallback. Preserves pads 5–8 and memory cues.
+pub(crate) fn auto_hotcues_for_track(t: &Track) -> Vec<Hotcue> {
+    use opendj_engine::phrases::PhraseKind;
+
+    let dur = t.duration.max(0.0);
+    if dur < 10.0 {
+        return t.info.hotcues.clone();
+    }
+    let snap_bar = |sec: f64| -> f64 {
+        let clamped = sec.clamp(0.0, (dur - 2.0).max(0.0));
+        if t.bpm <= 0.0 {
+            return clamped;
+        }
+        let first = crate::beat_counter::first_bar_beat(t);
+        let beat = t.beat_at(clamped);
+        let bar = ((beat - first) / 4.0).round() * 4.0 + first;
+        t.seconds_at(bar).clamp(0.0, (dur - 2.0).max(0.0))
+    };
+
+    let phrases = crate::automix_phrases::of(t);
+
+    // Pad 1 (0): Intro / first musical downbeat
+    let intro_sec = phrases
+        .iter()
+        .find(|p| p.kind == PhraseKind::Intro)
+        .map(|p| p.start)
+        .or_else(|| phrases.first().map(|p| p.start))
+        .unwrap_or_else(|| {
+            if t.bpm > 0.0 {
+                t.seconds_at(crate::beat_counter::first_bar_beat(t))
+            } else {
+                t.first_beat.max(0.0)
+            }
+        });
+    let intro_sec = snap_bar(intro_sec);
+
+    // Pad 2 (1): Verse / Breakdown / Build after Intro
+    let mid_phrase = phrases.iter().find(|p| {
+        p.start >= intro_sec + 8.0
+            && matches!(
+                p.kind,
+                PhraseKind::Verse | PhraseKind::Breakdown | PhraseKind::Build
+            )
+    });
+    let (mid_label, mid_sec) = match mid_phrase {
+        Some(p) => (
+            match p.kind {
+                PhraseKind::Breakdown => "Break",
+                PhraseKind::Build => "Build",
+                _ => "Verse",
+            },
+            snap_bar(p.start),
+        ),
+        None => ("Phrase 2", snap_bar(dur * 0.25)),
+    };
+
+    // Pad 3 (2): First Drop / Chorus
+    let drop_phrase = phrases.iter().find(|p| {
+        p.start >= intro_sec + 8.0 && matches!(p.kind, PhraseKind::Drop | PhraseKind::Chorus)
+    });
+    let (drop_label, drop_sec) = match drop_phrase {
+        Some(p) => (
+            if p.kind == PhraseKind::Chorus {
+                "Chorus"
+            } else {
+                "Drop"
+            },
+            snap_bar(p.start),
+        ),
+        None => ("Drop", snap_bar(dur * 0.50)),
+    };
+
+    // Pad 4 (3): Outro / Mix Out
+    let outro_sec = phrases
+        .iter()
+        .rev()
+        .find(|p| p.kind == PhraseKind::Outro && p.start > intro_sec + 16.0)
+        .map(|p| p.start)
+        .or_else(|| {
+            phrases
+                .last()
+                .filter(|p| p.start > intro_sec + 16.0 && p.start < dur - 8.0)
+                .map(|p| p.start)
+        })
+        .unwrap_or(dur * 0.78);
+    let outro_sec = snap_bar(outro_sec);
+
+    // Keep pads 5–8 and memory cues intact; rebuild pads 1–4 cleanly.
+    let mut out: Vec<Hotcue> = t
+        .info
+        .hotcues
+        .iter()
+        .filter(|c| c.number >= 4)
+        .cloned()
+        .collect();
+
+    let candidates = [
+        (0usize, intro_sec, "Intro", 0x0064c8u32),
+        (1usize, mid_sec, mid_label, 0x04bc00u32),
+        (2usize, drop_sec, drop_label, 0xc45800u32),
+        (3usize, outro_sec, "Mix Out", 0xc0002cu32),
+    ];
+    let mut placed_secs: Vec<f64> = Vec::new();
+    for (num, sec, name, col) in candidates {
+        if placed_secs.iter().all(|&s| (s - sec).abs() >= 2.0) {
+            placed_secs.push(sec);
+            out.push(Hotcue {
+                number: num,
+                seconds: sec,
+                name: name.to_string(),
+                end: None,
+                color: Some(col),
+            });
+        }
+    }
+    out.sort_by_key(|c| c.number);
+    out
+}
+
 /// The hot cue colours, as `Theme.hotcues`, for pads and the colour dot.
 pub(super) const PALETTE: [u32; 8] = [
     0x0064c8, 0x04bc00, 0xdcb800, 0xc45800, 0xc0002c, 0xc42874, 0x7838c4, 0x10bcbc,
@@ -425,6 +546,66 @@ impl Browser {
         self.refresh_rows();
     }
 
+    /// Right-click "Auto-set Hot Cues": places up to 4 beat-aligned,
+    /// color-coded hot cues (Intro, Verse/Break, Drop, Mix Out) on pads 1–4
+    /// using phrase analysis (or musical grid fallbacks), saves to the DB,
+    /// and syncs any loaded deck showing that track.
+    pub(super) fn auto_hotcues_rows(&mut self, first: i32, last: i32) {
+        let picked = self.picked_rows(first, last);
+        if picked.is_empty() {
+            return;
+        }
+        let mut changed = false;
+        for idx in picked {
+            let Some(track) = self.library.get(idx).cloned() else {
+                continue;
+            };
+            let cues = auto_hotcues_for_track(&track);
+            if cues == track.info.hotcues {
+                continue;
+            }
+            let id = track.id;
+            if opendj_library::row_id(id).is_some() && self.saved() {
+                if let Some(db) = &mut self.db {
+                    if let Err(e) = db.save_cues(id, &cues) {
+                        eprintln!("can't save auto hot cues: {e}");
+                    }
+                }
+            }
+            // Update any deck that currently has this track loaded.
+            for deck in 0..NUM_DECKS {
+                if self.loaded[deck] == Some(id) {
+                    let d = &self.cues.decks[deck];
+                    for (n, pad) in d.pads.iter().enumerate() {
+                        if let Some(c) = cues.iter().find(|c| c.number == n) {
+                            pad.position.set(c.seconds);
+                            pad.end.set(c.end.unwrap_or(-1.0));
+                            pad.kind
+                                .set(if c.end.is_some() { LOOP_TYPE } else { CUE_TYPE });
+                            pad.enabled.set_bool(true);
+                        } else {
+                            pad.enabled.set_bool(false);
+                            pad.kind.set(0.0);
+                            pad.end.set(-1.0);
+                        }
+                    }
+                    let w = &mut self.watch[deck];
+                    if w.track.map(|(t, _)| t) == Some(id) {
+                        w.saved = cues.clone();
+                    }
+                }
+            }
+            let mut updated = (*track).clone();
+            updated.info.hotcues = cues;
+            self.library[idx] = std::sync::Arc::new(updated);
+            changed = true;
+        }
+        if changed {
+            self.refresh_cues();
+            self.refresh_rows();
+        }
+    }
+
     /// The cue on list row `row`, by number and place.
     fn cue_at(&self, row: i32) -> Option<(usize, f64)> {
         let c = self.cues.rows.get(usize::try_from(row).ok()?)?;
@@ -778,5 +959,43 @@ mod tests {
         };
         assert_eq!(next_memory(&[cue(0)]), MEMORY_CUE);
         assert_eq!(next_memory(&[cue(MEMORY_CUE + 2), cue(3)]), MEMORY_CUE + 3);
+    }
+
+    #[test]
+    fn auto_hotcues_places_bar_snapped_sections_and_keeps_upper_pads() {
+        let mut t = (*opendj_engine::sample_library()[0]).clone();
+        t.bpm = 120.0;
+        t.duration = 200.0;
+        t.grid = opendj_engine::BeatGrid::constant(120.0, 0.0);
+        let mk = |seconds, name: &str| Marker {
+            seconds,
+            end: None,
+            name: name.into(),
+            color: None,
+            kind: MarkerKind::Phrase,
+            detected: false,
+        };
+        t.info.markers = vec![
+            mk(0.0, "Intro"),
+            mk(32.0, "Breakdown"),
+            mk(64.0, "Drop"),
+            mk(160.0, "Outro"),
+        ];
+        t.info.hotcues = vec![Hotcue {
+            number: 5,
+            seconds: 96.0,
+            name: "Custom".into(),
+            end: None,
+            color: Some(0x10bcbc),
+        }];
+        let cues = auto_hotcues_for_track(&t);
+        assert_eq!(cues.len(), 5);
+        assert_eq!(cues[0].number, 0);
+        assert_eq!(cues[0].name, "Intro");
+        assert_eq!(cues[1].name, "Break");
+        assert_eq!(cues[2].name, "Drop");
+        assert_eq!(cues[3].name, "Mix Out");
+        assert_eq!(cues[4].number, 5);
+        assert_eq!(cues[4].name, "Custom");
     }
 }

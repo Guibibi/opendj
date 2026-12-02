@@ -17,15 +17,15 @@ use std::time::{Duration, Instant};
 
 use opendj_control::ControlRegistry;
 use opendj_controllers::{Controllers, Port};
-use opendj_engine::{scan, synth, AudioEngine, Track, NUM_DECKS};
+use opendj_engine::{scan, synth, AudioEngine, Source, Track, NUM_DECKS};
 use serde_json::json;
 use slint::{ComponentHandle, ModelRc, SharedString, VecModel};
 
 use crate::prefs::Prefs;
 use crate::tutorials::{self, Tutorial};
 use crate::{
-    settings, short_port_name, AppWindow, ControllerEditor, MixerMode, PrefItem, Tour as TourUi,
-    TourSetup,
+    settings, short_port_name, AppWindow, ControllerEditor, MixerMode, PrefItem, Preferences,
+    Tour as TourUi, TourSetup,
 };
 
 /// A part of the tour, which Help › Tour Part can run on its own.
@@ -62,8 +62,15 @@ pub enum Wait {
     /// Any track on the deck (from 0), even the one there when the step
     /// began.
     HasTrack(usize),
+    /// A real audio file (`Source::File`) on the deck (from 0), needed for
+    /// stems separation.
+    HasFileTrack(usize),
     /// A control's value differs from when the step began.
     Changed(&'static str, &'static str),
+    /// A control was written at least once since the step began (by its
+    /// monotonic `version()` counter), even if a momentary button pulsed
+    /// 1 -> 0 before the next frame.
+    Triggered(&'static str, &'static str),
     /// Something on screen that isn't a control, such as the FX bar showing.
     App(fn(&AppWindow) -> bool),
     Both(&'static Wait, &'static Wait),
@@ -76,8 +83,16 @@ pub enum Wait {
 pub enum Action {
     /// Puts demo track `demo` (from 0) on `deck`.
     LoadDemo { deck: usize, demo: usize },
+    /// Loads the `pick`-th real audio file from demo tracks or the user's
+    /// music folders onto `deck`, for features that require a file (such as
+    /// stems).
+    LoadLibraryFile { deck: usize, pick: usize },
     /// Sets a control, such as `pad_panel` to show a page of pads.
     Set(&'static str, &'static str, f64),
+    /// Starts preparing high-quality stems for the track loaded on `deck`.
+    PrepareHqStems(usize),
+    /// Opens Settings to the given page index (see `prefs::*_PAGE`).
+    OpenPrefsPage(i32),
     /// Opens a page, such as the step's part of the user guide.
     Open(&'static str),
 }
@@ -267,6 +282,8 @@ enum State {
         loaded: [Option<Arc<Track>>; NUM_DECKS],
         /// The values of the step's [`Wait::Changed`] controls when it began.
         start: Vec<(Control, f64)>,
+        /// The versions of the step's [`Wait::Triggered`] controls when it began.
+        versions: Vec<(Control, u32)>,
         /// The tutorial this lesson is, marked done once finished.
         tutorial: Option<&'static Tutorial>,
         /// The lesson's [`Lesson::keep`] controls as they were, to put back.
@@ -390,6 +407,7 @@ impl Tour {
             }
         };
         if let Some(app) = self.app.upgrade() {
+            app.global::<crate::Coach>().set_mode(0);
             let g = app.global::<TourUi>();
             g.set_offer(false);
             app.global::<TourSetup>()
@@ -493,9 +511,45 @@ impl Tour {
                     self.engine.load_track(deck, t.clone());
                 }
             }
+            Some((_, Action::LoadLibraryFile { deck, pick })) => {
+                if let Some(path) = nth_audio_file(pick) {
+                    let track = Arc::new(scan::read_track(DEMO_ID + 16 + deck, &path));
+                    self.engine.load_track(deck, track);
+                } else {
+                    if self.demo.is_empty() {
+                        self.demo = demo_tracks();
+                    }
+                    if let Some(t) = self.demo.get(pick % self.demo.len().max(1)) {
+                        self.engine.load_track(deck, t.clone());
+                    }
+                }
+            }
             Some((_, Action::Set(group, key, value))) => {
                 if let Some(c) = self.registry.get(group, key) {
                     c.set(value);
+                }
+                if group == "[Mixer]" && key == "knob_mode" {
+                    if let Some(app) = self.app.upgrade() {
+                        app.global::<MixerMode>().set_mode(value.round() as i32);
+                    }
+                }
+            }
+            Some((_, Action::PrepareHqStems(deck))) => {
+                let track = self
+                    .engine
+                    .loaded_tracks()
+                    .read()
+                    .unwrap()
+                    .get(deck)
+                    .cloned()
+                    .flatten();
+                if let Some(t) = track {
+                    self.engine.prepare_hq_stems(&t);
+                }
+            }
+            Some((_, Action::OpenPrefsPage(page))) => {
+                if let Some(app) = self.app.upgrade() {
+                    app.global::<Preferences>().invoke_show(page);
                 }
             }
             Some((_, Action::Open(url))) => {
@@ -700,6 +754,7 @@ impl Tour {
             step: 0,
             loaded: Default::default(),
             start: Vec::new(),
+            versions: Vec::new(),
             tutorial,
             kept,
             done_at: None,
@@ -721,6 +776,11 @@ impl Tour {
             for &((g, k), value) in kept {
                 if let Some(c) = self.registry.get(g, k) {
                     c.set(value);
+                }
+                if g == "[Mixer]" && k == "knob_mode" {
+                    if let Some(app) = self.app.upgrade() {
+                        app.global::<MixerMode>().set_mode(value.round() as i32);
+                    }
                 }
             }
             if lesson.layout.is_some() {
@@ -747,6 +807,7 @@ impl Tour {
             step,
             loaded,
             start,
+            versions,
             done_at,
             ..
         } = &mut self.state
@@ -760,6 +821,13 @@ impl Tour {
         for (control, value) in start.iter_mut() {
             *value = registry.get(control.0, control.1).map_or(0.0, |c| c.get());
         }
+        versions.clear();
+        triggered_controls(&lesson.steps[*step].wait, versions);
+        for (control, version) in versions.iter_mut() {
+            *version = registry
+                .get(control.0, control.1)
+                .map_or(0, |c| c.version());
+        }
         let s = &lesson.steps[*step];
         let last = *step + 1 == lesson.steps.len();
         let Some(app) = self.app.upgrade() else {
@@ -772,6 +840,7 @@ impl Tour {
             g.set_placed(false);
         }
         g.set_target(s.target.into());
+        g.set_target_guide(-1.0);
         g.set_step(format!("STEP {} OF {}", *step + 1, lesson.steps.len()).into());
         g.set_title(s.title.into());
         g.set_body(s.body.into());
@@ -792,6 +861,7 @@ impl Tour {
             step,
             loaded,
             start,
+            versions,
             done_at,
             ..
         } = &mut self.state
@@ -803,9 +873,12 @@ impl Tour {
             Some(_) => return,
             None => {
                 let value = |g: &str, k: &str| registry.get(g, k).map(|c| c.get());
+                let version = |g: &str, k: &str| registry.get(g, k).map(|c| c.version());
                 let seen = Seen {
                     value: &value,
+                    version: &version,
                     start,
+                    versions,
                     before: loaded,
                     now: &tracks,
                     app: app.as_ref(),
@@ -834,8 +907,12 @@ pub type Control = (&'static str, &'static str);
 struct Seen<'a> {
     /// Reads a control.
     value: &'a dyn Fn(&str, &str) -> Option<f64>,
+    /// Reads a control's write version counter.
+    version: &'a dyn Fn(&str, &str) -> Option<u32>,
     /// The [`Wait::Changed`] controls' values when the step began.
     start: &'a [(Control, f64)],
+    /// The [`Wait::Triggered`] controls' versions when the step began.
+    versions: &'a [(Control, u32)],
     /// The decks' tracks when the step began, and now.
     before: &'a [Option<Arc<Track>>],
     now: &'a [Option<Arc<Track>>],
@@ -858,6 +935,11 @@ fn met(wait: &Wait, seen: &Seen) -> bool {
             (Some(a), Some(b)) => !Arc::ptr_eq(&a, &b),
         },
         Wait::HasTrack(deck) => seen.now.get(deck).is_some_and(Option::is_some),
+        Wait::HasFileTrack(deck) => seen
+            .now
+            .get(deck)
+            .and_then(Option::as_ref)
+            .is_some_and(|t| matches!(t.source, Source::File(_))),
         Wait::Changed(g, k) => {
             let was = seen
                 .start
@@ -866,6 +948,17 @@ fn met(wait: &Wait, seen: &Seen) -> bool {
                 .map(|&(_, v)| v);
             match ((seen.value)(g, k), was) {
                 (Some(now), Some(was)) => (now - was).abs() > 1e-6,
+                _ => false,
+            }
+        }
+        Wait::Triggered(g, k) => {
+            let was = seen
+                .versions
+                .iter()
+                .find(|((sg, sk), _)| *sg == g && *sk == k)
+                .map(|&(_, v)| v);
+            match ((seen.version)(g, k), was) {
+                (Some(now), Some(was)) => now != was,
                 _ => false,
             }
         }
@@ -895,6 +988,32 @@ fn changed_controls(wait: &Wait, out: &mut Vec<(Control, f64)>) {
         | Wait::Below(..)
         | Wait::Loaded(_)
         | Wait::HasTrack(_)
+        | Wait::HasFileTrack(_)
+        | Wait::Triggered(..)
+        | Wait::App(_) => {}
+    }
+}
+
+/// The controls `wait` watches for a write (`version()`), each once.
+fn triggered_controls(wait: &Wait, out: &mut Vec<(Control, u32)>) {
+    match *wait {
+        Wait::Triggered(g, k) => {
+            if !out.iter().any(|(c, _)| *c == (g, k)) {
+                out.push(((g, k), 0));
+            }
+        }
+        Wait::Both(a, b) | Wait::Either(a, b) => {
+            triggered_controls(a, out);
+            triggered_controls(b, out);
+        }
+        Wait::Any(waits) => waits.iter().for_each(|w| triggered_controls(w, out)),
+        Wait::Next
+        | Wait::Above(..)
+        | Wait::Below(..)
+        | Wait::Loaded(_)
+        | Wait::HasTrack(_)
+        | Wait::HasFileTrack(_)
+        | Wait::Changed(..)
         | Wait::App(_) => {}
     }
 }
@@ -1025,6 +1144,59 @@ fn audio_files(dir: &Path) -> Vec<PathBuf> {
     files
 }
 
+/// Finds the `pick`-th real audio file in `demo_dir()` or the user's
+/// configured music folders (up to 3 levels deep), wrapping around if fewer
+/// exist.
+fn nth_audio_file(pick: usize) -> Option<PathBuf> {
+    let mut found = Vec::new();
+    let limit = pick.saturating_add(1).max(4);
+    if let Some(d) = demo_dir() {
+        collect_audio_files(&d, 2, limit, &mut found);
+    }
+    if found.len() <= pick {
+        for folder in settings::music_folders() {
+            collect_audio_files(&folder, 3, limit, &mut found);
+            if found.len() > pick {
+                break;
+            }
+        }
+    }
+    if found.is_empty() {
+        None
+    } else {
+        Some(found[pick % found.len()].clone())
+    }
+}
+
+fn collect_audio_files(dir: &Path, depth: usize, limit: usize, out: &mut Vec<PathBuf>) {
+    if out.len() >= limit {
+        return;
+    }
+    let Ok(rd) = std::fs::read_dir(dir) else {
+        return;
+    };
+    let mut entries: Vec<PathBuf> = rd.flatten().map(|e| e.path()).collect();
+    entries.sort();
+    for p in &entries {
+        if out.len() >= limit {
+            return;
+        }
+        if p.is_file() && scan::is_audio(p) {
+            out.push(p.clone());
+        }
+    }
+    if depth > 0 {
+        for p in &entries {
+            if out.len() >= limit {
+                return;
+            }
+            if p.is_dir() {
+                collect_audio_files(p, depth - 1, limit, out);
+            }
+        }
+    }
+}
+
 fn strings(v: &[&str]) -> ModelRc<SharedString> {
     ModelRc::new(VecModel::from(
         v.iter().map(|&s| SharedString::from(s)).collect::<Vec<_>>(),
@@ -1049,14 +1221,54 @@ mod tests {
         for (_, v) in start.iter_mut() {
             *v = 0.5;
         }
+        let version = |_: &str, _: &str| None;
         let seen = Seen {
             value,
+            version: &version,
             start: &start,
+            versions: &[],
             before: &none,
             now: &none,
             app: None,
         };
         met(wait, &seen)
+    }
+
+    #[test]
+    fn a_trigger_detects_momentary_button_pulses() {
+        let none: [Option<Arc<Track>>; 1] = [None];
+        let value = |_: &str, _: &str| Some(0.0);
+        let wait = Wait::Triggered("[Channel1]", "beatjump_4_forward");
+        let mut versions = Vec::new();
+        triggered_controls(&wait, &mut versions);
+        assert_eq!(versions.len(), 1);
+        versions[0].1 = 4;
+        let same_ver = |_: &str, _: &str| Some(4);
+        assert!(!met(
+            &wait,
+            &Seen {
+                value: &value,
+                version: &same_ver,
+                start: &[],
+                versions: &versions,
+                before: &none,
+                now: &none,
+                app: None,
+            }
+        ));
+        let bumped_ver = |_: &str, _: &str| Some(6);
+        assert!(met(
+            &wait,
+            &Seen {
+                value: &value,
+                version: &bumped_ver,
+                start: &[],
+                versions: &versions,
+                before: &none,
+                now: &none,
+                app: None,
+            }
+        ));
     }
 
     #[test]
@@ -1124,11 +1336,14 @@ mod tests {
         let value = |_: &str, _: &str| None;
         let (a, b) = (track(0), track(1));
         let check = |wait: &Wait, before: &[Option<Arc<Track>>], now: &[Option<Arc<Track>>]| {
+            let version = |_: &str, _: &str| None;
             met(
                 wait,
                 &Seen {
                     value: &value,
+                    version: &version,
                     start: &[],
+                    versions: &[],
                     before,
                     now,
                     app: None,
@@ -1147,6 +1362,19 @@ mod tests {
             slice::from_ref(&a)
         ));
         assert!(!check(&Wait::HasTrack(0), &[None], &[None]));
+        // HasFileTrack requires a real audio file (Source::File), not a synth track.
+        assert!(!check(&Wait::HasFileTrack(0), &[None], slice::from_ref(&a)));
+        let file_track = a.as_ref().map(|t| {
+            Arc::new(Track {
+                source: Source::File(PathBuf::from("/tmp/example.mp3")),
+                ..(**t).clone()
+            })
+        });
+        assert!(check(
+            &Wait::HasFileTrack(0),
+            &[None],
+            slice::from_ref(&file_track)
+        ));
     }
 
     #[test]
@@ -1184,15 +1412,20 @@ mod tests {
         }
         fn check(registry: &ControlRegistry, wait: &Wait) {
             match wait {
-                Wait::Above(g, k, _) | Wait::Below(g, k, _) | Wait::Changed(g, k) => {
-                    exists(registry, g, k)
-                }
+                Wait::Above(g, k, _)
+                | Wait::Below(g, k, _)
+                | Wait::Changed(g, k)
+                | Wait::Triggered(g, k) => exists(registry, g, k),
                 Wait::Both(a, b) | Wait::Either(a, b) => {
                     check(registry, a);
                     check(registry, b);
                 }
                 Wait::Any(waits) => waits.iter().for_each(|w| check(registry, w)),
-                Wait::Next | Wait::Loaded(_) | Wait::HasTrack(_) | Wait::App(_) => {}
+                Wait::Next
+                | Wait::Loaded(_)
+                | Wait::HasTrack(_)
+                | Wait::HasFileTrack(_)
+                | Wait::App(_) => {}
             }
         }
     }

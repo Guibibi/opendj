@@ -49,6 +49,7 @@ mod backup;
 mod beat_counter;
 mod broadcast;
 mod browser;
+mod coach;
 mod controller_editor;
 mod cover_scan;
 mod coverart;
@@ -958,6 +959,15 @@ fn run(graphics: Rc<graphics::Choice>) -> Result<(), Box<dyn std::error::Error>>
     {
         let counter = app.global::<BeatCounter>();
         counter.set_mode(beat_counter_mode());
+        counter.set_phrase_guide(settings::flag("phrase_guide", false));
+        {
+            let weak = app.as_weak();
+            counter.on_toggle_phrase_guide(move || {
+                if let Some(app) = weak.upgrade() {
+                    app_menu::run(&app, app_menu::Action::PhraseGuide);
+                }
+            });
+        }
         track_end::load();
         quit_prompt::load();
         wave_look::load();
@@ -1588,6 +1598,13 @@ fn run(graphics: Rc<graphics::Choice>) -> Result<(), Box<dyn std::error::Error>>
         prefs.clone(),
         first_run,
     );
+    let coach = coach::Coach::install(
+        &app,
+        registry.clone(),
+        engine.clone(),
+        controllers.clone(),
+        browser.clone(),
+    );
 
     let decks = Rc::new(Decks::new(&registry));
     let loaded = engine.loaded_tracks();
@@ -2129,6 +2146,8 @@ fn run(graphics: Rc<graphics::Choice>) -> Result<(), Box<dyn std::error::Error>>
                 ui_load::lap("prefs.poll");
                 tour.borrow_mut().poll();
                 ui_load::lap("tour.poll");
+                coach.borrow_mut().poll();
+                ui_load::lap("coach.poll");
                 controller_editor.borrow_mut().poll();
                 ui_load::lap("controller_editor.poll");
                 map_mode.borrow_mut().poll();
@@ -3795,6 +3814,11 @@ impl Gpu {
                 playing,
                 beat: c.beat as i32,
                 bar: c.bar_in_group as i32,
+                bar_in_8: if c.bar_in_phrase > 0 {
+                    ((c.bar_in_phrase - 1).rem_euclid(8) + 1) as i32
+                } else {
+                    0
+                },
                 last_bar: c.bars_left == 1,
                 label: c.label().into(),
                 countdown: c.countdown().into(),

@@ -15,7 +15,7 @@ use serde_json::Value;
 
 use crate::probe::message_key;
 
-const LAYOUTS: [&str; 112] = [
+const LAYOUTS: [&str; 113] = [
     include_str!("../layouts/flx4.json"),
     include_str!("../layouts/ddj-flx6.json"),
     include_str!("../layouts/ddj-flx10.json"),
@@ -53,6 +53,7 @@ const LAYOUTS: [&str; 112] = [
     include_str!("../layouts/mixtrack-pro-fx.json"),
     include_str!("../layouts/inpulse-500.json"),
     include_str!("../layouts/hercules-inpulse-200.json"),
+    include_str!("../layouts/hercules-djcontrol-instinct.json"),
     include_str!("../layouts/hercules-inpulse-200-mk2.json"),
     include_str!("../layouts/hercules-inpulse-300.json"),
     include_str!("../layouts/hercules-inpulse-300-mk2.json"),
@@ -309,7 +310,12 @@ impl Layout {
         LAYOUTS
             .iter()
             .filter_map(|j| parse(j))
-            .find(|l| l.file == file_name || l.also.iter().any(|f| f == file_name))
+            .find(|l| {
+                l.file == file_name
+                    || l.also.iter().any(|f| f == file_name)
+                    || (l.file == "Hercules DJ Control Instinct.midi.xml"
+                        && file_name.to_ascii_lowercase().contains("instinct"))
+            })
     }
 
     /// The mapping files there are pictures for.

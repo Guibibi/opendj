@@ -960,6 +960,25 @@ impl Deck {
                     self.loop_end = self.loop_start + beats_from(self.loop_start, size);
                     self.c.loop_enabled.set_bool(true);
                 }
+                Action::BeatLoopBackToggle if enabled => self.c.loop_enabled.set_bool(false),
+                Action::BeatLoopBackToggle => {
+                    let end = snap(now, false);
+                    let start = (end + beats_from(end, -size)).max(0.0);
+                    if end > start + 0.01 {
+                        self.loop_in_pending = false;
+                        self.loop_start = start;
+                        self.loop_end = end;
+                        self.c.loop_enabled.set_bool(true);
+                        // If playhead already passed `end`, jump back by one loop length
+                        // preserving exact rhythmic phase; if slightly before `end`,
+                        // let playback reach `end` and wrap seamlessly to `start`.
+                        if now >= end {
+                            let dest =
+                                (now - (end - start)).clamp(start, (end - 0.005).max(start));
+                            self.set_seconds(dest);
+                        }
+                    }
+                }
                 Action::LoopHalve | Action::LoopDouble => {
                     let n = if matches!(action, Action::LoopHalve) {
                         size / 2.0
@@ -8121,6 +8140,33 @@ mod tests {
         run(&mut engine, 0.01);
         assert!((ctl("loop_start_position").get() - a).abs() < 1e-6);
         assert_eq!(ctl("loop_move").get(), 0.0);
+
+        // beatloop_back_activate loops the `beatloop_size` beats that just
+        // played behind the playhead and jumps back in phase.
+        ctl("loop_enabled").set_bool(false);
+        ctl("quantize").set_bool(false);
+        ctl("beatloop_size").set(4.0);
+        ctl("playposition").set(0.5); // 10 s at 120 BPM (20 s track)
+        run(&mut engine, 0.01);
+        let before = seconds();
+        ctl("beatloop_back_activate").set_bool(true);
+        run(&mut engine, 0.01);
+        ctl("beatloop_back_activate").set_bool(false);
+        assert!(ctl("loop_enabled").get_bool());
+        let bs = ctl("loop_start_position").get();
+        let be = ctl("loop_end_position").get();
+        assert!((be - before).abs() < 0.03, "end {be} vs before {before}");
+        assert!((be - bs - 2.0).abs() < 1e-6, "len {}", be - bs);
+        assert!(
+            (seconds() - bs).abs() < 0.04,
+            "jumped to {} vs start {bs}",
+            seconds()
+        );
+        // Pressing again exits the backward loop.
+        ctl("beatloop_back_activate").set_bool(true);
+        run(&mut engine, 0.01);
+        ctl("beatloop_back_activate").set_bool(false);
+        assert!(!ctl("loop_enabled").get_bool());
 
         // CUP: back to the cue point while held, playing from it on release.
         ctl("loop_enabled").set_bool(false);

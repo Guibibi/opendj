@@ -1,0 +1,2997 @@
+// Interactive DJ Coach UI (Studio Redesign):
+//   - CoachPickerDialog: 4 tabs (Lessons 14 | Drills 4 | Progress | Guide) + Live Set Coach
+//     * Dedicated visual "Guide" tab explaining every animation, meter, phrase bar,
+//       glowing ring, transition timeline, and Instinct CUE-shift shortcut
+//   - CoachCard: calm, fixed-position docked studio bar (bottom-center, toggleable to top)
+//     that NEVER teleports around the screen or jumps in height, with:
+//     * Step progress dots, clear action title & instruction, "? Guide" quick modal
+//     * Self-labeled Beat Lock meter (BEHIND ◀ · LOCKED · ▶ AHEAD)
+//     * Always-visible 8-Bar Phrase Tracker (bars 1–8 + Bar 8 beat 4-3-2-1 pulse)
+//     * Fixed-slot Bass/SYNC status indicator (zero layout jump)
+//   - CoachResultDialog: 0–100 score card with "Hear your transition" replay,
+//     Visual Transition Timeline, metric bars, and concrete tips
+import { Theme } from "theme.slint";
+import { Button, CloseButton } from "preferences.slint";
+
+export struct CoachLessonRow {
+    number: int,
+    title: string,
+    genre: string,
+    score-text: string,
+    has-score: bool,
+    passed: bool,
+}
+
+export struct CoachTrackRow {
+    label: string,
+    path: string,
+}
+
+export struct CoachDrillRow {
+    id: string,
+    title: string,
+    subtitle: string,
+    goal: string,
+    best-text: string,
+    has-score: bool,
+    passed: bool,
+    supports-blind: bool,
+}
+
+export struct CoachHistoryRow {
+    title: string,
+    attempts: int,
+    best: int,
+    last: int,
+    avg: int,
+    spark: [int],
+}
+
+export struct CoachMetricRow {
+    label: string,
+    score: int,
+    detail: string,
+}
+
+export struct CoachTimelineBin {
+    out-bass: float,
+    in-bass: float,
+    beat-norm: float,
+    clash: bool,
+}
+
+export struct CoachCheckRow {
+    label: string,
+    instruction: string,
+    current-norm: float,
+    target-norm: float,
+    ok: bool,
+}
+
+export global Coach {
+    // 0 off, 1 picker, 2 active lesson/drill/live-set dock, 3 score card,
+    // 4 pre-lesson module briefing, 5 first-time beginner onboarding
+    in property <int> mode;
+
+    // First-time complete-beginner onboarding (4 slides: 0..3)
+    in property <int> onboarding-slide;
+    in property <bool> onboarding-has-instinct;
+
+    // Pre-lesson module briefing ("What is this?", "Why?", "Steps", "Controls", "Scoring", "Tip")
+    in property <string> brief-kicker;
+    in property <string> brief-level;
+    in property <string> brief-title;
+    in property <string> brief-genre;
+    in property <string> brief-tagline;
+    in property <string> brief-what;
+    in property <string> brief-without;
+    in property <string> brief-with;
+    in property <[string]> brief-steps;
+    in property <[string]> brief-controls;
+    in property <string> brief-scoring;
+    in property <string> brief-tip;
+    in property <bool> brief-no-sync;
+    in property <bool> brief-supports-blind;
+
+    // Picker tabs: 0 = Lessons, 1 = Drills, 2 = Progress, 3 = Guide
+    in property <int> picker-tab;
+    in property <[CoachLessonRow]> lessons;
+    in property <int> selected;
+    in property <string> pick-title;
+    in property <string> pick-genre;
+    in property <string> pick-summary;
+    in property <string> pick-goal;
+    in property <bool> pick-no-sync;
+    in property <bool> pick-supports-blind;
+    in property <string> pick-best;
+    in property <[CoachTrackRow]> pick-tracks;
+    in property <int> banned-count;
+    in property <bool> blind-mode;
+
+    // Drills tab
+    in property <[CoachDrillRow]> drills;
+    in property <int> selected-drill;
+
+    // Progress tab
+    in property <[CoachHistoryRow]> history;
+    in property <int> total-attempts;
+    in property <int> passed-count;
+
+    // Pre-session mixer & hardware position check
+    in property <bool> is-preflight;
+    in property <string> preflight-title;
+    in property <string> preflight-hint;
+    in property <[CoachCheckRow]> preflight-items;
+    in property <bool> preflight-all-ok;
+    in property <int> preflight-ok-count;
+
+    // Active docked coach bar
+    in property <string> step-label;
+    in property <string> step-title;
+    in property <string> step-body;
+    in property <string> step-action;
+    in property <int> step-index;
+    in property <int> step-total;
+    in property <bool> step-waiting;
+    in property <bool> step-done;
+    in property <bool> can-back;
+    in property <bool> is-drill;
+    in property <bool> is-free-mix;
+    in property <bool> is-ear-drill;
+    in property <bool> can-jump-mix;
+    in property <[string]> live-set-scores;
+
+    // Live coaching HUD (fixed-layout, self-explanatory meters)
+    in property <bool> show-hud;
+    in property <bool> hud-no-sync;
+    in property <bool> hud-blind;
+    in property <string> hud-tempo;
+    in property <bool> hud-tempo-ok;
+    in property <string> hud-beat;
+    in property <float> hud-beat-norm;
+    in property <bool> hud-beat-ok;
+    in property <string> hud-phrase;
+    in property <bool> hud-phrase-soon;
+    // Current bar 1..8 (0 if deck stopped) and beat 1..4 (0 if stopped)
+    in property <int> hud-bar;
+    in property <int> hud-beat-in-bar;
+    // 0 = normal, 4..1 = Bar 8 beat 1..4 countdown, -1 = Bar 1 Beat 1 DROP!/SWAP! flash
+    in property <int> hud-countdown;
+    in property <string> hud-countdown-word;
+    in property <bool> hud-bass-clash;
+    in property <bool> hud-sync-warn;
+    in property <int> hud-strokes;
+    in property <string> hud-drill-status;
+
+    // Score card
+    in property <string> res-title;
+    in property <string> res-subtitle;
+    in property <int> res-score;
+    in property <string> res-grade;
+    in property <bool> res-new-best;
+    in property <bool> res-has-next;
+    in property <bool> res-can-new-tracks;
+    in property <bool> res-has-replay;
+    in property <bool> res-replaying;
+    in property <float> res-replay-pos: -1.0;
+    in property <int> res-selected-bin: -1;
+    in property <string> res-bin-callout;
+    in property <[CoachMetricRow]> res-metrics;
+    in property <[CoachTimelineBin]> res-timeline;
+    in property <[string]> res-tips;
+
+    callback open-picker();
+    callback open-onboarding();
+    callback onboarding-set-slide(slide: int);
+    callback onboarding-finish(start-first: bool);
+    callback briefing-continue();
+    callback briefing-back();
+    callback set-picker-tab(tab: int);
+    callback select-lesson(index: int);
+    callback select-drill(index: int);
+    callback toggle-blind();
+    callback shuffle-tracks();
+    callback ban-track(path: string);
+    callback restore-banned();
+    callback start-selected();
+    callback start-free-mix();
+    callback start-selected-drill();
+    callback jump-mix-point();
+    callback answer-ear(faster: bool);
+    callback toggle-replay();
+    callback seek-replay(bin: int);
+    callback preflight-reset();
+    callback preflight-start();
+    callback preflight-back();
+    callback next();
+    callback back();
+    callback action();
+    callback close();
+    callback retry();
+    callback retry-new-tracks();
+    callback next-lesson();
+}
+
+component CoachLink inherits Rectangle {
+    in property <string> text;
+    in property <color> text-color: Theme.text-dim;
+    callback clicked();
+    height: 26px;
+    width: lbl.preferred-width + 14px;
+    border-radius: 5px;
+    background: ta.has-hover ? Theme.n-ffffff10 : transparent;
+    lbl := Text {
+        text: root.text;
+        color: ta.has-hover ? Theme.text : root.text-color;
+        font-size: 12px;
+        font-weight: 500;
+    }
+    ta := TouchArea {
+        mouse-cursor: pointer;
+        clicked => { root.clicked(); }
+    }
+}
+
+component PickerTabBtn inherits Rectangle {
+    in property <string> text;
+    in property <bool> active;
+    callback clicked();
+    height: 30px;
+    width: t.preferred-width + 24px;
+    border-radius: 7px;
+    background: active
+        ? Theme.lilac.with-alpha(0.24)
+        : ta.has-hover ? Theme.n-ffffff10 : transparent;
+    border-width: active ? 1px : 0px;
+    border-color: Theme.lilac.with-alpha(0.65);
+    t := Text {
+        text: root.text;
+        color: active ? Theme.text : Theme.text-dim;
+        font-size: 12px;
+        font-weight: active ? 700 : 500;
+    }
+    ta := TouchArea {
+        mouse-cursor: pointer;
+        clicked => { root.clicked(); }
+    }
+}
+
+component BlindToggle inherits Rectangle {
+    in property <bool> checked;
+    callback toggled();
+    height: 30px;
+    width: row.preferred-width + 18px;
+    border-radius: 15px;
+    background: checked ? Theme.lilac.with-alpha(0.24) : #1c1c22;
+    border-width: 1px;
+    border-color: checked ? Theme.lilac : Theme.border;
+    row := HorizontalLayout {
+        padding-left: 10px;
+        padding-right: 10px;
+        spacing: 7px;
+        alignment: center;
+        VerticalLayout {
+            alignment: center;
+            Rectangle {
+                width: 10px;
+                height: 10px;
+                border-radius: 5px;
+                background: checked ? Theme.lilac : #52525b;
+            }
+        }
+        Text {
+            text: checked ? "Blind mode ON" : "Blind beatmatch";
+            color: checked ? Theme.lilac-text : Theme.text-dim;
+            font-size: 12px;
+            font-weight: 600;
+            vertical-alignment: center;
+        }
+    }
+    TouchArea {
+        mouse-cursor: pointer;
+        clicked => { root.toggled(); }
+    }
+}
+
+// Always-fixed-height 8-bar phrase strip (bars 1..8 + Bar 8 countdown badge).
+// Never pops in/out, so the Coach dock never jumps in height!
+component PhraseStrip inherits VerticalLayout {
+    in property <int> bar;           // 1..8 (0 = stopped)
+    in property <int> beat;          // 1..4 (0 = stopped)
+    in property <int> countdown;     // 4..1 on Bar 8, -1 on Bar 1 beat 1, else 0
+    in property <string> word: "DROP!";
+    spacing: 4px;
+    HorizontalLayout {
+        spacing: 6px;
+        Text {
+            text: "8-BAR PHRASE";
+            color: Theme.text-dim;
+            font-size: 10px;
+            font-weight: 700;
+            letter-spacing: 0.5px;
+            vertical-alignment: center;
+        }
+        Rectangle { horizontal-stretch: 1; }
+        Text {
+            text: bar == 0
+                ? "Start Deck A to count bars"
+                : countdown == -1
+                    ? "● " + word + " (Bar 1)"
+                    : countdown > 0
+                        ? "Get ready: " + countdown + "…"
+                        : "Bar " + bar + " of 8 · Beat " + beat;
+            color: countdown == -1
+                ? #4cd07d
+                : countdown > 0 ? #f59e0b : Theme.lilac-text;
+            font-size: 11px;
+            font-weight: 700;
+            vertical-alignment: center;
+        }
+    }
+    HorizontalLayout {
+        spacing: 3px;
+        for b in [1, 2, 3, 4, 5, 6, 7, 8]: Rectangle {
+            horizontal-stretch: 1;
+            height: 20px;
+            border-radius: 4px;
+            background: bar == b
+                ? (b == 8 ? #f59e0b : (b == 1 && countdown == -1) ? #4cd07d : Theme.lilac)
+                : (bar > b ? Theme.lilac.with-alpha(0.22) : #23232b);
+            border-width: b == 8 || b == 1 ? 1px : 0px;
+            border-color: b == 8 ? #f59e0b60 : #4cd07d45;
+            Text {
+                text: (b == 8 && countdown > 0)
+                    ? countdown + ""
+                    : (b == 1 && countdown == -1) ? "!" : b + "";
+                color: bar == b ? #121216 : (bar > b ? Theme.text : Theme.text-dim);
+                font-size: 11px;
+                font-weight: 800;
+            }
+        }
+    }
+}
+
+// Self-labeled Beat Alignment Meter (fixed height, clear BEHIND / LOCKED / AHEAD labels)
+component BeatMeter inherits VerticalLayout {
+    in property <bool> blind;
+    in property <string> tempo-text;
+    in property <bool> tempo-ok;
+    in property <string> beat-text;
+    in property <float> beat-norm; // -1..+1
+    in property <bool> beat-ok;
+    spacing: 4px;
+    HorizontalLayout {
+        spacing: 6px;
+        Text {
+            text: "BEAT ALIGNMENT";
+            color: Theme.text-dim;
+            font-size: 10px;
+            font-weight: 700;
+            letter-spacing: 0.5px;
+            vertical-alignment: center;
+        }
+        Rectangle { horizontal-stretch: 1; }
+        Text {
+            text: blind ? "Blind mode (by ear)" : tempo-text;
+            color: blind ? Theme.lilac-text : tempo-ok ? #4cd07d : Theme.text;
+            font-size: 11px;
+            font-weight: 700;
+            vertical-alignment: center;
+        }
+    }
+    Rectangle {
+        height: 16px;
+        border-radius: 6px;
+        background: #23232b;
+        border-width: 1px;
+        border-color: beat-ok && !blind ? #4cd07d60 : #32323e;
+        if !blind: Rectangle {
+            x: parent.width * 0.36;
+            width: parent.width * 0.28;
+            height: parent.height - 2px;
+            y: 1px;
+            border-radius: 5px;
+            background: #4cd07d24;
+        }
+        if !blind: Rectangle {
+            x: parent.width / 2 - 1px;
+            width: 2px;
+            height: parent.height;
+            background: #666674;
+        }
+        if !blind: Rectangle {
+            x: clamp(parent.width * (0.5 + beat-norm * 0.44) - 6px, 2px, parent.width - 14px);
+            y: 2px;
+            width: 12px;
+            height: 12px;
+            border-radius: 6px;
+            background: beat-ok ? #4cd07d : #c084fc;
+        }
+        if blind: Text {
+            text: "Meters hidden — listen to the kicks";
+            color: Theme.text-dim;
+            font-size: 10px;
+            font-weight: 600;
+        }
+    }
+    HorizontalLayout {
+        Text {
+            text: blind ? "" : "◀ B behind";
+            color: Theme.text-dim;
+            font-size: 10px;
+            width: 68px;
+        }
+        Text {
+            text: blind ? "Accuracy revealed on Score Card" : beat-text;
+            color: blind ? Theme.text-dim : beat-ok ? #4cd07d : Theme.n-c8c8cd;
+            font-size: 11px;
+            font-weight: beat-ok ? 700 : 500;
+            horizontal-alignment: center;
+            horizontal-stretch: 1;
+            overflow: elide;
+        }
+        Text {
+            text: blind ? "" : "B ahead ▶";
+            color: Theme.text-dim;
+            font-size: 10px;
+            width: 68px;
+            horizontal-alignment: right;
+        }
+    }
+}
+
+// Reusable Visual Guide body: explains each highlight, meter, phrase bar,
+// timeline, and Hercules Instinct CUE-shift combo in openDJ's native style.
+component VisualGuideContent inherits Flickable {
+    content-width: self.width;
+    content-height: guide-col.preferred-height;
+    guide-col := VerticalLayout {
+        width: root.width;
+        spacing: 0px;
+        padding: 24px;
+        padding-top: 20px;
+
+        VerticalLayout {
+            spacing: 4px;
+            padding-bottom: 14px;
+            Text {
+                text: "How the live coach bar works";
+                color: Theme.text;
+                font-size: 19px;
+                font-weight: 700;
+            }
+            Text {
+                text: "The coach bar stays docked at the bottom while you mix. Here's what each highlight and meter means.";
+                color: Theme.text-dim;
+                font-size: 13px;
+                wrap: word-wrap;
+            }
+        }
+        Rectangle { height: 1px; background: Theme.separator; }
+
+        // 1. Highlight ring
+        HorizontalLayout {
+            padding-top: 14px;
+            padding-bottom: 14px;
+            spacing: 18px;
+            Rectangle {
+                width: 190px;
+                height: 62px;
+                border-radius: 8px;
+                background: Theme.n-141416;
+                border-width: 1px;
+                border-color: Theme.separator;
+                HorizontalLayout {
+                    padding: 10px;
+                    spacing: 10px;
+                    alignment: center;
+                    Rectangle {
+                        width: 72px;
+                        height: 38px;
+                        y: 2px;
+                        border-radius: 7px;
+                        background: Theme.lilac.with-alpha(0.18);
+                        border-width: 2px;
+                        border-color: Theme.lilac;
+                        Text { text: "PLAY"; color: Theme.text; font-size: 12px; font-weight: 700; }
+                    }
+                    Rectangle {
+                        width: 72px;
+                        height: 38px;
+                        y: 2px;
+                        border-radius: 7px;
+                        background: #4cd07d22;
+                        border-width: 2px;
+                        border-color: #4cd07d;
+                        Text { text: "✓ OK"; color: #4cd07d; font-size: 12px; font-weight: 700; }
+                    }
+                }
+            }
+            VerticalLayout {
+                horizontal-stretch: 1;
+                alignment: center;
+                spacing: 4px;
+                Text { text: "1. Purple highlight ring"; color: Theme.text; font-size: 13.5px; font-weight: 700; }
+                Text {
+                    text: "Marks the exact button, knob, or fader for the current step. Move it on your controller or click it on screen — once it's done, the ring turns green and advances.";
+                    color: Theme.n-c8c8cd;
+                    font-size: 12.5px;
+                    wrap: word-wrap;
+                }
+            }
+        }
+        Rectangle { height: 1px; background: Theme.separator; }
+
+        // 2. Beat alignment meter
+        HorizontalLayout {
+            padding-top: 14px;
+            padding-bottom: 14px;
+            spacing: 18px;
+            Rectangle {
+                width: 190px;
+                height: 74px;
+                border-radius: 8px;
+                background: Theme.n-141416;
+                border-width: 1px;
+                border-color: Theme.separator;
+                VerticalLayout {
+                    padding: 10px;
+                    spacing: 5px;
+                    alignment: center;
+                    Text { text: "Tempo: +0.0%"; color: #4cd07d; font-size: 11px; font-weight: 700; horizontal-alignment: center; }
+                    Rectangle {
+                        height: 14px;
+                        border-radius: 5px;
+                        background: #23232b;
+                        Rectangle { x: parent.width * 0.35; width: parent.width * 0.30; height: parent.height; border-radius: 5px; background: #4cd07d30; }
+                        Rectangle { x: parent.width / 2 - 1px; width: 2px; height: parent.height; background: #666674; }
+                        Rectangle { x: parent.width * 0.52 - 5px; y: 2px; width: 10px; height: 10px; border-radius: 5px; background: #4cd07d; }
+                    }
+                    HorizontalLayout {
+                        Text { text: "◀ nudge +"; color: Theme.text-dim; font-size: 10px; horizontal-stretch: 1; }
+                        Text { text: "nudge − ▶"; color: Theme.text-dim; font-size: 10px; }
+                    }
+                }
+            }
+            VerticalLayout {
+                horizontal-stretch: 1;
+                alignment: center;
+                spacing: 4px;
+                Text { text: "2. Beat alignment dot"; color: Theme.text; font-size: 13.5px; font-weight: 700; }
+                Text {
+                    text: "Adjust Deck B's pitch until Tempo is near 0.0% so the dot stops drifting. Then nudge the jog wheel edge: dot left means B is behind (nudge forward); dot right means B is ahead (nudge back).";
+                    color: Theme.n-c8c8cd;
+                    font-size: 12.5px;
+                    wrap: word-wrap;
+                }
+            }
+        }
+        Rectangle { height: 1px; background: Theme.separator; }
+
+        // 3. 8-bar phrase strip
+        HorizontalLayout {
+            padding-top: 14px;
+            padding-bottom: 14px;
+            spacing: 18px;
+            Rectangle {
+                width: 190px;
+                height: 74px;
+                border-radius: 8px;
+                background: Theme.n-141416;
+                border-width: 1px;
+                border-color: Theme.separator;
+                VerticalLayout {
+                    padding: 10px;
+                    spacing: 6px;
+                    alignment: center;
+                    Text { text: "Bar 8 · 2…"; color: #f59e0b; font-size: 11px; font-weight: 700; horizontal-alignment: center; }
+                    HorizontalLayout {
+                        spacing: 2px;
+                        for n in [1, 2, 3, 4, 5, 6, 7, 8]: Rectangle {
+                            horizontal-stretch: 1;
+                            height: 22px;
+                            border-radius: 3px;
+                            background: n == 8 ? #f59e0b : Theme.lilac.with-alpha(0.28);
+                            Text { text: n == 8 ? "2" : n + ""; color: n == 8 ? #121216 : Theme.text; font-size: 10px; font-weight: 800; }
+                        }
+                    }
+                    Text { text: "Drop or swap on Bar 1"; color: #4cd07d; font-size: 9.5px; horizontal-alignment: center; }
+                }
+            }
+            VerticalLayout {
+                horizontal-stretch: 1;
+                alignment: center;
+                spacing: 4px;
+                Text { text: "3. 8-bar phrase strip"; color: Theme.text; font-size: 13.5px; font-weight: 700; }
+                Text {
+                    text: "Tracks change sections every 8 bars. On Bar 8 (amber), the last box counts down 4, 3, 2, 1 — press Play on Deck B or swap your Low knobs right as Bar 1 turns green.";
+                    color: Theme.n-c8c8cd;
+                    font-size: 12.5px;
+                    wrap: word-wrap;
+                }
+            }
+        }
+        Rectangle { height: 1px; background: Theme.separator; }
+
+        // 4. Bass clash & replay
+        HorizontalLayout {
+            padding-top: 14px;
+            padding-bottom: 14px;
+            spacing: 18px;
+            Rectangle {
+                width: 190px;
+                height: 66px;
+                border-radius: 8px;
+                background: Theme.n-141416;
+                border-width: 1px;
+                border-color: Theme.separator;
+                VerticalLayout {
+                    padding: 10px;
+                    spacing: 6px;
+                    alignment: center;
+                    Rectangle {
+                        height: 22px;
+                        border-radius: 4px;
+                        background: #ef444428;
+                        Text { text: "Cut one Low knob"; color: #f87171; font-size: 10.5px; font-weight: 700; }
+                    }
+                    HorizontalLayout {
+                        spacing: 8px;
+                        alignment: center;
+                        Text { text: "■ Out"; color: #7dd3fc; font-size: 10px; font-weight: 600; }
+                        Text { text: "■ In"; color: #4cd07d; font-size: 10px; font-weight: 600; }
+                        Text { text: "■ Clash"; color: #f87171; font-size: 10px; font-weight: 600; }
+                    }
+                }
+            }
+            VerticalLayout {
+                horizontal-stretch: 1;
+                alignment: center;
+                spacing: 4px;
+                Text { text: "4. Bass clash warning & replay"; color: Theme.text; font-size: 13.5px; font-weight: 700; }
+                Text {
+                    text: "Two full basslines at once sound muddy. Keep Deck B's Low knob cut while bringing it in, then trade on Bar 1. Afterward, use the replay button on the score card to hear it back.";
+                    color: Theme.n-c8c8cd;
+                    font-size: 12.5px;
+                    wrap: word-wrap;
+                }
+            }
+        }
+        Rectangle { height: 1px; background: Theme.separator; }
+
+        // 5. Hercules DJControl Instinct Hold-CUE combos
+        VerticalLayout {
+            padding-top: 14px;
+            spacing: 8px;
+            Text {
+                text: "5. Hercules DJControl Instinct — Hold CUE shortcuts (safe while playing)";
+                color: Theme.text;
+                font-size: 13.5px;
+                font-weight: 700;
+            }
+            HorizontalLayout {
+                spacing: 20px;
+                VerticalLayout {
+                    horizontal-stretch: 1;
+                    spacing: 4px;
+                    Text { text: "· Hold CUE + TREBLE — Quick Filter (or Vocal stem)"; color: Theme.n-c8c8cd; font-size: 12.5px; wrap: word-wrap; }
+                    Text { text: "· Hold CUE + MID / BASS — Stem volumes (Vocal / Kick / Bass)"; color: Theme.n-c8c8cd; font-size: 12.5px; wrap: word-wrap; }
+                    Text { text: "· Hold CUE + Pad 1 (Loop mode) — Backward loop (last N beats)"; color: Theme.n-c8c8cd; font-size: 12.5px; wrap: word-wrap; }
+                    Text { text: "· Hold CUE + Pad 3 (Loop mode) — Double loop length"; color: Theme.n-c8c8cd; font-size: 12.5px; wrap: word-wrap; }
+                }
+                VerticalLayout {
+                    horizontal-stretch: 1;
+                    spacing: 4px;
+                    Text { text: "· Hold CUE + Pad 1–4 (Cue mode) — Clear hot cue"; color: Theme.n-c8c8cd; font-size: 12.5px; wrap: word-wrap; }
+                    Text { text: "· Hold CUE + PITCH − / + — Beatjump −4 / +4 beats"; color: Theme.n-c8c8cd; font-size: 12.5px; wrap: word-wrap; }
+                    Text { text: "· Hold CUE + SYNC — Toggle Keylock"; color: Theme.n-c8c8cd; font-size: 12.5px; wrap: word-wrap; }
+                    Text { text: "· Tap PITCH − and + together — Reset tempo to 0%"; color: Theme.n-c8c8cd; font-size: 12.5px; wrap: word-wrap; }
+                }
+            }
+        }
+    }
+}
+
+export component CoachPickerDialog inherits Rectangle {
+    background: Theme.s-000000a0;
+    TouchArea { }
+    Rectangle {
+        width: min(940px, root.width - 56px);
+        height: min(650px, root.height - 56px);
+        border-radius: 14px;
+        background: Theme.panel;
+        border-width: 1px;
+        border-color: Theme.border;
+        drop-shadow-blur: 40px;
+        drop-shadow-color: Theme.s-000000c0;
+        clip: true;
+        VerticalLayout {
+            // Top bar: Title + 4 Tabs (Lessons | Drills | Progress | Guide) + Live Set + Close
+            Rectangle {
+                height: 56px;
+                background: Theme.n-141416;
+                HorizontalLayout {
+                    padding-left: 20px;
+                    padding-right: 16px;
+                    spacing: 10px;
+                    Text {
+                        text: "DJ Coach";
+                        color: Theme.text;
+                        font-size: 18px;
+                        font-weight: 800;
+                        vertical-alignment: center;
+                    }
+                    Rectangle { width: 8px; }
+                    VerticalLayout {
+                        alignment: center;
+                        HorizontalLayout {
+                            spacing: 4px;
+                            PickerTabBtn {
+                                text: "Lessons (" + Coach.lessons.length + ")";
+                                active: Coach.picker-tab == 0;
+                                clicked => { Coach.set-picker-tab(0); }
+                            }
+                            PickerTabBtn {
+                                text: "Drills (" + Coach.drills.length + ")";
+                                active: Coach.picker-tab == 1;
+                                clicked => { Coach.set-picker-tab(1); }
+                            }
+                            PickerTabBtn {
+                                text: "Progress";
+                                active: Coach.picker-tab == 2;
+                                clicked => { Coach.set-picker-tab(2); }
+                            }
+                            PickerTabBtn {
+                                text: "? How it works";
+                                active: Coach.picker-tab == 3;
+                                clicked => { Coach.set-picker-tab(3); }
+                            }
+                        }
+                    }
+                    Rectangle { horizontal-stretch: 1; }
+                    VerticalLayout {
+                        alignment: center;
+                        CoachLink {
+                            text: "Intro";
+                            text-color: Theme.text-dim;
+                            clicked => { Coach.open-onboarding(); }
+                        }
+                    }
+                    VerticalLayout {
+                        alignment: center;
+                        Button {
+                            text: "Live Set Coach";
+                            clicked => { Coach.start-free-mix(); }
+                        }
+                    }
+                    VerticalLayout {
+                        alignment: center;
+                        CloseButton { clicked => { Coach.close(); } }
+                    }
+                }
+            }
+            Rectangle { height: 1px; background: Theme.separator; }
+
+            // TAB 0: Lessons
+            if Coach.picker-tab == 0: HorizontalLayout {
+                vertical-stretch: 1;
+                Rectangle {
+                    width: 316px;
+                    background: Theme.n-141416;
+                    VerticalLayout {
+                        padding: 12px;
+                        spacing: 4px;
+                        lessons-flick := Flickable {
+                            vertical-stretch: 1;
+                            content-width: self.width;
+                            content-height: list.preferred-height;
+                            list := VerticalLayout {
+                                width: lessons-flick.width;
+                                spacing: 3px;
+                                for row[i] in Coach.lessons: Rectangle {
+                                    height: 44px;
+                                    border-radius: 8px;
+                                    background: i == Coach.selected
+                                        ? Theme.lilac.with-alpha(0.22)
+                                        : row-ta.has-hover ? Theme.n-ffffff10 : transparent;
+                                    border-width: i == Coach.selected ? 1px : 0px;
+                                    border-color: Theme.lilac.with-alpha(0.65);
+                                    row-ta := TouchArea {
+                                        mouse-cursor: pointer;
+                                        clicked => { Coach.select-lesson(i); }
+                                    }
+                                    HorizontalLayout {
+                                        padding-left: 11px;
+                                        padding-right: 10px;
+                                        spacing: 8px;
+                                        VerticalLayout {
+                                            horizontal-stretch: 1;
+                                            alignment: center;
+                                            Text {
+                                                text: row.number + ". " + row.title;
+                                                color: i == Coach.selected ? Theme.text : Theme.n-c8c8cd;
+                                                font-size: 13px;
+                                                font-weight: i == Coach.selected ? 700 : 400;
+                                                overflow: elide;
+                                            }
+                                            Text {
+                                                text: row.genre;
+                                                color: Theme.text-dim;
+                                                font-size: 11px;
+                                                overflow: elide;
+                                            }
+                                        }
+                                        VerticalLayout {
+                                            alignment: center;
+                                            Rectangle {
+                                                width: 34px;
+                                                height: 22px;
+                                                border-radius: 11px;
+                                                background: row.passed
+                                                    ? #4cd07d28
+                                                    : row.has-score ? Theme.lilac.with-alpha(0.18) : transparent;
+                                                Text {
+                                                    text: row.score-text;
+                                                    color: row.passed ? #4cd07d : row.has-score ? Theme.lilac-text : Theme.text-dim;
+                                                    font-size: 11px;
+                                                    font-weight: 700;
+                                                }
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+                Rectangle { width: 1px; background: Theme.separator; }
+                VerticalLayout {
+                    horizontal-stretch: 1;
+                    padding: 24px;
+                    padding-bottom: 18px;
+                    spacing: 12px;
+                    Text {
+                        text: Coach.pick-title;
+                        color: Theme.text;
+                        font-size: 22px;
+                        font-weight: 800;
+                    }
+                    HorizontalLayout {
+                        spacing: 8px;
+                        alignment: start;
+                        Rectangle {
+                            height: 24px;
+                            width: g-lbl.preferred-width + 18px;
+                            border-radius: 12px;
+                            background: Theme.lilac.with-alpha(0.18);
+                            g-lbl := Text { text: Coach.pick-genre; color: Theme.lilac-text; font-size: 12px; font-weight: 600; }
+                        }
+                        if Coach.pick-no-sync: Rectangle {
+                            height: 24px;
+                            width: ns-lbl.preferred-width + 18px;
+                            border-radius: 12px;
+                            background: #f59e0b26;
+                            ns-lbl := Text { text: "SYNC off-limits"; color: #f59e0b; font-size: 12px; font-weight: 600; }
+                        }
+                        Text {
+                            text: Coach.pick-best;
+                            color: Theme.text-dim;
+                            font-size: 12px;
+                            vertical-alignment: center;
+                        }
+                    }
+                    Text {
+                        text: Coach.pick-summary;
+                        color: Theme.text;
+                        font-size: 14px;
+                        wrap: word-wrap;
+                    }
+                    Rectangle {
+                        border-radius: 10px;
+                        background: Theme.panel-raised;
+                        border-width: 1px;
+                        border-color: Theme.border;
+                        height: goal-box.preferred-height;
+                        goal-box := VerticalLayout {
+                            padding: 13px;
+                            spacing: 4px;
+                            Text { text: "TARGET"; color: Theme.lilac-text; font-size: 10px; font-weight: 800; letter-spacing: 0.6px; }
+                            Text { text: Coach.pick-goal; color: Theme.n-c8c8cd; font-size: 13px; wrap: word-wrap; }
+                        }
+                    }
+                    Rectangle {
+                        border-radius: 10px;
+                        background: Theme.panel-raised;
+                        border-width: 1px;
+                        border-color: Theme.border;
+                        vertical-stretch: 1;
+                        VerticalLayout {
+                            padding: 13px;
+                            spacing: 6px;
+                            HorizontalLayout {
+                                spacing: 6px;
+                                Text {
+                                    text: "PRACTICE TRACKS";
+                                    color: Theme.lilac-text;
+                                    font-size: 10px;
+                                    font-weight: 800;
+                                    letter-spacing: 0.6px;
+                                    horizontal-stretch: 1;
+                                    vertical-alignment: center;
+                                }
+                                if Coach.banned-count > 0: CoachLink {
+                                    text: "Restore " + Coach.banned-count + " hidden";
+                                    clicked => { Coach.restore-banned(); }
+                                }
+                                CoachLink { text: "Shuffle tracks"; clicked => { Coach.shuffle-tracks(); } }
+                            }
+                            for row in Coach.pick-tracks: Rectangle {
+                                height: 30px;
+                                border-radius: 6px;
+                                background: tr-ta.has-hover ? Theme.n-ffffff10 : #16161c;
+                                tr-ta := TouchArea { }
+                                HorizontalLayout {
+                                    padding-left: 9px;
+                                    padding-right: 4px;
+                                    spacing: 6px;
+                                    Text {
+                                        text: row.label;
+                                        color: Theme.text;
+                                        font-size: 13px;
+                                        vertical-alignment: center;
+                                        horizontal-stretch: 1;
+                                        overflow: elide;
+                                    }
+                                    if row.path != "": Rectangle {
+                                        width: 24px;
+                                        height: 22px;
+                                        y: 4px;
+                                        border-radius: 4px;
+                                        background: ban-ta.has-hover ? #ef444430 : transparent;
+                                        Text {
+                                            text: "✕";
+                                            color: ban-ta.has-hover ? #f87171 : Theme.text-dim;
+                                            font-size: 11px;
+                                            font-weight: 700;
+                                        }
+                                        ban-ta := TouchArea {
+                                            mouse-cursor: pointer;
+                                            clicked => { Coach.ban-track(row.path); }
+                                        }
+                                    }
+                                }
+                            }
+                            if Coach.pick-tracks.length == 0: Text {
+                                text: "No tracks found yet — add ~/Music/openDJ Training in Settings › Collection, or load any tracks manually during the lesson.";
+                                color: Theme.text-dim;
+                                font-size: 12px;
+                                wrap: word-wrap;
+                            }
+                            Rectangle { vertical-stretch: 1; }
+                        }
+                    }
+                    HorizontalLayout {
+                        padding-top: 4px;
+                        spacing: 10px;
+                        if Coach.pick-supports-blind: VerticalLayout {
+                            alignment: center;
+                            BlindToggle {
+                                checked: Coach.blind-mode;
+                                toggled => { Coach.toggle-blind(); }
+                            }
+                        }
+                        CoachLink {
+                            text: "New? Read '? How it works'";
+                            text-color: Theme.lilac-text;
+                            clicked => { Coach.set-picker-tab(3); }
+                        }
+                        Rectangle { horizontal-stretch: 1; }
+                        Button {
+                            text: "Start lesson";
+                            primary: true;
+                            clicked => { Coach.start-selected(); }
+                        }
+                    }
+                }
+            }
+
+            // TAB 1: Focused Skill Drills
+            if Coach.picker-tab == 1: HorizontalLayout {
+                vertical-stretch: 1;
+                Rectangle {
+                    width: 316px;
+                    background: Theme.n-141416;
+                    VerticalLayout {
+                        padding: 12px;
+                        spacing: 6px;
+                        Text {
+                            text: "TIMED REPETITION DRILLS";
+                            color: Theme.text-dim;
+                            font-size: 10px;
+                            font-weight: 800;
+                            letter-spacing: 0.6px;
+                        }
+                        for d[i] in Coach.drills: Rectangle {
+                            height: 60px;
+                            border-radius: 8px;
+                            background: i == Coach.selected-drill
+                                ? Theme.lilac.with-alpha(0.22)
+                                : d-ta.has-hover ? Theme.n-ffffff10 : transparent;
+                            border-width: i == Coach.selected-drill ? 1px : 0px;
+                            border-color: Theme.lilac.with-alpha(0.65);
+                            d-ta := TouchArea {
+                                mouse-cursor: pointer;
+                                clicked => { Coach.select-drill(i); }
+                            }
+                            HorizontalLayout {
+                                padding-left: 12px;
+                                padding-right: 10px;
+                                spacing: 8px;
+                                VerticalLayout {
+                                    horizontal-stretch: 1;
+                                    alignment: center;
+                                    spacing: 2px;
+                                    Text {
+                                        text: d.title;
+                                        color: i == Coach.selected-drill ? Theme.text : Theme.n-c8c8cd;
+                                        font-size: 13px;
+                                        font-weight: 700;
+                                    }
+                                    Text {
+                                        text: d.subtitle;
+                                        color: Theme.text-dim;
+                                        font-size: 11px;
+                                        overflow: elide;
+                                    }
+                                }
+                                VerticalLayout {
+                                    alignment: center;
+                                    Rectangle {
+                                        width: 36px;
+                                        height: 22px;
+                                        border-radius: 11px;
+                                        background: d.passed
+                                            ? #4cd07d28
+                                            : d.has-score ? Theme.lilac.with-alpha(0.18) : transparent;
+                                        Text {
+                                            text: d.best-text;
+                                            color: d.passed ? #4cd07d : d.has-score ? Theme.lilac-text : Theme.text-dim;
+                                            font-size: 11px;
+                                            font-weight: 700;
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                        Rectangle { vertical-stretch: 1; }
+                    }
+                }
+                Rectangle { width: 1px; background: Theme.separator; }
+                VerticalLayout {
+                    horizontal-stretch: 1;
+                    padding: 24px;
+                    spacing: 12px;
+                    if Coach.selected-drill < Coach.drills.length: Text {
+                        text: Coach.drills[Coach.selected-drill].title;
+                        color: Theme.text;
+                        font-size: 22px;
+                        font-weight: 800;
+                    }
+                    if Coach.selected-drill < Coach.drills.length: Text {
+                        text: Coach.drills[Coach.selected-drill].subtitle;
+                        color: Theme.text;
+                        font-size: 14px;
+                        wrap: word-wrap;
+                    }
+                    if Coach.selected-drill < Coach.drills.length: Rectangle {
+                        border-radius: 10px;
+                        background: Theme.panel-raised;
+                        border-width: 1px;
+                        border-color: Theme.border;
+                        height: dgoal.preferred-height;
+                        dgoal := VerticalLayout {
+                            padding: 14px;
+                            spacing: 6px;
+                            Text { text: "HOW IT WORKS"; color: Theme.lilac-text; font-size: 10px; font-weight: 800; letter-spacing: 0.6px; }
+                            Text { text: Coach.drills[Coach.selected-drill].goal; color: Theme.n-c8c8cd; font-size: 13px; wrap: word-wrap; }
+                        }
+                    }
+                    Rectangle { vertical-stretch: 1; }
+                    HorizontalLayout {
+                        spacing: 10px;
+                        if Coach.selected-drill < Coach.drills.length && Coach.drills[Coach.selected-drill].supports-blind: VerticalLayout {
+                            alignment: center;
+                            BlindToggle {
+                                checked: Coach.blind-mode;
+                                toggled => { Coach.toggle-blind(); }
+                            }
+                        }
+                        Rectangle { horizontal-stretch: 1; }
+                        Button {
+                            text: "Start drill";
+                            primary: true;
+                            clicked => { Coach.start-selected-drill(); }
+                        }
+                    }
+                }
+            }
+
+            // TAB 2: Progress History
+            if Coach.picker-tab == 2: VerticalLayout {
+                vertical-stretch: 1;
+                padding: 20px;
+                spacing: 12px;
+                Rectangle {
+                    height: 58px;
+                    border-radius: 10px;
+                    background: Theme.panel-raised;
+                    border-width: 1px;
+                    border-color: Theme.border;
+                    HorizontalLayout {
+                        padding-left: 18px;
+                        padding-right: 18px;
+                        spacing: 28px;
+                        VerticalLayout {
+                            alignment: center;
+                            Text { text: "PASSED LESSONS"; color: Theme.text-dim; font-size: 10px; font-weight: 800; letter-spacing: 0.6px; }
+                            Text { text: Coach.passed-count + " / " + Coach.lessons.length; color: #4cd07d; font-size: 19px; font-weight: 800; }
+                        }
+                        VerticalLayout {
+                            alignment: center;
+                            Text { text: "LOGGED ATTEMPTS"; color: Theme.text-dim; font-size: 10px; font-weight: 800; letter-spacing: 0.6px; }
+                            Text { text: Coach.total-attempts + ""; color: Theme.text; font-size: 19px; font-weight: 800; }
+                        }
+                        Rectangle { horizontal-stretch: 1; }
+                        Text {
+                            text: "Last 10 attempts per lesson / drill shown on the right.";
+                            color: Theme.text-dim;
+                            font-size: 12px;
+                            vertical-alignment: center;
+                        }
+                    }
+                }
+                if Coach.history.length == 0: Rectangle {
+                    vertical-stretch: 1;
+                    Text {
+                        text: "No attempts recorded yet — finish any lesson, drill, or Live Set session to start tracking your progress!";
+                        color: Theme.text-dim;
+                        font-size: 14px;
+                    }
+                }
+                if Coach.history.length > 0: hist-flick := Flickable {
+                    vertical-stretch: 1;
+                    content-width: self.width;
+                    content-height: hist-col.preferred-height;
+                    hist-col := VerticalLayout {
+                        width: hist-flick.width;
+                        spacing: 6px;
+                        for h in Coach.history: Rectangle {
+                            height: 46px;
+                            border-radius: 8px;
+                            background: Theme.panel-raised;
+                            border-width: 1px;
+                            border-color: Theme.border;
+                            HorizontalLayout {
+                                padding-left: 14px;
+                                padding-right: 14px;
+                                spacing: 12px;
+                                Text {
+                                    text: h.title;
+                                    color: Theme.text;
+                                    font-size: 13px;
+                                    font-weight: 600;
+                                    vertical-alignment: center;
+                                    horizontal-stretch: 1;
+                                    overflow: elide;
+                                }
+                                Text {
+                                    text: h.attempts + (h.attempts == 1 ? " try" : " tries");
+                                    color: Theme.text-dim;
+                                    font-size: 12px;
+                                    vertical-alignment: center;
+                                    width: 58px;
+                                }
+                                Text {
+                                    text: "Best " + h.best;
+                                    color: h.best >= 75 ? #4cd07d : h.best >= 55 ? #f59e0b : #f87171;
+                                    font-size: 12px;
+                                    font-weight: 700;
+                                    vertical-alignment: center;
+                                    width: 62px;
+                                }
+                                Text {
+                                    text: "Avg " + h.avg;
+                                    color: Theme.n-c8c8cd;
+                                    font-size: 12px;
+                                    vertical-alignment: center;
+                                    width: 56px;
+                                }
+                                Rectangle {
+                                    width: 126px;
+                                    height: 28px;
+                                    y: 9px;
+                                    border-radius: 5px;
+                                    background: Theme.n-141416;
+                                    HorizontalLayout {
+                                        padding: 3px;
+                                        spacing: 2px;
+                                        alignment: end;
+                                        for sc in h.spark: Rectangle {
+                                            width: 10px;
+                                            height: 22px;
+                                            Rectangle {
+                                                y: parent.height * (1.0 - clamp(sc, 8, 100) / 100);
+                                                width: parent.width;
+                                                height: parent.height * (clamp(sc, 8, 100) / 100);
+                                                border-radius: 2px;
+                                                background: sc >= 75 ? #4cd07d : sc >= 55 ? #f59e0b : #f87171;
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+
+            // TAB 3: Visual Guide ("? How it works")
+            if Coach.picker-tab == 3: VisualGuideContent {
+                vertical-stretch: 1;
+            }
+        }
+    }
+}
+
+component PreflightRowView inherits Rectangle {
+    in property <CoachCheckRow> item;
+    height: 34px;
+    border-radius: 7px;
+    background: item.ok ? #4cd07d12 : #f59e0b16;
+    border-width: 1px;
+    border-color: item.ok ? #4cd07d48 : #f59e0b68;
+    HorizontalLayout {
+        padding-left: 10px;
+        padding-right: 10px;
+        spacing: 8px;
+        VerticalLayout {
+            alignment: center;
+            Rectangle {
+                width: 18px;
+                height: 18px;
+                border-radius: 9px;
+                background: item.ok ? #4cd07d : #f59e0b;
+                Text {
+                    text: item.ok ? "✓" : "!";
+                    color: #121216;
+                    font-size: 11px;
+                    font-weight: 900;
+                }
+            }
+        }
+        Text {
+            text: item.label;
+            color: Theme.text;
+            font-size: 12px;
+            font-weight: 700;
+            vertical-alignment: center;
+            width: 112px;
+            overflow: elide;
+        }
+        // Live visual slider/knob bar with green target zone and live position dot
+        VerticalLayout {
+            alignment: center;
+            horizontal-stretch: 1;
+            Rectangle {
+                height: 10px;
+                border-radius: 5px;
+                background: #23232b;
+                // Target zone marker
+                Rectangle {
+                    x: clamp(parent.width * item.target-norm - 7px, 0px, parent.width - 14px);
+                    width: 14px;
+                    height: parent.height;
+                    border-radius: 5px;
+                    background: #4cd07d40;
+                    border-width: 1px;
+                    border-color: #4cd07d90;
+                }
+                // Live current position dot
+                Rectangle {
+                    x: clamp(parent.width * clamp(item.current-norm, 0.0, 1.0) - 5px, 1px, parent.width - 11px);
+                    y: 1px;
+                    width: 8px;
+                    height: 8px;
+                    border-radius: 4px;
+                    background: item.ok ? #4cd07d : #fbbf24;
+                }
+            }
+        }
+        Text {
+            text: item.instruction;
+            color: item.ok ? #4cd07d : #fbbf24;
+            font-size: 11px;
+            font-weight: 700;
+            vertical-alignment: center;
+            width: 92px;
+            horizontal-alignment: right;
+            overflow: elide;
+        }
+    }
+}
+
+// Active DJ Coach Dock: fixed-position, calm, non-jumping studio bar anchored at
+// the bottom-center (or toggleable to top-center). Includes Pre-Session Hardware
+// Check and an inline "? Guide" modal overlay!
+export component CoachCard inherits Rectangle {
+    property <bool> dock-top: false;
+    property <bool> show-guide: false;
+
+    // 0. PRE-SESSION MIXER & HARDWARE CHECK (before starting a lesson or drill)
+    if Coach.is-preflight: Rectangle {
+        width: min(860px, root.width - 36px);
+        height: pf-body.preferred-height;
+        x: (root.width - self.width) / 2;
+        y: dock-top ? 48px : root.height - self.height - 16px;
+        background: #16161cf5;
+        border-radius: 14px;
+        border-width: 1.5px;
+        border-color: Coach.preflight-all-ok ? #4cd07d : #f59e0b;
+        drop-shadow-blur: 32px;
+        drop-shadow-color: Theme.s-000000c0;
+        TouchArea { }
+        pf-body := VerticalLayout {
+            padding: 16px;
+            padding-bottom: 13px;
+            spacing: 10px;
+            HorizontalLayout {
+                spacing: 10px;
+                Rectangle {
+                    height: 22px;
+                    width: pf-tag.preferred-width + 14px;
+                    border-radius: 6px;
+                    background: Coach.preflight-all-ok ? #4cd07d28 : #f59e0b28;
+                    pf-tag := Text {
+                        text: Coach.preflight-all-ok
+                            ? "✓ MIXER READY (" + Coach.preflight-ok-count + "/" + Coach.preflight-items.length + ")"
+                            : "PRE-SESSION CHECK · " + Coach.preflight-ok-count + "/" + Coach.preflight-items.length + " READY";
+                        color: Coach.preflight-all-ok ? #4cd07d : #fbbf24;
+                        font-size: 10px;
+                        font-weight: 800;
+                        letter-spacing: 0.5px;
+                    }
+                }
+                Text {
+                    text: Coach.preflight-title;
+                    color: Theme.text;
+                    font-size: 15px;
+                    font-weight: 800;
+                    vertical-alignment: center;
+                    horizontal-stretch: 1;
+                    overflow: elide;
+                }
+                CoachLink { text: dock-top ? "↓ Bottom" : "↑ Top"; clicked => { dock-top = !dock-top; } }
+                CloseButton { clicked => { Coach.close(); } }
+            }
+            Text {
+                text: Coach.preflight-hint;
+                color: Theme.n-c8c8cd;
+                font-size: 12px;
+                wrap: word-wrap;
+            }
+            // Two balanced columns of slider/knob checks
+            HorizontalLayout {
+                spacing: 8px;
+                VerticalLayout {
+                    horizontal-stretch: 1;
+                    spacing: 5px;
+                    for item[i] in Coach.preflight-items: HorizontalLayout {
+                        if mod(i, 2) == 0: PreflightRowView {
+                            horizontal-stretch: 1;
+                            item: item;
+                        }
+                    }
+                }
+                VerticalLayout {
+                    horizontal-stretch: 1;
+                    spacing: 5px;
+                    for item[i] in Coach.preflight-items: HorizontalLayout {
+                        if mod(i, 2) == 1: PreflightRowView {
+                            horizontal-stretch: 1;
+                            item: item;
+                        }
+                    }
+                }
+            }
+            HorizontalLayout {
+                padding-top: 4px;
+                spacing: 8px;
+                CoachLink { text: "← Back to overview"; clicked => { Coach.preflight-back(); } }
+                Button { text: "Auto-reset on screen"; clicked => { Coach.preflight-reset(); } }
+                Rectangle { horizontal-stretch: 1; }
+                if !Coach.preflight-all-ok: CoachLink {
+                    text: "Start anyway →";
+                    clicked => { Coach.preflight-start(); }
+                }
+                if Coach.preflight-all-ok: Button {
+                    text: "✓ All ready — Start!";
+                    primary: true;
+                    clicked => { Coach.preflight-start(); }
+                }
+            }
+        }
+    }
+
+    // 1. DOCKED LIVE SET STRIP (non-blocking Free Mix Coach!)
+    if !Coach.is-preflight && Coach.is-free-mix: Rectangle {
+        width: min(860px, root.width - 36px);
+        height: live-strip.preferred-height;
+        x: (root.width - self.width) / 2;
+        y: dock-top ? 48px : root.height - self.height - 16px;
+        background: #16161cf2;
+        border-radius: 12px;
+        border-width: 1.5px;
+        border-color: Coach.hud-bass-clash ? #ef4444 : Theme.lilac.with-alpha(0.75);
+        drop-shadow-blur: 28px;
+        drop-shadow-color: Theme.s-000000c0;
+        TouchArea { }
+        live-strip := VerticalLayout {
+            padding: 12px;
+            spacing: 8px;
+            HorizontalLayout {
+                spacing: 12px;
+                Text {
+                    text: Coach.hud-blind ? "LIVE SET · BLIND" : "LIVE SET COACH";
+                    color: Theme.lilac-text;
+                    font-size: 11px;
+                    font-weight: 800;
+                    letter-spacing: 0.6px;
+                    vertical-alignment: center;
+                }
+                for badge in Coach.live-set-scores: Rectangle {
+                    height: 22px;
+                    y: 3px;
+                    width: b-txt.preferred-width + 14px;
+                    border-radius: 11px;
+                    background: Theme.lilac.with-alpha(0.22);
+                    b-txt := Text { text: badge; color: Theme.lilac-text; font-size: 11px; font-weight: 700; }
+                }
+                Rectangle { horizontal-stretch: 1; }
+                Rectangle {
+                    height: 22px;
+                    y: 3px;
+                    width: bass-s.preferred-width + 14px;
+                    border-radius: 11px;
+                    background: Coach.hud-bass-clash ? #ef44442e : #4cd07d20;
+                    bass-s := Text {
+                        text: Coach.hud-bass-clash ? "⚠ Cut one LOW!" : "Bass clean ✓";
+                        color: Coach.hud-bass-clash ? #f87171 : #4cd07d;
+                        font-size: 11px;
+                        font-weight: 700;
+                    }
+                }
+                CoachLink { text: dock-top ? "↓ Bottom" : "↑ Top"; clicked => { dock-top = !dock-top; } }
+                CoachLink { text: "? Guide"; text-color: Theme.lilac-text; clicked => { show-guide = true; } }
+                Button { text: "Finish & Score"; primary: true; clicked => { Coach.action(); } }
+                CloseButton { clicked => { Coach.close(); } }
+            }
+            HorizontalLayout {
+                spacing: 16px;
+                BeatMeter {
+                    horizontal-stretch: 1;
+                    blind: Coach.hud-blind;
+                    tempo-text: Coach.hud-tempo;
+                    tempo-ok: Coach.hud-tempo-ok;
+                    beat-text: Coach.hud-beat;
+                    beat-norm: Coach.hud-beat-norm;
+                    beat-ok: Coach.hud-beat-ok;
+                }
+                PhraseStrip {
+                    width: 280px;
+                    bar: Coach.hud-bar;
+                    beat: Coach.hud-beat-in-bar;
+                    countdown: Coach.hud-countdown;
+                    word: Coach.hud-countdown-word;
+                }
+            }
+        }
+    }
+
+    // 2. GUIDED LESSON / DRILL FIXED DOCK (never teleports around the screen!)
+    if !Coach.is-preflight && !Coach.is-free-mix: Rectangle {
+        width: min(Coach.show-hud ? 880px : 580px, root.width - 36px);
+        height: dock-body.preferred-height;
+        x: (root.width - self.width) / 2;
+        y: dock-top ? 48px : root.height - self.height - 16px;
+        background: #16161cf5;
+        border-radius: 14px;
+        border-width: 1.5px;
+        border-color: Coach.hud-sync-warn || Coach.hud-bass-clash
+            ? #ef4444
+            : Coach.step-done ? #4cd07d : Theme.lilac.with-alpha(0.8);
+        drop-shadow-blur: 32px;
+        drop-shadow-color: Theme.s-000000c0;
+        TouchArea { }
+        dock-body := VerticalLayout {
+            padding: 16px;
+            padding-bottom: 13px;
+            spacing: 10px;
+
+            // Header bar: step badge, progress dots, dock toggle, ? Guide, Close
+            HorizontalLayout {
+                spacing: 10px;
+                Rectangle {
+                    height: 22px;
+                    width: lbl-t.preferred-width + 14px;
+                    border-radius: 6px;
+                    background: Coach.step-done ? #4cd07d28 : Theme.lilac.with-alpha(0.2);
+                    lbl-t := Text {
+                        text: Coach.step-label;
+                        color: Coach.step-done ? #4cd07d : Theme.lilac-text;
+                        font-size: 10px;
+                        font-weight: 800;
+                        letter-spacing: 0.5px;
+                    }
+                }
+                // Step progress dots
+                if Coach.step-total > 1 && !Coach.is-drill: HorizontalLayout {
+                    spacing: 4px;
+                    alignment: center;
+                    for idx in [0, 1, 2, 3, 4, 5, 6, 7, 8]: Rectangle {
+                        visible: idx < Coach.step-total;
+                        width: idx == Coach.step-index ? 18px : 7px;
+                        height: 7px;
+                        y: 8px;
+                        border-radius: 3.5px;
+                        background: idx < Coach.step-index
+                            ? #4cd07d
+                            : idx == Coach.step-index ? Theme.lilac : #32323e;
+                    }
+                }
+                Rectangle { horizontal-stretch: 1; }
+                CoachLink {
+                    text: dock-top ? "↓ Bottom" : "↑ Top";
+                    clicked => { dock-top = !dock-top; }
+                }
+                CoachLink {
+                    text: "? Guide";
+                    text-color: Theme.lilac-text;
+                    clicked => { show-guide = true; }
+                }
+                CloseButton { clicked => { Coach.close(); } }
+            }
+
+            // Main two-column split: Left = Clear Instruction & Controls | Right = Fixed Live Meters
+            HorizontalLayout {
+                spacing: 18px;
+
+                // Left column: What to do right now
+                VerticalLayout {
+                    horizontal-stretch: 1;
+                    spacing: 7px;
+                    Text {
+                        text: Coach.step-title;
+                        color: Theme.text;
+                        font-size: 17px;
+                        font-weight: 800;
+                        wrap: word-wrap;
+                    }
+                    Text {
+                        text: Coach.step-body;
+                        color: Theme.n-c8c8cd;
+                        font-size: 13px;
+                        wrap: word-wrap;
+                    }
+                    if Coach.hud-drill-status != "": Rectangle {
+                        height: 28px;
+                        border-radius: 6px;
+                        background: Coach.step-done ? #4cd07d24 : Theme.lilac.with-alpha(0.18);
+                        Text {
+                            text: Coach.hud-drill-status;
+                            color: Coach.step-done ? #4cd07d : Theme.lilac-text;
+                            font-size: 12px;
+                            font-weight: 700;
+                        }
+                    }
+                    if Coach.is-ear-drill: HorizontalLayout {
+                        spacing: 10px;
+                        padding-top: 2px;
+                        Rectangle {
+                            horizontal-stretch: 1;
+                            height: 38px;
+                            border-radius: 8px;
+                            background: slow-ta.has-hover ? #38bdf838 : #38bdf820;
+                            border-width: 1px;
+                            border-color: #38bdf880;
+                            Text { text: "◀ Deck B is SLOWER"; color: #7dd3fc; font-size: 13px; font-weight: 700; }
+                            slow-ta := TouchArea {
+                                mouse-cursor: pointer;
+                                clicked => { Coach.answer-ear(false); }
+                            }
+                        }
+                        Rectangle {
+                            horizontal-stretch: 1;
+                            height: 38px;
+                            border-radius: 8px;
+                            background: fast-ta.has-hover ? #f59e0b38 : #f59e0b20;
+                            border-width: 1px;
+                            border-color: #f59e0b80;
+                            Text { text: "Deck B is FASTER ▶"; color: #fbbf24; font-size: 13px; font-weight: 700; }
+                            fast-ta := TouchArea {
+                                mouse-cursor: pointer;
+                                clicked => { Coach.answer-ear(true); }
+                            }
+                        }
+                    }
+                    // Action buttons & step navigation
+                    HorizontalLayout {
+                        padding-top: 4px;
+                        spacing: 8px;
+                        if Coach.step-action != "": Button {
+                            text: Coach.step-action;
+                            primary: Coach.step-action == "Finish & Score" || !Coach.show-hud;
+                            clicked => { Coach.action(); }
+                        }
+                        if Coach.can-jump-mix: Button {
+                            text: "Jump to mix-out ⏭";
+                            clicked => { Coach.jump-mix-point(); }
+                        }
+                        Rectangle { horizontal-stretch: 1; }
+                        if Coach.can-back: CoachLink { text: "← Back"; clicked => { Coach.back(); } }
+                        if Coach.step-done: Text { text: "✓ Nice!"; color: #4cd07d; font-size: 12px; font-weight: 800; vertical-alignment: center; }
+                        if Coach.step-waiting && !Coach.step-done: CoachLink {
+                            text: Coach.is-drill ? "Skip round" : "Skip";
+                            clicked => { Coach.next(); }
+                        }
+                        if !Coach.step-waiting: Button { text: "Next"; primary: true; clicked => { Coach.next(); } }
+                    }
+                }
+
+                // Right column: Steady Live Studio Telemetry (fixed height, never jumps!)
+                if Coach.show-hud: Rectangle {
+                    width: 340px;
+                    border-radius: 10px;
+                    background: #111116;
+                    border-width: 1px;
+                    border-color: #2a2a35;
+                    height: hud-panel.preferred-height;
+                    hud-panel := VerticalLayout {
+                        padding: 12px;
+                        spacing: 9px;
+                        BeatMeter {
+                            blind: Coach.hud-blind;
+                            tempo-text: Coach.hud-tempo;
+                            tempo-ok: Coach.hud-tempo-ok;
+                            beat-text: Coach.hud-beat;
+                            beat-norm: Coach.hud-beat-norm;
+                            beat-ok: Coach.hud-beat-ok;
+                        }
+                        PhraseStrip {
+                            bar: Coach.hud-bar;
+                            beat: Coach.hud-beat-in-bar;
+                            countdown: Coach.hud-countdown;
+                            word: Coach.hud-countdown-word;
+                        }
+                        // Fixed-height status strip (never causes card resize!)
+                        Rectangle {
+                            height: 24px;
+                            border-radius: 5px;
+                            background: Coach.hud-sync-warn
+                                ? #f59e0b2a
+                                : Coach.hud-bass-clash ? #ef44442c : #4cd07d18;
+                            Text {
+                                text: Coach.hud-sync-warn
+                                    ? "⚠ SYNC used (off-limits in this exercise)"
+                                    : Coach.hud-bass-clash
+                                        ? "⚠ Both basslines up — cut one LOW knob!"
+                                        : Coach.hud-no-sync
+                                            ? "SYNC off-limits · Bass clean ✓"
+                                            : "Bass clean ✓ · Follow the glowing ring";
+                                color: Coach.hud-sync-warn
+                                    ? #fbbf24
+                                    : Coach.hud-bass-clash ? #f87171 : #4cd07d;
+                                font-size: 11px;
+                                font-weight: 700;
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    // 3. INLINE "? GUIDE" OVERLAY (openable mid-lesson without losing your place!)
+    if show-guide: Rectangle {
+        background: Theme.s-000000a0;
+        TouchArea { clicked => { show-guide = false; } }
+        Rectangle {
+            width: min(760px, root.width - 56px);
+            height: min(580px, root.height - 56px);
+            border-radius: 14px;
+            background: Theme.panel;
+            border-width: 1px;
+            border-color: Theme.border;
+            drop-shadow-blur: 40px;
+            drop-shadow-color: Theme.s-000000c0;
+            clip: true;
+            TouchArea { }
+            VerticalLayout {
+                Rectangle {
+                    height: 48px;
+                    background: Theme.n-141416;
+                    HorizontalLayout {
+                        padding-left: 18px;
+                        padding-right: 14px;
+                        Text {
+                            text: "DJ Coach Quick Guide";
+                            color: Theme.text;
+                            font-size: 15px;
+                            font-weight: 700;
+                            vertical-alignment: center;
+                            horizontal-stretch: 1;
+                        }
+                        VerticalLayout {
+                            alignment: center;
+                            Button { text: "Got it — back to lesson"; primary: true; clicked => { show-guide = false; } }
+                        }
+                    }
+                }
+                Rectangle { height: 1px; background: Theme.separator; }
+                VisualGuideContent { vertical-stretch: 1; }
+            }
+        }
+    }
+}
+
+// End-of-lesson / drill / live-set score card dialog with Replay + Visual Timeline
+export component CoachResultDialog inherits Rectangle {
+    background: Theme.s-000000a0;
+    TouchArea { }
+    Rectangle {
+        width: min(700px, root.width - 56px);
+        height: min(630px, root.height - 56px);
+        border-radius: 14px;
+        background: Theme.panel;
+        border-width: 1px;
+        border-color: Theme.border;
+        drop-shadow-blur: 40px;
+        drop-shadow-color: Theme.s-000000c0;
+        clip: true;
+        VerticalLayout {
+            padding: 24px;
+            padding-bottom: 18px;
+            spacing: 12px;
+            HorizontalLayout {
+                VerticalLayout {
+                    horizontal-stretch: 1;
+                    spacing: 2px;
+                    Text {
+                        text: Coach.res-title;
+                        color: Theme.text;
+                        font-size: 19px;
+                        font-weight: 800;
+                    }
+                    if Coach.res-subtitle != "": Text {
+                        text: Coach.res-subtitle;
+                        color: Theme.lilac-text;
+                        font-size: 12px;
+                        font-weight: 600;
+                    }
+                }
+                CloseButton { clicked => { Coach.close(); } }
+            }
+            HorizontalLayout {
+                spacing: 14px;
+                alignment: start;
+                Text {
+                    text: Coach.res-score + "";
+                    color: Coach.res-score >= 75 ? #4cd07d : Coach.res-score >= 55 ? #f59e0b : #f87171;
+                    font-size: 52px;
+                    font-weight: 800;
+                }
+                VerticalLayout {
+                    alignment: center;
+                    horizontal-stretch: 1;
+                    spacing: 2px;
+                    Text { text: "/ 100 — " + Coach.res-grade; color: Theme.text; font-size: 18px; font-weight: 700; }
+                    if Coach.res-new-best: Text { text: "★ New personal best!"; color: Theme.lilac-text; font-size: 13px; font-weight: 700; }
+                }
+                if Coach.res-has-replay: VerticalLayout {
+                    alignment: center;
+                    Button {
+                        text: Coach.res-replaying ? "■ Stop replay" : "▶ Hear your transition";
+                        primary: Coach.res-replaying;
+                        clicked => { Coach.toggle-replay(); }
+                    }
+                }
+            }
+            res-flick := Flickable {
+                vertical-stretch: 1;
+                content-width: self.width;
+                content-height: body.preferred-height;
+                body := VerticalLayout {
+                    width: res-flick.width;
+                    spacing: 14px;
+                    if Coach.res-timeline.length > 0: Rectangle {
+                        border-radius: 10px;
+                        background: Theme.n-141416;
+                        border-width: 1px;
+                        border-color: Theme.separator;
+                        height: tl-col.preferred-height;
+                        tl-col := VerticalLayout {
+                            padding: 12px;
+                            spacing: 6px;
+                            HorizontalLayout {
+                                spacing: 10px;
+                                Text {
+                                    text: "Transition timeline";
+                                    color: Theme.text;
+                                    font-size: 12px;
+                                    font-weight: 700;
+                                    horizontal-stretch: 1;
+                                }
+                                HorizontalLayout {
+                                    spacing: 4px;
+                                    Rectangle { width: 8px; height: 8px; y: 3px; border-radius: 2px; background: #7dd3fc; }
+                                    Text { text: "Out bass"; color: Theme.text-dim; font-size: 10.5px; }
+                                }
+                                HorizontalLayout {
+                                    spacing: 4px;
+                                    Rectangle { width: 8px; height: 8px; y: 3px; border-radius: 2px; background: #4cd07d; }
+                                    Text { text: "In bass"; color: Theme.text-dim; font-size: 10.5px; }
+                                }
+                                HorizontalLayout {
+                                    spacing: 4px;
+                                    Rectangle { width: 8px; height: 8px; y: 3px; border-radius: 2px; background: #ef444480; }
+                                    Text { text: "Clash"; color: Theme.text-dim; font-size: 10.5px; }
+                                }
+                            }
+                            Rectangle {
+                                height: 48px;
+                                border-radius: 5px;
+                                background: #1e1e24;
+                                clip: true;
+                                HorizontalLayout {
+                                    spacing: 1px;
+                                    padding: 2px;
+                                    for b[i] in Coach.res-timeline: Rectangle {
+                                        horizontal-stretch: 1;
+                                        background: i == Coach.res-selected-bin ? #b69cff38 : b.clash ? #ef444440 : bta.has-hover ? #ffffff12 : transparent;
+                                        Rectangle {
+                                            x: 0px;
+                                            y: parent.height * (1.0 - clamp(b.out-bass, 0.0, 1.0));
+                                            width: parent.width * 0.5;
+                                            height: parent.height * clamp(b.out-bass, 0.0, 1.0);
+                                            background: #7dd3fc;
+                                            border-radius: 1px;
+                                        }
+                                        Rectangle {
+                                            x: parent.width * 0.5;
+                                            y: parent.height * (1.0 - clamp(b.in-bass, 0.0, 1.0));
+                                            width: parent.width * 0.5;
+                                            height: parent.height * clamp(b.in-bass, 0.0, 1.0);
+                                            background: #4cd07d;
+                                            border-radius: 1px;
+                                        }
+                                        bta := TouchArea {
+                                            mouse-cursor: pointer;
+                                            clicked => { Coach.seek-replay(i); }
+                                        }
+                                    }
+                                }
+                                if Coach.res-replay-pos >= 0.0: Rectangle {
+                                    x: clamp(Coach.res-replay-pos, 0.0, 1.0) * (parent.width - 2px);
+                                    y: 0px;
+                                    width: 2px;
+                                    height: parent.height;
+                                    background: #ffffff;
+                                }
+                            }
+                            Text { text: "Beat gap (green < 18 ms · amber < 36 ms · red > 36 ms)"; color: Theme.text-dim; font-size: 10.5px; }
+                            Rectangle {
+                                height: 22px;
+                                border-radius: 4px;
+                                background: #1e1e24;
+                                clip: true;
+                                HorizontalLayout {
+                                    spacing: 1px;
+                                    padding: 2px;
+                                    for b[i] in Coach.res-timeline: Rectangle {
+                                        horizontal-stretch: 1;
+                                        background: i == Coach.res-selected-bin ? #b69cff30 : gta.has-hover ? #ffffff12 : transparent;
+                                        Rectangle {
+                                            y: parent.height * (1.0 - clamp(b.beat-norm, 0.08, 1.0));
+                                            width: parent.width;
+                                            height: parent.height * clamp(b.beat-norm, 0.08, 1.0);
+                                            border-radius: 1px;
+                                            background: b.beat-norm <= 0.3 ? #4cd07d : b.beat-norm <= 0.6 ? #f59e0b : #f87171;
+                                        }
+                                        gta := TouchArea {
+                                            mouse-cursor: pointer;
+                                            clicked => { Coach.seek-replay(i); }
+                                        }
+                                    }
+                                }
+                                if Coach.res-replay-pos >= 0.0: Rectangle {
+                                    x: clamp(Coach.res-replay-pos, 0.0, 1.0) * (parent.width - 2px);
+                                    y: 0px;
+                                    width: 2px;
+                                    height: parent.height;
+                                    background: #ffffff;
+                                }
+                            }
+                            Text {
+                                text: Coach.res-bin-callout != "" ? Coach.res-bin-callout : (Coach.res-has-replay ? "Click anywhere on the timeline to jump replay to that moment." : "Click any bar on the timeline to inspect that moment.");
+                                color: Coach.res-bin-callout != "" ? Theme.text : Theme.text-dim;
+                                font-size: 11px;
+                                wrap: word-wrap;
+                            }
+                        }
+                    }
+                    if Coach.res-metrics.length > 0: VerticalLayout {
+                        spacing: 9px;
+                        for m in Coach.res-metrics: VerticalLayout {
+                            spacing: 4px;
+                            HorizontalLayout {
+                                Text { text: m.label; color: Theme.text; font-size: 13px; font-weight: 600; horizontal-stretch: 1; }
+                                Text { text: m.detail; color: Theme.text-dim; font-size: 12px; }
+                                Text { text: "  " + m.score; color: m.score >= 75 ? #4cd07d : m.score >= 55 ? #f59e0b : #f87171; font-size: 13px; font-weight: 700; width: 34px; horizontal-alignment: right; }
+                            }
+                            Rectangle {
+                                height: 6px;
+                                border-radius: 3px;
+                                background: #2a2a30;
+                                Rectangle {
+                                    width: parent.width * (clamp(m.score, 0, 100) / 100);
+                                    height: parent.height;
+                                    border-radius: 3px;
+                                    background: m.score >= 75 ? #4cd07d : m.score >= 55 ? #f59e0b : #f87171;
+                                }
+                            }
+                        }
+                    }
+                    if Coach.res-tips.length > 0: VerticalLayout {
+                        spacing: 8px;
+                        Rectangle { height: 1px; background: Theme.separator; }
+                        HorizontalLayout {
+                            spacing: 10px;
+                            Rectangle { width: 2px; border-radius: 1px; background: Theme.lilac; }
+                            VerticalLayout {
+                                horizontal-stretch: 1;
+                                spacing: 5px;
+                                Text { text: "What to work on next"; color: Theme.text; font-size: 12.5px; font-weight: 700; }
+                                for tip in Coach.res-tips: Text {
+                                    text: "· " + tip;
+                                    color: Theme.n-c8c8cd;
+                                    font-size: 12.5px;
+                                    wrap: word-wrap;
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+            HorizontalLayout {
+                padding-top: 6px;
+                spacing: 8px;
+                Button { text: "All lessons"; clicked => { Coach.open-picker(); } }
+                Button { text: "Try again"; clicked => { Coach.retry(); } }
+                if Coach.res-can-new-tracks: Button { text: "New tracks"; clicked => { Coach.retry-new-tracks(); } }
+                Rectangle { horizontal-stretch: 1; }
+                if Coach.res-has-next: Button { text: "Next lesson"; primary: true; clicked => { Coach.next-lesson(); } }
+                if !Coach.res-has-next: Button { text: "Done"; primary: true; clicked => { Coach.close(); } }
+            }
+        }
+    }
+}
+
+
+// Sidebar step row matching openDJ's native TourSetupDialog rail.
+component CoachRailStep inherits Rectangle {
+    in property <string> label;
+    in property <bool> current;
+    in property <bool> passed;
+    in property <bool> clickable: false;
+    callback clicked();
+    height: 32px;
+    border-radius: 6px;
+    background: clickable && ta.has-hover ? Theme.n-ffffff10 : transparent;
+    HorizontalLayout {
+        padding-left: 4px;
+        padding-right: 4px;
+        spacing: 10px;
+        VerticalLayout {
+            alignment: center;
+            Rectangle {
+                width: 18px;
+                height: 18px;
+                border-radius: 9px;
+                border-width: current || passed ? 0px : 1.5px;
+                border-color: Theme.text-dim;
+                background: current ? Theme.lilac : passed ? Theme.lilac.with-alpha(0.35) : transparent;
+                if passed: Path {
+                    width: 10px;
+                    height: 8px;
+                    viewbox-width: 10;
+                    viewbox-height: 8;
+                    commands: "M 1 4 L 4 7 L 9 1";
+                    stroke: Theme.text;
+                    stroke-width: 1.6px;
+                    fill: transparent;
+                }
+            }
+        }
+        Text {
+            text: label;
+            color: current ? Theme.text : Theme.n-c8c8cd;
+            font-size: 13.5px;
+            font-weight: current ? 600 : 400;
+            vertical-alignment: center;
+            overflow: elide;
+        }
+    }
+    ta := TouchArea {
+        enabled: clickable;
+        mouse-cursor: clickable ? pointer : default;
+        clicked => { root.clicked(); }
+    }
+}
+
+// Crisp hardware-inspired schematic of a 2-deck DJ setup (Deck A · Mixer · Deck B).
+component DeckMixerSchematic inherits Rectangle {
+    height: 164px;
+    border-radius: 10px;
+    background: Theme.n-141416;
+    border-width: 1px;
+    border-color: Theme.separator;
+    HorizontalLayout {
+        padding: 16px;
+        spacing: 14px;
+
+        // Deck A (left — playing to speakers)
+        VerticalLayout {
+            horizontal-stretch: 1;
+            spacing: 8px;
+            alignment: center;
+            HorizontalLayout {
+                alignment: center;
+                Rectangle {
+                    width: 78px;
+                    height: 78px;
+                    border-radius: 39px;
+                    background: #1b1b1f;
+                    border-width: 2px;
+                    border-color: #5da9ff99;
+                    Rectangle {
+                        width: 46px;
+                        height: 46px;
+                        border-radius: 23px;
+                        background: #141416;
+                        border-width: 1px;
+                        border-color: #5da9ff44;
+                        Rectangle {
+                            width: 10px;
+                            height: 10px;
+                            border-radius: 5px;
+                            background: #5da9ff;
+                        }
+                    }
+                    // Platter position tick
+                    Rectangle {
+                        x: 37px;
+                        y: 6px;
+                        width: 4px;
+                        height: 10px;
+                        border-radius: 2px;
+                        background: #5da9ff;
+                    }
+                }
+            }
+            HorizontalLayout {
+                alignment: center;
+                spacing: 6px;
+                VerticalLayout {
+                    alignment: center;
+                    Rectangle { width: 7px; height: 7px; border-radius: 3.5px; background: #4cd07d; }
+                }
+                Text { text: "Deck A"; color: Theme.text; font-size: 12.5px; font-weight: 700; }
+            }
+            Text {
+                text: "Playing to speakers";
+                color: Theme.text-dim;
+                font-size: 11px;
+                horizontal-alignment: center;
+            }
+        }
+
+        Rectangle { width: 1px; background: Theme.separator; }
+
+        // Mixer (middle — EQ dots, fader A up, fader B down, crossfader)
+        VerticalLayout {
+            width: 148px;
+            spacing: 8px;
+            alignment: center;
+            HorizontalLayout {
+                alignment: center;
+                spacing: 26px;
+                // Channel A strip (fader UP)
+                VerticalLayout {
+                    spacing: 6px;
+                    alignment: center;
+                    for k in [0, 1, 2]: Rectangle {
+                        width: 12px;
+                        height: 12px;
+                        border-radius: 6px;
+                        background: #222228;
+                        border-width: 1px;
+                        border-color: #5da9ff66;
+                    }
+                    Rectangle {
+                        width: 12px;
+                        height: 36px;
+                        Rectangle {
+                            x: 5px;
+                            width: 2px;
+                            height: 36px;
+                            border-radius: 1px;
+                            background: #2c2c34;
+                        }
+                        Rectangle {
+                            x: 0px;
+                            y: 3px;
+                            width: 12px;
+                            height: 7px;
+                            border-radius: 2px;
+                            background: #5da9ff;
+                        }
+                    }
+                }
+                // Channel B strip (fader DOWN)
+                VerticalLayout {
+                    spacing: 6px;
+                    alignment: center;
+                    for k in [0, 1, 2]: Rectangle {
+                        width: 12px;
+                        height: 12px;
+                        border-radius: 6px;
+                        background: #222228;
+                        border-width: 1px;
+                        border-color: #c084fc66;
+                    }
+                    Rectangle {
+                        width: 12px;
+                        height: 36px;
+                        Rectangle {
+                            x: 5px;
+                            width: 2px;
+                            height: 36px;
+                            border-radius: 1px;
+                            background: #2c2c34;
+                        }
+                        Rectangle {
+                            x: 0px;
+                            y: 26px;
+                            width: 12px;
+                            height: 7px;
+                            border-radius: 2px;
+                            background: #c084fc;
+                        }
+                    }
+                }
+            }
+            // Crossfader centered
+            HorizontalLayout {
+                alignment: center;
+                Rectangle {
+                    width: 66px;
+                    height: 10px;
+                    Rectangle {
+                        y: 4px;
+                        width: 66px;
+                        height: 2px;
+                        border-radius: 1px;
+                        background: #2c2c34;
+                    }
+                    Rectangle {
+                        x: 29px;
+                        y: 1px;
+                        width: 8px;
+                        height: 8px;
+                        border-radius: 2px;
+                        background: Theme.text;
+                    }
+                }
+            }
+            Text {
+                text: "Mixer · Blend A & B";
+                color: Theme.text-dim;
+                font-size: 11px;
+                horizontal-alignment: center;
+            }
+        }
+
+        Rectangle { width: 1px; background: Theme.separator; }
+
+        // Deck B (right — cued in headphones)
+        VerticalLayout {
+            horizontal-stretch: 1;
+            spacing: 8px;
+            alignment: center;
+            HorizontalLayout {
+                alignment: center;
+                Rectangle {
+                    width: 78px;
+                    height: 78px;
+                    border-radius: 39px;
+                    background: #1b1b1f;
+                    border-width: 2px;
+                    border-color: #c084fc88;
+                    Rectangle {
+                        width: 46px;
+                        height: 46px;
+                        border-radius: 23px;
+                        background: #141416;
+                        border-width: 1px;
+                        border-color: #c084fc44;
+                        Rectangle {
+                            width: 10px;
+                            height: 10px;
+                            border-radius: 5px;
+                            background: #c084fc;
+                        }
+                    }
+                    Rectangle {
+                        x: 37px;
+                        y: 6px;
+                        width: 4px;
+                        height: 10px;
+                        border-radius: 2px;
+                        background: #c084fc;
+                    }
+                }
+            }
+            HorizontalLayout {
+                alignment: center;
+                spacing: 6px;
+                VerticalLayout {
+                    alignment: center;
+                    Rectangle { width: 7px; height: 7px; border-radius: 3.5px; background: #c084fc; }
+                }
+                Text { text: "Deck B"; color: Theme.text; font-size: 12.5px; font-weight: 700; }
+            }
+            Text {
+                text: "Cued in headphones";
+                color: Theme.text-dim;
+                font-size: 11px;
+                horizontal-alignment: center;
+            }
+        }
+    }
+}
+
+component MiniControlIcon inherits Rectangle {
+    in property <int> kind; // 0 play, 1 fader, 2 eq knob, 3 pitch, 4 jog
+    width: 28px;
+    height: 28px;
+    border-radius: 7px;
+    background: Theme.n-141416;
+    border-width: 1px;
+    border-color: Theme.separator;
+    if kind == 0: Path {
+        width: 12px;
+        height: 12px;
+        viewbox-width: 12;
+        viewbox-height: 12;
+        commands: "M 3 2 L 10 6 L 3 10 Z";
+        fill: #4cd07d;
+    }
+    if kind == 1: Rectangle {
+        width: 12px;
+        height: 18px;
+        Rectangle { x: 5px; width: 2px; height: 18px; border-radius: 1px; background: #3a3a44; }
+        Rectangle { x: 1px; y: 4px; width: 10px; height: 5px; border-radius: 1.5px; background: #5da9ff; }
+    }
+    if kind == 2: Rectangle {
+        width: 16px;
+        height: 16px;
+        border-radius: 8px;
+        border-width: 1.5px;
+        border-color: #fbbf24;
+        background: transparent;
+        Rectangle { x: 7px; y: 2px; width: 2px; height: 5px; border-radius: 1px; background: #fbbf24; }
+    }
+    if kind == 3: Path {
+        width: 16px;
+        height: 14px;
+        viewbox-width: 16;
+        viewbox-height: 14;
+        commands: "M 2 7 L 14 7 M 5 4 L 2 7 L 5 10 M 11 4 L 14 7 L 11 10";
+        stroke: #c084fc;
+        stroke-width: 1.5px;
+        stroke-line-cap: round;
+        stroke-line-join: round;
+        fill: transparent;
+    }
+    if kind == 4: Rectangle {
+        width: 18px;
+        height: 18px;
+        border-radius: 9px;
+        border-width: 1.5px;
+        border-color: Theme.lilac;
+        background: transparent;
+        Rectangle { width: 6px; height: 6px; border-radius: 3px; background: Theme.lilac; }
+    }
+}
+
+component ControlGuideRow inherits HorizontalLayout {
+    in property <int> kind;
+    in property <string> name;
+    in property <string> desc;
+    spacing: 12px;
+    padding-top: 8px;
+    padding-bottom: 8px;
+    VerticalLayout {
+        alignment: center;
+        MiniControlIcon { kind: root.kind; }
+    }
+    Text {
+        width: 112px;
+        text: root.name;
+        color: Theme.text;
+        font-size: 13px;
+        font-weight: 600;
+        vertical-alignment: center;
+    }
+    Text {
+        horizontal-stretch: 1;
+        text: root.desc;
+        color: Theme.n-c8c8cd;
+        font-size: 12.5px;
+        wrap: word-wrap;
+        vertical-alignment: center;
+    }
+}
+
+// Pre-Lesson / Pre-Drill Module Overview (Coach.mode == 4):
+// Matches openDJ's native two-pane dialog style (dark left rail + airy right pane).
+export component CoachBriefingDialog inherits Rectangle {
+    background: Theme.s-000000a0;
+    TouchArea { }
+    Rectangle {
+        width: min(880px, root.width - 56px);
+        height: min(600px, root.height - 56px);
+        border-radius: 12px;
+        background: Theme.panel;
+        border-width: 1px;
+        border-color: Theme.border;
+        drop-shadow-blur: 40px;
+        drop-shadow-color: Theme.s-000000c0;
+        clip: true;
+        HorizontalLayout {
+            // Left rail: brand + 4-stage session flow + controls & scoring summary
+            Rectangle {
+                width: 224px;
+                background: Theme.n-141416;
+                VerticalLayout {
+                    padding: 20px;
+                    spacing: 6px;
+                    HorizontalLayout {
+                        spacing: 8px;
+                        VerticalLayout {
+                            alignment: center;
+                            Image { source: @image-url("icons/opendj-mark.svg"); width: 24px; height: 15px; }
+                        }
+                        Text {
+                            text: "DJ Coach";
+                            color: Theme.text;
+                            font-family: Theme.brand-font;
+                            font-size: 15px;
+                            vertical-alignment: center;
+                        }
+                    }
+                    Rectangle { height: 10px; }
+                    Text {
+                        text: Coach.brief-kicker + (Coach.brief-genre != "" ? " · " + Coach.brief-genre : "");
+                        color: Theme.text-dim;
+                        font-size: 11px;
+                        font-weight: 600;
+                        wrap: word-wrap;
+                    }
+                    Rectangle { height: 6px; }
+                    CoachRailStep { label: "Overview"; current: true; passed: false; }
+                    CoachRailStep { label: "Mixer check"; current: false; passed: false; }
+                    CoachRailStep { label: "Guided mix"; current: false; passed: false; }
+                    CoachRailStep { label: "Score & replay"; current: false; passed: false; }
+                    Rectangle { height: 10px; }
+                    Rectangle { height: 1px; background: Theme.separator; }
+                    Rectangle { height: 8px; }
+                    Text {
+                        text: "Controls used";
+                        color: Theme.text-dim;
+                        font-size: 11px;
+                        font-weight: 600;
+                    }
+                    for ctl in Coach.brief-controls: Text {
+                        text: "· " + ctl;
+                        color: Theme.n-c8c8cd;
+                        font-size: 12px;
+                        wrap: word-wrap;
+                    }
+                    Rectangle { vertical-stretch: 1; }
+                    Rectangle { height: 1px; background: Theme.separator; }
+                    Rectangle { height: 6px; }
+                    Text {
+                        text: Coach.brief-scoring;
+                        color: Theme.text-dim;
+                        font-size: 11px;
+                        wrap: word-wrap;
+                    }
+                }
+            }
+
+            Rectangle { width: 1px; background: Theme.separator; }
+
+            // Right content pane (full width, clean editorial hierarchy)
+            VerticalLayout {
+                horizontal-stretch: 1;
+                padding: 26px;
+                padding-bottom: 18px;
+                spacing: 0px;
+
+                // Header row
+                HorizontalLayout {
+                    spacing: 10px;
+                    VerticalLayout {
+                        horizontal-stretch: 1;
+                        spacing: 4px;
+                        HorizontalLayout {
+                            spacing: 8px;
+                            Text {
+                                text: Coach.brief-title;
+                                color: Theme.text;
+                                font-size: 22px;
+                                font-weight: 700;
+                                vertical-alignment: center;
+                            }
+                            if Coach.brief-no-sync: VerticalLayout {
+                                alignment: center;
+                                Rectangle {
+                                    height: 20px;
+                                    width: ns-lbl.preferred-width + 12px;
+                                    border-radius: 5px;
+                                    background: #f59e0b1f;
+                                    border-width: 1px;
+                                    border-color: #f59e0b55;
+                                    ns-lbl := Text {
+                                        text: "No SYNC";
+                                        color: #fbbf24;
+                                        font-size: 10.5px;
+                                        font-weight: 600;
+                                    }
+                                }
+                            }
+                            Rectangle { horizontal-stretch: 1; }
+                        }
+                        Text {
+                            text: Coach.brief-tagline;
+                            color: Theme.n-c8c8cd;
+                            font-size: 13.5px;
+                            wrap: word-wrap;
+                        }
+                    }
+                    VerticalLayout {
+                        alignment: start;
+                        CloseButton { clicked => { Coach.close(); } }
+                    }
+                }
+
+                Rectangle { height: 16px; }
+                Rectangle { height: 1px; background: Theme.separator; }
+                Rectangle { height: 14px; }
+
+                // Scrollable body — explicitly locked to outer Flickable width
+                bf-flick := Flickable {
+                    vertical-stretch: 1;
+                    content-width: self.width;
+                    content-height: brief-body.preferred-height;
+                    brief-body := VerticalLayout {
+                        width: bf-flick.width;
+                        padding-right: 6px;
+                        alignment: start;
+                        spacing: 16px;
+
+                        // 1. Plain-English explanation
+                        VerticalLayout {
+                            spacing: 5px;
+                            Text {
+                                text: "What it is";
+                                color: Theme.text;
+                                font-size: 13px;
+                                font-weight: 700;
+                            }
+                            Text {
+                                text: Coach.brief-what;
+                                color: Theme.n-c8c8cd;
+                                font-size: 13.5px;
+                                wrap: word-wrap;
+                            }
+                        }
+
+                        // 2. Why it matters — clean 2-column side-by-side with 2px left bars
+                        HorizontalLayout {
+                            spacing: 18px;
+                            HorizontalLayout {
+                                horizontal-stretch: 1;
+                                spacing: 10px;
+                                Rectangle { width: 2px; border-radius: 1px; background: #f8717188; }
+                                VerticalLayout {
+                                    horizontal-stretch: 1;
+                                    spacing: 3px;
+                                    Text {
+                                        text: "Without it";
+                                        color: #fca5a5;
+                                        font-size: 12px;
+                                        font-weight: 600;
+                                    }
+                                    Text {
+                                        text: Coach.brief-without;
+                                        color: Theme.n-c8c8cd;
+                                        font-size: 12.5px;
+                                        wrap: word-wrap;
+                                    }
+                                }
+                            }
+                            HorizontalLayout {
+                                horizontal-stretch: 1;
+                                spacing: 10px;
+                                Rectangle { width: 2px; border-radius: 1px; background: #4cd07d88; }
+                                VerticalLayout {
+                                    horizontal-stretch: 1;
+                                    spacing: 3px;
+                                    Text {
+                                        text: "With it";
+                                        color: #4cd07d;
+                                        font-size: 12px;
+                                        font-weight: 600;
+                                    }
+                                    Text {
+                                        text: Coach.brief-with;
+                                        color: Theme.text;
+                                        font-size: 12.5px;
+                                        wrap: word-wrap;
+                                    }
+                                }
+                            }
+                        }
+
+                        Rectangle { height: 1px; background: Theme.separator; }
+
+                        // 3. Step-by-step plan
+                        VerticalLayout {
+                            spacing: 8px;
+                            Text {
+                                text: "What you'll do";
+                                color: Theme.text;
+                                font-size: 13px;
+                                font-weight: 700;
+                            }
+                            for st[i] in Coach.brief-steps: HorizontalLayout {
+                                spacing: 10px;
+                                Text {
+                                    width: 16px;
+                                    text: (i + 1) + ".";
+                                    color: Theme.lilac-text;
+                                    font-size: 13px;
+                                    font-weight: 700;
+                                }
+                                Text {
+                                    horizontal-stretch: 1;
+                                    text: st;
+                                    color: Theme.n-c8c8cd;
+                                    font-size: 13px;
+                                    wrap: word-wrap;
+                                }
+                            }
+                        }
+
+                        // 4. Quiet practical tip
+                        HorizontalLayout {
+                            spacing: 10px;
+                            Rectangle { width: 2px; border-radius: 1px; background: Theme.lilac; }
+                            Text {
+                                horizontal-stretch: 1;
+                                text: "Tip: " + Coach.brief-tip;
+                                color: Theme.text-dim;
+                                font-size: 12.5px;
+                                wrap: word-wrap;
+                            }
+                        }
+                    }
+                }
+
+                // Footer
+                Rectangle { height: 12px; }
+                Rectangle { height: 1px; background: Theme.separator; }
+                HorizontalLayout {
+                    padding-top: 14px;
+                    spacing: 10px;
+                    VerticalLayout {
+                        alignment: center;
+                        Button {
+                            text: "Back";
+                            clicked => { Coach.briefing-back(); }
+                        }
+                    }
+                    Rectangle { horizontal-stretch: 1; }
+                    if Coach.brief-supports-blind: VerticalLayout {
+                        alignment: center;
+                        BlindToggle {
+                            checked: Coach.blind-mode;
+                            toggled => { Coach.toggle-blind(); }
+                        }
+                    }
+                    VerticalLayout {
+                        alignment: center;
+                        Button {
+                            text: "Check mixer & start";
+                            primary: true;
+                            clicked => { Coach.briefing-continue(); }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+// Complete-Beginner 4-Step Onboarding (Coach.mode == 5):
+// Matches openDJ's native TourSetupDialog two-pane layout with custom hardware
+// diagrams and plain, natural studio copy.
+export component CoachOnboardingDialog inherits Rectangle {
+    background: Theme.s-000000a0;
+    TouchArea { }
+    Rectangle {
+        width: min(840px, root.width - 56px);
+        height: min(560px, root.height - 56px);
+        border-radius: 12px;
+        background: Theme.panel;
+        border-width: 1px;
+        border-color: Theme.border;
+        drop-shadow-blur: 40px;
+        drop-shadow-color: Theme.s-000000c0;
+        clip: true;
+        HorizontalLayout {
+            // Left rail (204px, matching TourSetupDialog)
+            Rectangle {
+                width: 204px;
+                background: Theme.n-141416;
+                VerticalLayout {
+                    padding: 20px;
+                    spacing: 4px;
+                    HorizontalLayout {
+                        spacing: 8px;
+                        VerticalLayout {
+                            alignment: center;
+                            Image { source: @image-url("icons/opendj-mark.svg"); width: 24px; height: 15px; }
+                        }
+                        Text {
+                            text: "DJ Coach";
+                            color: Theme.text;
+                            font-family: Theme.brand-font;
+                            font-size: 15px;
+                            vertical-alignment: center;
+                        }
+                    }
+                    Rectangle { height: 18px; }
+                    CoachRailStep {
+                        label: "The setup";
+                        current: Coach.onboarding-slide == 0;
+                        passed: Coach.onboarding-slide > 0;
+                        clickable: true;
+                        clicked => { Coach.onboarding-set-slide(0); }
+                    }
+                    CoachRailStep {
+                        label: "Five controls";
+                        current: Coach.onboarding-slide == 1;
+                        passed: Coach.onboarding-slide > 1;
+                        clickable: true;
+                        clicked => { Coach.onboarding-set-slide(1); }
+                    }
+                    CoachRailStep {
+                        label: "How lessons run";
+                        current: Coach.onboarding-slide == 2;
+                        passed: Coach.onboarding-slide > 2;
+                        clickable: true;
+                        clicked => { Coach.onboarding-set-slide(2); }
+                    }
+                    CoachRailStep {
+                        label: "Where to start";
+                        current: Coach.onboarding-slide == 3;
+                        passed: false;
+                        clickable: true;
+                        clicked => { Coach.onboarding-set-slide(3); }
+                    }
+                    Rectangle { vertical-stretch: 1; }
+                }
+            }
+
+            Rectangle { width: 1px; background: Theme.separator; }
+
+            // Right content pane — direct VerticalLayout (full width, zero Flickable collapse)
+            VerticalLayout {
+                horizontal-stretch: 1;
+                padding: 28px;
+                padding-bottom: 18px;
+                spacing: 0px;
+
+                // SLIDE 0: Two decks and a mixer (with live hardware schematic)
+                if Coach.onboarding-slide == 0: VerticalLayout {
+                    vertical-stretch: 1;
+                    spacing: 16px;
+                    HorizontalLayout {
+                        Text {
+                            text: "Two decks and a mixer";
+                            color: Theme.text;
+                            font-size: 22px;
+                            font-weight: 700;
+                            vertical-alignment: center;
+                            horizontal-stretch: 1;
+                        }
+                        VerticalLayout {
+                            alignment: center;
+                            CloseButton { clicked => { Coach.onboarding-finish(false); } }
+                        }
+                    }
+                    Text {
+                        text: "Deck A plays to your speakers. Deck B is where you line up the next track in your headphones. The mixer in the middle lets you move smoothly from one to the other without stopping the music.";
+                        color: Theme.n-c8c8cd;
+                        font-size: 13.5px;
+                        wrap: word-wrap;
+                    }
+                    DeckMixerSchematic { }
+                    Text {
+                        text: "Nothing starts playing until you press Play. After each transition, you can listen back to your own mix and see what to tweak next.";
+                        color: Theme.text-dim;
+                        font-size: 13px;
+                        wrap: word-wrap;
+                    }
+                    Rectangle { vertical-stretch: 1; }
+                }
+
+                // SLIDE 1: The five controls you actually use
+                if Coach.onboarding-slide == 1: VerticalLayout {
+                    vertical-stretch: 1;
+                    spacing: 10px;
+                    HorizontalLayout {
+                        Text {
+                            text: "The controls you'll actually use";
+                            color: Theme.text;
+                            font-size: 22px;
+                            font-weight: 700;
+                            vertical-alignment: center;
+                            horizontal-stretch: 1;
+                        }
+                        VerticalLayout {
+                            alignment: center;
+                            CloseButton { clicked => { Coach.onboarding-finish(false); } }
+                        }
+                    }
+                    Text {
+                        text: "A mixer has lots of buttons, but almost every mix comes down to these five:";
+                        color: Theme.n-c8c8cd;
+                        font-size: 13.5px;
+                        wrap: word-wrap;
+                    }
+                    VerticalLayout {
+                        spacing: 0px;
+                        ControlGuideRow {
+                            kind: 0;
+                            name: "Play & Cue";
+                            desc: "Play starts or pauses the deck. Cue jumps back to your starting beat.";
+                        }
+                        Rectangle { height: 1px; background: Theme.separator; }
+                        ControlGuideRow {
+                            kind: 1;
+                            name: "Channel faders";
+                            desc: "Push a deck's fader up to bring it in, or pull it down to fade it out.";
+                        }
+                        Rectangle { height: 1px; background: Theme.separator; }
+                        ControlGuideRow {
+                            kind: 2;
+                            name: "EQ knobs";
+                            desc: "12 o'clock is neutral. Turn Low down on the incoming track so two basslines don't clash.";
+                        }
+                        Rectangle { height: 1px; background: Theme.separator; }
+                        ControlGuideRow {
+                            kind: 3;
+                            name: "Pitch & Sync";
+                            desc: "Match the speed (BPM) of two tracks by ear, or turn Sync on while learning EQs and timing.";
+                        }
+                        Rectangle { height: 1px; background: Theme.separator; }
+                        ControlGuideRow {
+                            kind: 4;
+                            name: "Jog wheel";
+                            desc: "Turn the outer edge to nudge beats slightly faster or slower. Touch the top (Vinyl on) to scratch.";
+                        }
+                    }
+                    if Coach.onboarding-has-instinct: Text {
+                        text: "Hercules DJControl Instinct connected — every lesson responds directly to your physical faders, knobs, and jog wheels.";
+                        color: #4cd07d;
+                        font-size: 12px;
+                        wrap: word-wrap;
+                    }
+                    Rectangle { vertical-stretch: 1; }
+                }
+
+                // SLIDE 2: How a lesson runs (clean horizontal 4-step timeline)
+                if Coach.onboarding-slide == 2: VerticalLayout {
+                    vertical-stretch: 1;
+                    spacing: 18px;
+                    HorizontalLayout {
+                        Text {
+                            text: "How every lesson runs";
+                            color: Theme.text;
+                            font-size: 22px;
+                            font-weight: 700;
+                            vertical-alignment: center;
+                            horizontal-stretch: 1;
+                        }
+                        VerticalLayout {
+                            alignment: center;
+                            CloseButton { clicked => { Coach.onboarding-finish(false); } }
+                        }
+                    }
+                    Text {
+                        text: "Every lesson follows the same four steps, so you always know what's coming before the music starts:";
+                        color: Theme.n-c8c8cd;
+                        font-size: 13.5px;
+                        wrap: word-wrap;
+                    }
+                    // Connected horizontal 4-step timeline
+                    HorizontalLayout {
+                        spacing: 14px;
+                        for item in [
+                            { n: "1", title: "Overview", body: "A short page on what the skill is and why DJs use it." },
+                            { n: "2", title: "Mixer check", body: "Quick check that your faders and EQ knobs are in place." },
+                            { n: "3", title: "Guided mix", body: "Mix real tracks with live beat and 8-bar cues on screen." },
+                            { n: "4", title: "Replay", body: "Get a score, see your bass and beat graph, and listen back." },
+                        ]: VerticalLayout {
+                            horizontal-stretch: 1;
+                            spacing: 8px;
+                            HorizontalLayout {
+                                spacing: 6px;
+                                Rectangle {
+                                    width: 24px;
+                                    height: 24px;
+                                    border-radius: 12px;
+                                    background: Theme.n-141416;
+                                    border-width: 1.5px;
+                                    border-color: Theme.lilac;
+                                    Text {
+                                        text: item.n;
+                                        color: Theme.lilac-text;
+                                        font-size: 11.5px;
+                                        font-weight: 700;
+                                    }
+                                }
+                                VerticalLayout {
+                                    horizontal-stretch: 1;
+                                    alignment: center;
+                                    Rectangle { height: 1px; background: Theme.separator; }
+                                }
+                            }
+                            Text {
+                                text: item.title;
+                                color: Theme.text;
+                                font-size: 13.5px;
+                                font-weight: 700;
+                            }
+                            Text {
+                                text: item.body;
+                                color: Theme.n-c8c8cd;
+                                font-size: 12.5px;
+                                wrap: word-wrap;
+                            }
+                        }
+                    }
+                    Rectangle { height: 1px; background: Theme.separator; }
+                    Text {
+                        text: "If any meter or indicator on the live bar looks unfamiliar during a lesson, click '? Guide' right on the bar to see what it means without losing your spot.";
+                        color: Theme.text-dim;
+                        font-size: 12.5px;
+                        wrap: word-wrap;
+                    }
+                    Rectangle { vertical-stretch: 1; }
+                }
+
+                // SLIDE 3: Where to start
+                if Coach.onboarding-slide == 3: VerticalLayout {
+                    vertical-stretch: 1;
+                    spacing: 14px;
+                    HorizontalLayout {
+                        Text {
+                            text: "Pick where to start";
+                            color: Theme.text;
+                            font-size: 22px;
+                            font-weight: 700;
+                            vertical-alignment: center;
+                            horizontal-stretch: 1;
+                        }
+                        VerticalLayout {
+                            alignment: center;
+                            CloseButton { clicked => { Coach.onboarding-finish(false); } }
+                        }
+                    }
+                    Text {
+                        text: "Lessons build on each other in order, and 35 practice tracks are already loaded in your library. Start at Lesson 1 if you're new, or jump straight to whatever you want to work on.";
+                        color: Theme.n-c8c8cd;
+                        font-size: 13.5px;
+                        wrap: word-wrap;
+                    }
+                    VerticalLayout {
+                        spacing: 0px;
+                        HorizontalLayout {
+                            padding-top: 11px;
+                            padding-bottom: 11px;
+                            spacing: 14px;
+                            Text { width: 132px; text: "Lessons 1–4 · Basics"; color: Theme.text; font-size: 13px; font-weight: 600; }
+                            Text { horizontal-stretch: 1; text: "Beatmatching by ear, counting 8-bar phrases, EQ bass swaps, and filter fades."; color: Theme.n-c8c8cd; font-size: 13px; wrap: word-wrap; }
+                        }
+                        Rectangle { height: 1px; background: Theme.separator; }
+                        HorizontalLayout {
+                            padding-top: 11px;
+                            padding-bottom: 11px;
+                            spacing: 14px;
+                            Text { width: 132px; text: "Lessons 5–9 · Tools"; color: Theme.text; font-size: 13px; font-weight: 600; }
+                            Text { horizontal-stretch: 1; text: "Looping intros, echo-outs, hot cue drops, mixing in key, and baby scratching."; color: Theme.n-c8c8cd; font-size: 13px; wrap: word-wrap; }
+                        }
+                        Rectangle { height: 1px; background: Theme.separator; }
+                        HorizontalLayout {
+                            padding-top: 11px;
+                            padding-bottom: 11px;
+                            spacing: 14px;
+                            Text { width: 132px; text: "Lessons 10–14 · Sets"; color: Theme.text; font-size: 13px; font-weight: 600; }
+                            Text { horizontal-stretch: 1; text: "3-track DnB sets, stem vocal mixing, BPM jumps, double drops, and 16-bar live mashups."; color: Theme.n-c8c8cd; font-size: 13px; wrap: word-wrap; }
+                        }
+                    }
+                    Text {
+                        text: "You can reopen this intro anytime from 'Intro' in the DJ Coach bar.";
+                        color: Theme.text-dim;
+                        font-size: 12px;
+                    }
+                    Rectangle { vertical-stretch: 1; }
+                }
+
+                // Bottom action bar (matching TourSetupDialog)
+                Rectangle { height: 1px; background: Theme.separator; }
+                HorizontalLayout {
+                    padding-top: 14px;
+                    spacing: 8px;
+                    if Coach.onboarding-slide > 0: Button {
+                        text: "Back";
+                        clicked => { Coach.onboarding-set-slide(Coach.onboarding-slide - 1); }
+                    }
+                    Rectangle { horizontal-stretch: 1; }
+                    if Coach.onboarding-slide < 3: Button {
+                        text: "Skip";
+                        clicked => { Coach.onboarding-finish(false); }
+                    }
+                    if Coach.onboarding-slide < 3: Button {
+                        text: "Next";
+                        primary: true;
+                        clicked => { Coach.onboarding-set-slide(Coach.onboarding-slide + 1); }
+                    }
+                    if Coach.onboarding-slide == 3: Button {
+                        text: "Browse lessons";
+                        clicked => { Coach.onboarding-finish(false); }
+                    }
+                    if Coach.onboarding-slide == 3: Button {
+                        text: "Start Lesson 1";
+                        primary: true;
+                        clicked => { Coach.onboarding-finish(true); }
+                    }
+                }
+            }
+        }
+    }
+}

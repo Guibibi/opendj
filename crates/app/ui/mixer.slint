@@ -502,6 +502,7 @@ export component SideKnob inherits Rectangle {
             caps: caps;
             group: stem;
             key: "volume";
+            tour-id: self.group + "," + self.key;
             label: ["Hi-hat", "Vocal", "Kick", "Bass"][place];
             origin: 0;
             look: 4;
@@ -638,6 +639,7 @@ component ModeStack inherits Rectangle {
         mouse-cursor: pointer;
         clicked => { list.show(); }
     }
+    TourMark { id: "[Mixer],knob_mode"; }
     list := PopupWindow {
         x: (root.width - 128px) / 2;
         y: root.height + 4px;
@@ -745,13 +747,13 @@ component ChannelGrid inherits HorizontalLayout {
             VerticalLayout {
                 width: 36px;
                 alignment: start;
-                Knob { group: "[Channel1]"; key: "pregain"; label: "Gain"; size: 28px; look: 4; readout: 1; caps: true; arc-color: Theme.accent; }
+                Knob { group: "[Channel1]"; key: "pregain"; label: "Gain"; size: 28px; look: 4; readout: 1; caps: true; arc-color: Theme.accent; tour-id: "[Channel1],pregain"; }
             }
             VerticalLayout { alignment: start; padding-top: 2px; ModeStack { } }
             VerticalLayout {
                 width: 36px;
                 alignment: start;
-                Knob { group: "[Channel2]"; key: "pregain"; label: "Gain"; size: 28px; look: 4; readout: 1; caps: true; arc-color: Theme.accent; }
+                Knob { group: "[Channel2]"; key: "pregain"; label: "Gain"; size: 28px; look: 4; readout: 1; caps: true; arc-color: Theme.accent; tour-id: "[Channel2],pregain"; }
             }
         }
         HorizontalLayout {

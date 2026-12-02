@@ -557,6 +557,24 @@ impl Browser {
             })
         });
         let w = with.clone();
+        ui.on_toggle_match_deck(move || {
+            w(&|b| {
+                let on = b.filter.filters.bpm_follow && b.filter.filters.key_follow;
+                if on {
+                    b.filter.filters.bpm_follow = false;
+                    b.filter.filters.key_follow = false;
+                } else {
+                    b.filter.filters.bpm_low.clear();
+                    b.filter.filters.bpm_high.clear();
+                    b.filter.filters.picked.remove("key");
+                    b.filter.filters.bpm_follow = true;
+                    b.filter.filters.key_follow = true;
+                }
+                b.update_reference();
+                b.filters_changed();
+            })
+        });
+        let w = with.clone();
         ui.on_toggle(move |i| {
             w(&|b| {
                 let f = &mut b.filter;
@@ -980,6 +998,17 @@ impl Browser {
         );
         ui.set_chips(ModelRc::new(VecModel::from(chips)));
         ui.set_any_active(f.filters.any_active(&f.fields));
+        let match_on = f.filters.bpm_follow && f.filters.key_follow;
+        ui.set_match_deck_on(match_on);
+        let match_label = match (match_on, self.deck_ref) {
+            (true, Some((bpm, Some(k)))) if bpm > 0.0 => {
+                format!("Match · {:.0} · {}", bpm, k.label(self.camelot))
+            }
+            (true, Some((bpm, None))) if bpm > 0.0 => format!("Match · {:.0} BPM", bpm),
+            (true, Some((_, Some(k)))) => format!("Match · {}", k.label(self.camelot)),
+            _ => "Match Deck".to_string(),
+        };
+        ui.set_match_deck_label(match_label.into());
         let editing = f.editing.as_deref().and_then(|id| f.field(id));
         let (shown_choices, more) = f.shown_choices();
         ui.set_more(more as i32);

@@ -67,6 +67,10 @@ export global FilterUi {
     in-out property <bool> shown: true;
     // Some chip narrows the list.
     in property <bool> any-active;
+    // One-click "Match Deck": follows BOTH BPM (±6%) and harmonic Key of the playing deck.
+    in property <bool> match-deck-on;
+    in property <string> match-deck-label: "Match Deck";
+    callback toggle-match-deck();
     in property <[FilterChip]> chips;
     // Fields not on the bar, for "+": names and ids.
     in property <[string]> addable;

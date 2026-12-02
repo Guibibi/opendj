@@ -87,6 +87,8 @@ const STORAGE_TAB: usize = 5;
 /// Import tab so the DJ sees what's coming.
 const COMING_IMPORTS: [(&str, &str); 1] = [("Serato DJ", "Tracks, cues, loops and crates.")];
 const ANALYSIS: i32 = 7;
+/// Settings › Analysis (includes Stems settings), for opening it from elsewhere.
+pub const ANALYSIS_PAGE: i32 = ANALYSIS;
 /// Where music comes from: the rail's sources, their sign-ins, download
 /// folders and the cache they share.
 const SOURCES: i32 = 8;
@@ -1713,7 +1715,7 @@ impl Prefs {
                     ),
                     PrefItem {
                         choices: strings(&["Dot", "Strip", "Tint", "Off"]),
-                        chosen: settings::track_color().unwrap_or(0) as i32,
+                        chosen: settings::track_color().unwrap_or(2) as i32,
                         ..item("track_color", TRACK_COLOR, "Track color", "")
                     },
                     PrefItem {

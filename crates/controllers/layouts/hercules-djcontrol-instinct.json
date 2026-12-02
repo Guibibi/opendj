@@ -1,0 +1,69 @@
+{
+ "file": "Hercules DJ Control Instinct.midi.xml",
+ "width": 1600,
+ "height": 1120,
+ "panels": [
+  [0, 12, 556, 1096, 22],
+  [1044, 12, 556, 1096, 22],
+  [556, 12, 488, 1024, 0]
+ ],
+ "controls": [
+  {"id": "l-tempo", "label": "PITCH", "kind": "fader", "round": false, "x": 118, "y": 136, "w": 68, "h": 114, "midi": ["B0 34"]},
+  {"id": "l-pitch-minus", "label": "PITCH −", "kind": "button", "round": false, "x": 44, "y": 278, "w": 94, "h": 48, "midi": ["90 11"]},
+  {"id": "l-pitch-plus", "label": "PITCH +", "kind": "button", "round": false, "x": 166, "y": 278, "w": 94, "h": 48, "midi": ["90 12"]},
+  {"id": "l-sync", "label": "SYNC", "kind": "button", "round": false, "x": 104, "y": 368, "w": 96, "h": 48, "midi": ["90 17"]},
+
+  {"id": "l-pad1", "label": "PAD 1", "kind": "pad", "round": false, "x": 294, "y": 146, "w": 102, "h": 64, "midi": ["Loop|90 09", "FX|90 01", "Sample|90 05", "Hot Cue|90 0D"]},
+  {"id": "l-pad2", "label": "PAD 2", "kind": "pad", "round": false, "x": 420, "y": 146, "w": 102, "h": 64, "midi": ["Loop|90 0A", "FX|90 02", "Sample|90 06", "Hot Cue|90 0E"]},
+  {"id": "l-pad3", "label": "PAD 3", "kind": "pad", "round": false, "x": 294, "y": 234, "w": 102, "h": 64, "midi": ["Loop|90 0B", "FX|90 03", "Sample|90 07", "Hot Cue|90 0F"]},
+  {"id": "l-pad4", "label": "PAD 4", "kind": "pad", "round": false, "x": 420, "y": 234, "w": 102, "h": 64, "midi": ["Loop|90 0C", "FX|90 04", "Sample|90 08", "Hot Cue|90 10"]},
+  {"id": "l-rew", "label": "REW <<", "kind": "button", "round": false, "x": 294, "y": 368, "w": 102, "h": 48, "midi": ["90 13"]},
+  {"id": "l-ffwd", "label": "FFWD >>", "kind": "button", "round": false, "x": 420, "y": 368, "w": 102, "h": 48, "midi": ["90 14"]},
+
+  {"id": "l-jog", "label": "JOG WHEEL A", "kind": "jog", "round": true, "x": 68, "y": 472, "w": 420, "h": 420, "midi": ["Touch|90 1A", "Top|B0 32", "Edge|B0 30"]},
+  {"id": "l-cue", "label": "CUE", "kind": "button", "round": false, "x": 52, "y": 966, "w": 124, "h": 72, "midi": ["90 15"]},
+  {"id": "l-play", "label": "PLAY/PAUSE", "kind": "button", "round": false, "x": 214, "y": 966, "w": 124, "h": 72, "midi": ["90 16"]},
+
+  {"id": "l-hi", "label": "TREBLE A", "kind": "knob", "round": true, "x": 578, "y": 64, "w": 88, "h": 88, "midi": ["B0 37"]},
+  {"id": "l-mid", "label": "MID A", "kind": "knob", "round": true, "x": 578, "y": 204, "w": 88, "h": 88, "midi": ["B0 38"]},
+  {"id": "l-low", "label": "BASS A", "kind": "knob", "round": true, "x": 578, "y": 344, "w": 88, "h": 88, "midi": ["B0 39"]},
+
+  {"id": "r-hi", "label": "TREBLE B", "kind": "knob", "round": true, "x": 934, "y": 64, "w": 88, "h": 88, "midi": ["B0 3C"]},
+  {"id": "r-mid", "label": "MID B", "kind": "knob", "round": true, "x": 934, "y": 204, "w": 88, "h": 88, "midi": ["B0 3D"]},
+  {"id": "r-low", "label": "BASS B", "kind": "knob", "round": true, "x": 934, "y": 344, "w": 88, "h": 88, "midi": ["B0 3E"]},
+
+  {"id": "phones-down", "label": "PHONES −", "kind": "button", "round": false, "x": 702, "y": 74, "w": 72, "h": 46, "midi": ["90 40"]},
+  {"id": "phones-up", "label": "PHONES +", "kind": "button", "round": false, "x": 826, "y": 74, "w": 72, "h": 46, "midi": ["90 41"]},
+  {"id": "vinyl", "label": "VINYL", "kind": "button", "round": false, "x": 702, "y": 150, "w": 84, "h": 46, "midi": ["90 35"]},
+  {"id": "mode", "label": "MODE", "kind": "button", "round": false, "x": 814, "y": 150, "w": 84, "h": 46, "midi": []},
+  {"id": "browse-up", "label": "UP", "kind": "button", "round": false, "x": 758, "y": 238, "w": 84, "h": 44, "midi": ["90 36"]},
+  {"id": "folder-prev", "label": "FOLDERS", "kind": "button", "round": false, "x": 684, "y": 298, "w": 88, "h": 46, "midi": ["90 39"]},
+  {"id": "folder-next", "label": "FILES", "kind": "button", "round": false, "x": 828, "y": 298, "w": 88, "h": 46, "midi": ["90 38"]},
+  {"id": "browse-down", "label": "DOWN", "kind": "button", "round": false, "x": 758, "y": 360, "w": 84, "h": 44, "midi": ["90 37"]},
+
+  {"id": "l-pfl", "label": "CUE A", "kind": "button", "round": false, "x": 580, "y": 472, "w": 84, "h": 46, "midi": ["90 18"]},
+  {"id": "l-load", "label": "LOAD A", "kind": "button", "round": false, "x": 696, "y": 472, "w": 92, "h": 46, "midi": ["90 19"]},
+  {"id": "r-load", "label": "LOAD B", "kind": "button", "round": false, "x": 812, "y": 472, "w": 92, "h": 46, "midi": ["90 33"]},
+  {"id": "r-pfl", "label": "CUE B", "kind": "button", "round": false, "x": 936, "y": 472, "w": 84, "h": 46, "midi": ["90 32"]},
+
+  {"id": "l-vol", "label": "VOLUME A", "kind": "fader", "round": false, "x": 584, "y": 560, "w": 76, "h": 270, "midi": ["B0 36"]},
+  {"id": "r-vol", "label": "VOLUME B", "kind": "fader", "round": false, "x": 940, "y": 560, "w": 76, "h": 270, "midi": ["B0 3B"]},
+  {"id": "xfader", "label": "CROSSFADER", "kind": "fader", "round": false, "x": 670, "y": 892, "w": 260, "h": 86, "midi": ["B0 3A"]},
+
+  {"id": "r-pad1", "label": "PAD 1", "kind": "pad", "round": false, "x": 1078, "y": 146, "w": 102, "h": 64, "midi": ["Loop|90 23", "FX|90 1B", "Sample|90 1F", "Hot Cue|90 27"]},
+  {"id": "r-pad2", "label": "PAD 2", "kind": "pad", "round": false, "x": 1204, "y": 146, "w": 102, "h": 64, "midi": ["Loop|90 24", "FX|90 1C", "Sample|90 20", "Hot Cue|90 28"]},
+  {"id": "r-pad3", "label": "PAD 3", "kind": "pad", "round": false, "x": 1078, "y": 234, "w": 102, "h": 64, "midi": ["Loop|90 25", "FX|90 1D", "Sample|90 21", "Hot Cue|90 29"]},
+  {"id": "r-pad4", "label": "PAD 4", "kind": "pad", "round": false, "x": 1204, "y": 234, "w": 102, "h": 64, "midi": ["Loop|90 26", "FX|90 1E", "Sample|90 22", "Hot Cue|90 2A"]},
+  {"id": "r-rew", "label": "REW <<", "kind": "button", "round": false, "x": 1078, "y": 368, "w": 102, "h": 48, "midi": ["90 2D"]},
+  {"id": "r-ffwd", "label": "FFWD >>", "kind": "button", "round": false, "x": 1204, "y": 368, "w": 102, "h": 48, "midi": ["90 2E"]},
+
+  {"id": "r-tempo", "label": "PITCH", "kind": "fader", "round": false, "x": 1414, "y": 136, "w": 68, "h": 114, "midi": ["B0 35"]},
+  {"id": "r-pitch-minus", "label": "PITCH −", "kind": "button", "round": false, "x": 1340, "y": 278, "w": 94, "h": 48, "midi": ["90 2B"]},
+  {"id": "r-pitch-plus", "label": "PITCH +", "kind": "button", "round": false, "x": 1462, "y": 278, "w": 94, "h": 48, "midi": ["90 2C"]},
+  {"id": "r-sync", "label": "SYNC", "kind": "button", "round": false, "x": 1400, "y": 368, "w": 96, "h": 48, "midi": ["90 31"]},
+
+  {"id": "r-jog", "label": "JOG WHEEL B", "kind": "jog", "round": true, "x": 1112, "y": 472, "w": 420, "h": 420, "midi": ["Touch|90 34", "Top|B0 33", "Edge|B0 31"]},
+  {"id": "r-cue", "label": "CUE", "kind": "button", "round": false, "x": 1262, "y": 966, "w": 124, "h": 72, "midi": ["90 2F"]},
+  {"id": "r-play", "label": "PLAY/PAUSE", "kind": "button", "round": false, "x": 1424, "y": 966, "w": 124, "h": 72, "midi": ["90 30"]}
+ ]
+}

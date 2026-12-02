@@ -935,7 +935,7 @@ impl Browser {
                 b.columns_changed();
             })
         });
-        ui.set_color_mode(settings::track_color().unwrap_or(0) as i32);
+        ui.set_color_mode(settings::track_color().unwrap_or(2) as i32);
         b.borrow().refresh_column_ui();
     }
 

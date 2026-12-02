@@ -553,6 +553,10 @@ export global LibraryEdit {
     // Prepares high-quality stems for the rows `first` to `last`, one
     // track after another in the background.
     callback prepare-hq-stems(first: int, last: int);
+    // Fetches online metadata, cover art, and any missing analysis for rows `first`..=`last`.
+    callback fetch-info(first: int, last: int);
+    // Auto-places beat-snapped Intro / Breakdown / Drop / Mix Out hot cues on pads 1–4.
+    callback auto-hotcues(first: int, last: int);
     // The sidebar switched between the library and the history.
     callback show-history(history: bool);
     // A search can be saved as a smart list (the collection is the saved library).
@@ -1316,6 +1320,7 @@ component MenuIcon inherits Path {
         : icon == "fix" ? "M 3 8.5 L 6.5 12 L 13 4.5"
         : icon == "link" ? "M 7 9 L 9 7 M 5.5 7.5 L 3.8 9.2 A 2.2 2.2 0 0 0 6.8 12.2 L 8.5 10.5 M 10.5 8.5 L 12.2 6.8 A 2.2 2.2 0 0 0 9.2 3.8 L 7.5 5.5"
         : icon == "chevron" ? "M 6 4 L 10 8 L 6 12"
+        : icon == "cue" ? "M 4 2.5 L 12 2.5 L 12 14 L 8 10.8 L 4 14 Z"
         : "";
 }
 
@@ -2133,13 +2138,31 @@ component TrackMenu inherits PopupWindow {
                 }
             }
             MenuSeparator {}
-            // Analysis, and the stores.
+            // Analysis, metadata lookup, hot cues, and the stores.
             MenuLine {
                 icon: "analyze";
                 text: count > 1 ? "Analyze " + count + " Tracks" : "Analyze Track";
                 entered => { panel = 0; }
                 clicked => {
                     LibraryEdit.analyze(track-row, track-last);
+                    root.close();
+                }
+            }
+            MenuLine {
+                icon: "info";
+                text: count > 1 ? "Fetch Info & Art (" + count + " Tracks)" : "Fetch Info & Cover Art";
+                entered => { panel = 0; }
+                clicked => {
+                    LibraryEdit.fetch-info(track-row, track-last);
+                    root.close();
+                }
+            }
+            MenuLine {
+                icon: "cue";
+                text: count > 1 ? "Auto-set Hot Cues (" + count + ")" : "Auto-set Hot Cues";
+                entered => { panel = 0; }
+                clicked => {
+                    LibraryEdit.auto-hotcues(track-row, track-last);
                     root.close();
                 }
             }
@@ -5853,6 +5876,31 @@ component TrackList inherits Rectangle {
                         }
                     }
                 }
+                // One-click "Match Deck": narrows the track list to tracks
+                // compatible with the playing deck's BPM and Camelot key.
+                if !results: VerticalLayout {
+                    alignment: center;
+                    Rectangle {
+                        height: 28px;
+                        width: md-label.preferred-width + 22px;
+                        border-radius: 14px;
+                        border-width: 1.5px;
+                        background: FilterUi.match-deck-on ? Theme.accent.transparentize(0.76) : md-ta.has-hover ? Theme.n-ffffff14 : transparent;
+                        border-color: FilterUi.match-deck-on ? Theme.accent : (md-ta.has-hover ? Theme.text-dim : Theme.border);
+                        md-label := Text {
+                            text: FilterUi.match-deck-label;
+                            color: FilterUi.match-deck-on ? Theme.lilac-text : md-ta.has-hover ? Theme.text : Theme.text-dim;
+                            font-size: 12px;
+                            font-weight: 600;
+                            vertical-alignment: center;
+                            horizontal-alignment: center;
+                        }
+                        md-ta := TouchArea {
+                            mouse-cursor: pointer;
+                            clicked => { FilterUi.toggle-match-deck(); }
+                        }
+                    }
+                }
                 // Filter: shows or hides the filter bar; lit while the list
                 // is narrowed by a search or a filter.
                 VerticalLayout {
@@ -5972,8 +6020,8 @@ component TrackList inherits Rectangle {
                 height: row-height;
                 property <bool> selected: LibraryEdit.picks[i];
                 border-radius: 4px;
-                // Rows alternate darker and lighter.
-                background: selected ? (focused ? Theme.selection : Theme.selection-idle) : rta.has-hover ? Theme.n-2a2a2e : r.has-color && ColumnUi.color-mode == 2 ? (mod(i, 2) == 1 ? Theme.row-alt : Theme.row).mix(r.color, 0.86) : mod(i, 2) == 1 ? Theme.row-alt : Theme.row;
+                // Rows alternate darker and lighter; Row tint (color-mode 2) washes the whole row cleanly.
+                background: selected ? (focused ? Theme.selection : Theme.selection-idle) : rta.has-hover ? (r.has-color && ColumnUi.color-mode == 2 ? Theme.n-2a2a2e.mix(r.color, 0.72) : Theme.n-2a2a2e) : r.has-color && ColumnUi.color-mode == 2 ? (mod(i, 2) == 1 ? Theme.row-alt : Theme.row).mix(r.color, 0.72) : mod(i, 2) == 1 ? Theme.row-alt : Theme.row;
                 DragArea {
                     // Picked rows go together (the browser knows which); any
                     // other row goes alone.
@@ -6037,10 +6085,10 @@ component TrackList inherits Rectangle {
                     height: 1px;
                     background: Theme.lilac.transparentize(0.5);
                 }
-                if r.has-color && ColumnUi.color-mode == 1: Rectangle {
+                if r.has-color && (ColumnUi.color-mode == 1 || ColumnUi.color-mode == 2): Rectangle {
                     x: 0px;
                     width: 3px;
-                    height: parent.height - 8px;
+                    height: parent.height - 6px;
                     border-radius: 1.5px;
                     background: r.color;
                 }
