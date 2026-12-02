@@ -33,12 +33,14 @@ thread_local! {
     static MENU: RefCell<Vec<String>> = RefCell::default();
 }
 
-/// The external sources the menu offers: those set up or already in the
-/// rail, so the menu doesn't fill with every service openDJ knows.
-fn offered(external: &[String], ready: &[String], shown: &[String]) -> Vec<String> {
+/// The external sources the menu offers: those switched on in Settings ›
+/// Sources (the same In rail switch), plus any the menu already lists, so
+/// one switched off from the menu stays put until it closes. The rest are
+/// under "More sources…".
+fn offered(external: &[String], listed: &[String], shown: &[String]) -> Vec<String> {
     external
         .iter()
-        .filter(|n| ready.contains(n) || shown.contains(n))
+        .filter(|n| listed.contains(n) || shown.contains(n))
         .cloned()
         .collect()
 }
@@ -101,7 +103,9 @@ fn moved(order: &mut (Vec<String>, Vec<String>), name: &str, steps: i32) {
     }
 }
 
-fn publish(app: &AppWindow) {
+/// Sends the order to the UI. `fresh` (the menu opening) lists the external
+/// sources in the rail now; otherwise the menu keeps the ones it lists.
+fn publish(app: &AppWindow, fresh: bool) {
     let names = super::all_source_names();
     let index = |list: &[String]| -> Vec<i32> {
         list.iter()
@@ -124,7 +128,12 @@ fn publish(app: &AppWindow) {
         .filter(|&(i, _)| shown_flags.row_data(i).unwrap_or(false))
         .map(|(_, n)| n.clone())
         .collect();
-    let menu = ORDER.with(|o| offered(&o.borrow().1, &super::set_up_sources(), &shown));
+    let listed = if fresh {
+        Vec::new()
+    } else {
+        MENU.with(|m| m.borrow().clone())
+    };
+    let menu = ORDER.with(|o| offered(&o.borrow().1, &listed, &shown));
     let menu_external = index(&menu);
     MENU.with(|m| *m.borrow_mut() = menu);
     let ui = app.global::<RailOrder>();
@@ -199,13 +208,13 @@ pub(super) fn install(app: &AppWindow) {
         .collect();
     let saved = crate::settings::rail_order().unwrap_or_default();
     ORDER.with(|o| *o.borrow_mut() = sections(&saved, &addons));
-    publish(app);
+    publish(app, true);
     // Sign-ins and settings change while the app runs: the menu looks
     // again each time it opens.
     let weak = app.as_weak();
     app.global::<RailOrder>().on_refresh(move || {
         if let Some(app) = weak.upgrade() {
-            publish(&app);
+            publish(&app, true);
         }
     });
     let weak = app.as_weak();
@@ -242,7 +251,7 @@ pub(super) fn install(app: &AppWindow) {
             o.0.iter().chain(o.1.iter()).cloned().collect::<Vec<_>>()
         });
         crate::settings::set_rail_order(&all);
-        publish(&app);
+        publish(&app, false);
     });
 }
 
@@ -287,10 +296,14 @@ mod tests {
     }
 
     #[test]
-    fn menu_offers_set_up_or_shown_sources_only() {
+    fn menu_offers_sources_switched_on_only() {
         let external = s(&["Spotify", "TIDAL", "SoundCloud", "Plex", "Jellyfin"]);
-        let menu = offered(&external, &s(&["TIDAL", "Plex"]), &s(&["Spotify", "TIDAL"]));
-        assert_eq!(menu, s(&["Spotify", "TIDAL", "Plex"]));
+        // Opening: only what's in the rail, even if others are set up.
+        let menu = offered(&external, &[], &s(&["Spotify", "TIDAL"]));
+        assert_eq!(menu, s(&["Spotify", "TIDAL"]));
+        // TIDAL switched off from the open menu stays listed till it closes.
+        let menu = offered(&external, &menu, &s(&["Spotify"]));
+        assert_eq!(menu, s(&["Spotify", "TIDAL"]));
     }
 
     #[test]
