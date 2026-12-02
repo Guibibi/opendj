@@ -1062,7 +1062,7 @@ component BeatStrip inherits Rectangle {
     property <bool> countdown-bar: count.last-bar || count.bar-in-8 == 8;
     property <bool> drop-hit: count.bar-in-8 == 1 && count.beat == 0 && count.playing;
     property <color> tone: count.phase-tone == 0 ? Theme.phase-tight : count.phase-tone == 1 ? Theme.phase-close : Theme.phase-off;
-    height: guide ? 32px : 14px;
+    height: BeatCounter.phrase-guide ? 32px : 14px;
     VerticalLayout {
         spacing: 3px;
         HorizontalLayout {
@@ -1693,7 +1693,7 @@ export component Header inherits Rectangle {
     // The header's fixed height. A deck that hides the header sets its own
     // height from this, never from preferred-height: that follows the
     // overview image's pixel size, so the header grew with each render.
-    out property <length> fixed-height: compact ? 92px : 108px;
+    out property <length> fixed-height: (compact ? 92px : 108px) + (beat-strip && BeatCounter.phrase-guide ? 18px : 0px);
     height: fixed-height;
     // Cover, title, info and overview share one black box.
     background: Theme.well;
@@ -1927,9 +1927,9 @@ export component Header inherits Rectangle {
             }
             }
             // Right under the phrase colours.
-            // Only while it has something to show: the phase meter, or the
-            // counter, which shows and hides with the phrases.
-            if beat-strip && (BeatCounter.phase-meter || PhraseView.visible): BeatStrip {
+            // Only while it has something to show: the phase meter, the
+            // counter (which shows and hides with the phrases), or the 1-8 guide.
+            if beat-strip && (BeatCounter.phase-meter || PhraseView.visible || BeatCounter.phrase-guide): BeatStrip {
                 count: BeatCounter.decks[deck];
                 tint: tint;
                 mirrored: mirrored;

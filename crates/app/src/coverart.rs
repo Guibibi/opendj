@@ -293,17 +293,28 @@ fn cover_art_archive(w: &Wanted) -> Vec<String> {
     if title.is_empty() {
         return Vec::new();
     }
-    let mut query = format!("release:\"{}\"", lucene(title));
-    if !w.artist.trim().is_empty() {
-        query += &format!(" AND artist:\"{}\"", lucene(w.artist.trim()));
+    let query_with = |artist: &str| {
+        let mut query = format!("release:\"{}\"", lucene(title));
+        if !artist.trim().is_empty() {
+            query += &format!(" AND artist:\"{}\"", lucene(artist.trim()));
+        }
+        let url = format!(
+            "https://musicbrainz.org/ws/2/release/?fmt=json&limit=10&query={}",
+            encode(&query)
+        );
+        get_json(&url, None)
+            .map(|v| cover_art_archive_urls(&v))
+            .unwrap_or_default()
+    };
+    let urls = query_with(&w.artist);
+    if !urls.is_empty() {
+        return urls;
     }
-    let url = format!(
-        "https://musicbrainz.org/ws/2/release/?fmt=json&limit=10&query={}",
-        encode(&query)
-    );
-    get_json(&url, None)
-        .map(|v| cover_art_archive_urls(&v))
-        .unwrap_or_default()
+    let lead = crate::lookup::primary_artist(&w.artist);
+    if !lead.is_empty() && lead != w.artist.trim() {
+        return query_with(&lead);
+    }
+    Vec::new()
 }
 
 /// One cover per release group (an album's editions share theirs), best
@@ -327,22 +338,47 @@ fn cover_art_archive_urls(v: &Value) -> Vec<String> {
 }
 
 fn itunes(w: &Wanted) -> Vec<String> {
-    let term = format!("{} {}", w.artist.trim(), release(w));
-    if term.trim().is_empty() {
-        return Vec::new();
-    }
-    let entity = if w.album.trim().is_empty() {
-        "song"
-    } else {
-        "album"
+    let query = |entity: &str, term: &str| -> Vec<String> {
+        let t = term.trim();
+        if t.is_empty() {
+            return Vec::new();
+        }
+        let url = format!(
+            "https://itunes.apple.com/search?media=music&entity={entity}&limit={PER_SOURCE}&term={}",
+            encode(t)
+        );
+        get_json(&url, None)
+            .map(|v| itunes_urls(&v))
+            .unwrap_or_default()
     };
-    let url = format!(
-        "https://itunes.apple.com/search?media=music&entity={entity}&limit={PER_SOURCE}&term={}",
-        encode(term.trim())
-    );
-    get_json(&url, None)
-        .map(|v| itunes_urls(&v))
-        .unwrap_or_default()
+    let artist = w.artist.trim();
+    let album = w.album.trim();
+    let clean_title = crate::lookup::search_title(&w.title);
+    let title = if clean_title.is_empty() {
+        w.title.trim()
+    } else {
+        clean_title.as_str()
+    };
+    if !album.is_empty() {
+        let urls = query("album", &format!("{artist} {album}"));
+        if !urls.is_empty() {
+            return urls;
+        }
+    }
+    if !title.is_empty() {
+        let urls = query("song", &format!("{artist} {title}"));
+        if !urls.is_empty() {
+            return urls;
+        }
+        let lead = crate::lookup::primary_artist(artist);
+        if !lead.is_empty() && lead != artist {
+            let urls = query("song", &format!("{lead} {title}"));
+            if !urls.is_empty() {
+                return urls;
+            }
+        }
+    }
+    Vec::new()
 }
 
 /// The artwork links, asked for at 1200 pixels instead of 100.

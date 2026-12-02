@@ -131,6 +131,8 @@ static MUSICBRAINZ: Paced = Paced::new(1100);
 static ACOUSTID: Paced = Paced::new(340);
 /// Discogs allows 60 a minute with a token.
 static DISCOGS: Paced = Paced::new(1000);
+/// iTunes Search API (~20 requests a minute, gentle pacing).
+static ITUNES: Paced = Paced::new(350);
 
 impl Paced {
     const fn new(ms: u64) -> Self {
@@ -215,6 +217,7 @@ fn by_name(q: &Query) -> Result<Found, Miss> {
         return Err(Miss::NotFound);
     }
     let (bare_artist, bare_title) = (search_artist(artist), search_title(title));
+    let lead_artist = primary_artist(&bare_artist);
     let phrase =
         |t: &str, a: &str| format!("recording:\"{}\" AND artist:\"{}\"", lucene(t), lucene(a));
     let mut queries = vec![phrase(title, artist)];
@@ -227,6 +230,9 @@ fn by_name(q: &Query) -> Result<Found, Miss> {
             words(&bare_title),
             words(&bare_artist)
         ));
+    }
+    if !bare_title.is_empty() && !lead_artist.is_empty() && lead_artist != bare_artist {
+        queries.push(phrase(&bare_title, &lead_artist));
     }
     let mut best: Option<Found> = None;
     let mut reached = false;
@@ -253,23 +259,140 @@ fn by_name(q: &Query) -> Result<Found, Miss> {
             break;
         }
     }
-    let Some(mut found) = best.filter(|f| f.score >= AT_LEAST) else {
-        return Err(if reached {
+    if let Some(mut found) = best.filter(|f| f.score >= AT_LEAST) {
+        // Search results carry no genres: the recording itself does.
+        if !found.recording_id.is_empty() {
+            if let Ok(full) = recording_by_id(&found.recording_id) {
+                found.genre = full.genre;
+            }
+        }
+        if q.by_file_name {
+            found.source = "MusicBrainz, by file name";
+        }
+        return Ok(found);
+    }
+    // Fall back to iTunes Search when MusicBrainz misses (common for newer EDM,
+    // indie, and NCS releases or multi-artist collabs).
+    match by_itunes(q, &bare_artist, &bare_title, &lead_artist) {
+        Ok(found) => Ok(found),
+        Err(Miss::NotFound) => Err(Miss::NotFound),
+        Err(Miss::Unreachable) => Err(if reached {
             Miss::NotFound
         } else {
             Miss::Unreachable
-        });
-    };
-    // Search results carry no genres: the recording itself does.
-    if !found.recording_id.is_empty() {
-        if let Ok(full) = recording_by_id(&found.recording_id) {
-            found.genre = full.genre;
+        }),
+    }
+}
+
+/// Searches iTunes for a song match when MusicBrainz has no recording.
+fn by_itunes(
+    q: &Query,
+    bare_artist: &str,
+    bare_title: &str,
+    lead_artist: &str,
+) -> Result<Found, Miss> {
+    let mut terms = Vec::new();
+    let full = format!("{bare_artist} {bare_title}").trim().to_string();
+    if !full.is_empty() {
+        terms.push(full);
+    }
+    if !lead_artist.is_empty() && lead_artist != bare_artist {
+        let primary = format!("{lead_artist} {bare_title}").trim().to_string();
+        if !primary.is_empty() && !terms.contains(&primary) {
+            terms.push(primary);
         }
     }
-    if q.by_file_name {
-        found.source = "MusicBrainz, by file name";
+    let mut best: Option<Found> = None;
+    let mut reached = false;
+    for term in terms {
+        let url = format!(
+            "https://itunes.apple.com/search?media=music&entity=song&limit=8&term={}",
+            encode(&term)
+        );
+        let Ok(v) = ITUNES.get(&url, None) else {
+            continue;
+        };
+        reached = true;
+        if let Some(f) = itunes_best(&v, bare_title, bare_artist, q.duration, q.by_file_name) {
+            if best.as_ref().is_none_or(|b| f.score > b.score) {
+                best = Some(f);
+            }
+        }
+        if best.as_ref().is_some_and(|b| b.score >= GOOD_ENOUGH) {
+            break;
+        }
     }
-    Ok(found)
+    best.filter(|f| f.score >= AT_LEAST).ok_or(if reached {
+        Miss::NotFound
+    } else {
+        Miss::Unreachable
+    })
+}
+
+fn itunes_best(
+    v: &Value,
+    bare_title: &str,
+    bare_artist: &str,
+    duration: f64,
+    by_file_name: bool,
+) -> Option<Found> {
+    let mut best: Option<Found> = None;
+    for r in v["results"].as_array()? {
+        let title = r["trackName"].as_str().unwrap_or("").trim();
+        let artist = r["artistName"].as_str().unwrap_or("").trim();
+        if title.is_empty() || artist.is_empty() {
+            continue;
+        }
+        let raw_album = r["collectionName"].as_str().unwrap_or("").trim();
+        let album = raw_album
+            .strip_suffix(" - Single")
+            .or_else(|| raw_album.strip_suffix(" - EP"))
+            .unwrap_or(raw_album)
+            .trim()
+            .to_string();
+        let year = r["releaseDate"]
+            .as_str()
+            .and_then(|d| d.get(..4))
+            .filter(|y| y.chars().all(|c| c.is_ascii_digit()))
+            .unwrap_or("")
+            .to_string();
+        let genre = r["primaryGenreName"]
+            .as_str()
+            .unwrap_or("")
+            .trim()
+            .to_string();
+        let mut f = Found {
+            artist: artist.to_string(),
+            title: title.to_string(),
+            album,
+            year,
+            genre,
+            score: 0.86,
+            source: if by_file_name {
+                "iTunes, by file name"
+            } else {
+                "iTunes"
+            },
+            ..Default::default()
+        };
+        if !agrees(&f, bare_title, bare_artist) {
+            continue;
+        }
+        if duration > 0.0 {
+            if let Some(ms) = r["trackTimeMillis"].as_f64() {
+                let diff = (ms / 1000.0 - duration).abs();
+                if diff <= 4.0 {
+                    f.score = 0.93;
+                } else if diff > 15.0 {
+                    f.score = 0.72;
+                }
+            }
+        }
+        if best.as_ref().is_none_or(|b| f.score > b.score) {
+            best = Some(f);
+        }
+    }
+    best
 }
 
 /// A title as MusicBrainz is likely to have it: without parts in
@@ -303,6 +426,19 @@ pub fn search_artist(artist: &str) -> String {
         .join(" ")
 }
 
+/// First billed artist in a multi-artist credit ("A, B & C" -> "A"),
+/// used as a fallback when searching the full collaboration string misses.
+pub fn primary_artist(artist: &str) -> String {
+    let clean = search_artist(artist);
+    let lower = clean.to_lowercase();
+    let cut = [", ", " & ", " x ", " vs. ", " vs ", " with ", " / "]
+        .iter()
+        .filter_map(|sep| lower.find(sep))
+        .min()
+        .unwrap_or(clean.len());
+    clean.get(..cut).unwrap_or(&clean).trim().to_string()
+}
+
 /// Text up to a " feat.", " ft." or " featuring".
 fn cut_guest(s: &str) -> String {
     let lower = s.to_lowercase();
@@ -317,7 +453,7 @@ fn cut_guest(s: &str) -> String {
 
 /// Whether a match's title and artist are the ones searched for, ignoring
 /// case, punctuation and bracketed parts; one may hold the other ("Bonobo"
-/// in "Bonobo & X").
+/// in "Bonobo & X", or "Avi Snow & Sync" vs "Avi Snow, Sync & Marky Style").
 fn agrees(f: &Found, title: &str, artist: &str) -> bool {
     let key = |s: &str| -> String {
         s.chars()
@@ -327,7 +463,11 @@ fn agrees(f: &Found, title: &str, artist: &str) -> bool {
     };
     let alike =
         |a: String, b: String| !a.is_empty() && !b.is_empty() && (a.contains(&b) || b.contains(&a));
-    alike(key(&search_title(&f.title)), key(title)) && alike(key(&f.artist), key(artist))
+    let title_ok = alike(key(&search_title(&f.title)), key(title));
+    let artist_ok = alike(key(&f.artist), key(artist))
+        || alike(key(&f.artist), key(&primary_artist(artist)))
+        || alike(key(&primary_artist(&f.artist)), key(&primary_artist(artist)));
+    title_ok && artist_ok
 }
 
 /// Words for a Lucene query, each escaped, in any order.
@@ -661,5 +801,23 @@ mod tests {
         };
         assert!(agrees(&f, "kerala", "Bonobo"));
         assert!(!agrees(&f, "Cirrus", "Bonobo"));
+        assert_eq!(primary_artist("Avi Snow, Sync & Marky Style"), "Avi Snow");
+        assert_eq!(primary_artist("Chikaya & nuphory"), "Chikaya");
+        let ncs = json!({
+            "results": [{
+                "trackName": "Alright (feat. Marky Style)",
+                "artistName": "Avi Snow & Sync",
+                "collectionName": "Alright (feat. Marky Style) - Single",
+                "releaseDate": "2024-01-12T12:00:00Z",
+                "primaryGenreName": "Dance",
+                "trackTimeMillis": 195000
+            }]
+        });
+        let matched = itunes_best(&ncs, "Alright", "Avi Snow, Sync & Marky Style", 195.0, true).unwrap();
+        assert_eq!(matched.artist, "Avi Snow & Sync");
+        assert_eq!(matched.album, "Alright (feat. Marky Style)");
+        assert_eq!(matched.year, "2024");
+        assert_eq!(matched.genre, "Dance");
+        assert!(matched.score >= GOOD_ENOUGH);
     }
 }

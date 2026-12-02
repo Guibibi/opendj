@@ -1829,7 +1829,8 @@ export component AppWindow inherits Window {
     // Everything else down the window but the library, which is as tall as
     // this layout makes it whatever the waveforms' height: the top bar, the
     // decks, the FX bar and the footer, with the lines between.
-    property <length> deck-rows: layout == 0 ? LiteUi.deck-height + 1px + LiteUi.bar-height
+    property <length> phrase-guide-extra: layout == 0 && BeatCounter.phrase-guide ? 18px : 0px;
+    property <length> deck-rows: layout == 0 ? LiteUi.deck-height + 1px + LiteUi.bar-height + phrase-guide-extra
         : lite ? lite-row + (PadsUi.visible ? 1px + LiteUi.bar-height : 0px)
         : four ? (four-pads ? 330px : 247px) + 1px + 48px
         : prep ? 280px : 0px;
@@ -2512,9 +2513,10 @@ export component AppWindow inherits Window {
                 // sizes the renderer reads stay valid) for the compact row below.
                 HorizontalLayout {
                     spacing: 1px;
-                    // As tall as 2-Deck Basic with its pad bar, so switching between
-                    // them leaves the library where it is.
-                    height: library-expanded || layout != 0 ? 0px : LiteUi.deck-height + 1px + LiteUi.bar-height;
+                    // As tall as 2-Deck Basic with its pad bar (plus 18px when the
+                    // 1-8 Phrase Countdown Guide is shown, so the overview keeps
+                    // its full height for the colored section phrase bar).
+                    height: library-expanded || layout != 0 ? 0px : LiteUi.deck-height + 1px + LiteUi.bar-height + phrase-guide-extra;
                     visible: !library-expanded && layout == 0;
                     // The decks share the room equally whatever they show: sized by
                     // their contents, a changing time or title would nudge the

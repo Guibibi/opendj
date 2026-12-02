@@ -1522,9 +1522,13 @@ impl Browser {
             Err(Miss::NotFound) => (None, "Not found online.".to_string()),
             Err(Miss::Unreachable) => {
                 ui.set_status(
-                    "Couldn't reach MusicBrainz. Check the connection and try again.".into(),
+                    "Couldn't reach MusicBrainz or iTunes. Check the connection and try again."
+                        .into(),
                 );
                 ui.set_status_ok(false);
+                if self.info.auto_fetch_cover {
+                    self.find_covers();
+                }
                 return;
             }
         };
@@ -1646,6 +1650,14 @@ impl Browser {
                     }
                 } else if !self.info.found.is_empty() {
                     ui.set_cover_open(true);
+                } else if !ui.get_has_cover() {
+                    let prev_status = ui.get_status();
+                    let next = if prev_status.is_empty() {
+                        "No cover art found online.".to_string()
+                    } else {
+                        format!("{prev_status} No cover art found online.")
+                    };
+                    ui.set_status(next.into());
                 }
             }
         }
