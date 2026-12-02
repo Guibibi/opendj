@@ -52,7 +52,7 @@ jobs:
         if: runner.os == 'Linux'
         run: |
           sudo apt-get update
-          sudo apt-get install -y libfontconfig-dev libxkbcommon-dev libasound2-dev mesa-vulkan-drivers cmake libclang-dev
+          sudo apt-get install -y libfontconfig-dev libxkbcommon-dev libasound2-dev libudev-dev libpipewire-0.3-dev libspa-0.2-dev libdbus-1-dev mesa-vulkan-drivers cmake libclang-dev
       - uses: dtolnay/rust-toolchain@stable
       - uses: Swatinem/rust-cache@v2
       - run: cargo build --release -p stem-bench

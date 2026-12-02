@@ -398,7 +398,8 @@ jobs:
             debian:12 bash -euc '
               apt-get update
               apt-get install -y --no-install-recommends build-essential pkg-config curl ca-certificates git \
-                libfontconfig-dev libxkbcommon-dev libasound2-dev libudev-dev cmake libclang-dev
+                libfontconfig-dev libxkbcommon-dev libasound2-dev libudev-dev cmake libclang-dev \
+                libpipewire-0.3-dev libspa-0.2-dev libdbus-1-dev
               curl -fsSL https://sh.rustup.rs | sh -s -- -y --profile minimal --default-toolchain stable
               . "$CARGO_HOME/env"
               cargo build --release -p opendj -p opendj-plugin-host -p opendj-studio --features opendj/pd,opendj-plugin-host/pd

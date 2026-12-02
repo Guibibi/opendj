@@ -68,7 +68,7 @@ jobs:
         # libclang build Ableton Link.
         run: |
           sudo apt-get update
-          sudo apt-get install -y libfontconfig-dev libxkbcommon-dev libasound2-dev libudev-dev mesa-vulkan-drivers cmake libclang-dev
+          sudo apt-get install -y libfontconfig-dev libxkbcommon-dev libasound2-dev libudev-dev libpipewire-0.3-dev libspa-0.2-dev libdbus-1-dev mesa-vulkan-drivers cmake libclang-dev
       - name: Add swap
         # Building the app's tests needs about 16.5 GB, more than the
         # runner's 16 GB (its Slint UI is one generated module of over
@@ -195,6 +195,39 @@ jobs:
       - uses: EmbarkStudios/cargo-deny-action@v2
         with:
           command: check advisories licenses sources
+
+  pipewire:
+    # openDJ's audio through PipeWire on the oldest PipeWire it supports:
+    # Debian 12's (0.3.65), the distro release builds compile on. A null
+    # sink stands in for a sound card (crates/engine/tests/pipewire.rs).
+    needs: changes
+    if: needs.changes.outputs.code == 'true' && github.event_name != 'merge_group'
+    runs-on: ubuntu-24.04
+    container: debian:12
+    steps:
+      - run: |
+          apt-get update
+          apt-get install -y --no-install-recommends build-essential pkg-config curl ca-certificates git \
+            libfontconfig-dev libxkbcommon-dev libasound2-dev libudev-dev cmake libclang-dev \
+            libpipewire-0.3-dev libspa-0.2-dev libdbus-1-dev pipewire pipewire-bin wireplumber dbus-user-session
+      - uses: actions/checkout@v7
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+        with:
+          save-if: ${{ github.ref == 'refs/heads/main' }}
+      - run: cargo test -p opendj-engine --test pipewire --no-run
+      - name: Play through a PipeWire null sink
+        run: |
+          export XDG_RUNTIME_DIR=/tmp/xdg-run
+          mkdir -m 700 -p "$XDG_RUNTIME_DIR"
+          dbus-run-session -- sh -euc '
+            pipewire & sleep 1
+            wireplumber & sleep 2
+            pw-cli create-node adapter "{ factory.name=support.null-audio-sink node.name=opendj-smoke node.description=\"openDJ smoke sink\" media.class=Audio/Sink audio.channels=2 audio.position=[FL FR] object.linger=true }"
+            sleep 1
+            pipewire --version
+            cargo test -p opendj-engine --test pipewire -- --ignored --nocapture
+          '
 
   macos-app:
     # Builds an unsigned openDJ.app for Apple Silicon and attaches it to the run,

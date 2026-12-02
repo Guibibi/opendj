@@ -18,6 +18,11 @@ finish-args:
   # Audio through PipeWire/PulseAudio. --device=all below also lets ALSA
   # open sound cards directly for low latency, as the Mixxx Flatpak does.
   - --socket=pulseaudio
+  # openDJ's audio: each PipeWire output and input by name, one clock for
+  # all of them.
+  - --filesystem=xdg-run/pipewire-0
+  # Real-time priority for the audio thread, asked of rtkit.
+  - --system-talk-name=org.freedesktop.RealtimeKit1
   # USB DJ controllers: MIDI (ALSA sequencer, /dev/snd) and HID
   # (/dev/hidraw*), and audio interfaces.
   - --device=all

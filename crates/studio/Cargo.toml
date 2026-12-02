@@ -40,8 +40,11 @@ png = "0.18"
 # zenity).
 rfd = { version = "0.17", default-features = false }
 
+# On Linux, PipeWire's own devices when the system runs PipeWire (ALSA
+# otherwise), and real-time priority asked of rtkit over D-Bus, so it works
+# without root or a limits.conf entry.
 [target.'cfg(target_os = "linux")'.dependencies]
-cpal = { version = "0.18", features = ["realtime"] }
+cpal = { version = "0.18", features = ["pipewire", "realtime-dbus"] }
 
 [build-dependencies]
 slint-build = "~1.18"
