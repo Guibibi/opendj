@@ -2,9 +2,9 @@
 
 ## 1. Soulseek add-on
 
-- [ ] 1.1 Readiness: estimated wait from queue and speed, measured speed over advertised, recent failures; results ranked by it; tests
-- [ ] 1.2 Unwanted copies (karaoke, sped up, nightcore, 8D, cover…) rank last unless asked for; remixes stay; tests
-- [ ] 1.3 Sign-out pause: failed transfers while slskd is signed out are held and asked for again from the same user; test with a mock slskd
+- [x] 1.1 Readiness: estimated wait from queue and speed, measured speed over advertised, recent failures; results ranked by it; tests
+- [x] 1.2 Unwanted copies (karaoke, sped up, nightcore, 8D, cover…) rank last unless asked for; remixes stay; tests
+- [x] 1.3 Sign-out pause: failed transfers while slskd is signed out are held and asked for again from the same user; test with a mock slskd
 
 ## 2. Fake lossless
 
