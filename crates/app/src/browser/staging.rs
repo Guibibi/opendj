@@ -358,7 +358,7 @@ impl Browser {
                 eprintln!("can't bring the copies back: {e}");
             }
             self.health_status = format!(
-                "{} back in your collection.",
+                "{} back in your library.",
                 super::health::tracks(undo.restore.len())
             );
             self.reload_library();

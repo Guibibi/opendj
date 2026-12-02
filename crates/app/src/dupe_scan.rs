@@ -1,4 +1,4 @@
-//! Reads the files of Collection Health's copies on a thread of their own:
+//! Reads the files of Library Health's copies on a thread of their own:
 //! each file's size, format and bitrate, and whether copies of one size
 //! are the same file byte for byte. Grouping copies needs both, and doing
 //! it on the UI thread froze the app while a big collection's copies were

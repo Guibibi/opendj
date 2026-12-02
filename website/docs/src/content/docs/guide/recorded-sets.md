@@ -59,6 +59,6 @@ yet, and exporting the set as audio comes later.
 
 **Save Pair Mixes** keeps each transition of the recording that you
 mixed over 4 bars or more (not cuts), between two tracks in your
-collection. The next time Automix plays those two tracks in a row, it
+library. The next time Automix plays those two tracks in a row, it
 mixes them the way you did, from the same points and over the same
 length. Saving again replaces a pair's mix.

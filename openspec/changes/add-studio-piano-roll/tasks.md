@@ -22,4 +22,4 @@
 
 ## 4. Check
 
-- [ ] 4.1 Edit a clip while it plays on macOS: no clicks, notes heard as drawn; save, reopen and compare
+- [x] 4.1 Edit a clip while it plays on macOS: no clicks, notes heard as drawn; save, reopen and compare

@@ -18,7 +18,7 @@ just starting out and for more experienced DJs alike.
 - **Automix** that mixes through a list for you, run from the app or from your phone
 - **Collection** of your music folders with stages (Inbox, In Prep, Play Ready),
   crates, playlists, smart lists, tag groups, batch editing and forgiving search
-- **Collection Health** to find missing files, duplicates and poor tags, and fix them
+- **Library Health** to find missing files, duplicates and poor tags, and fix them
 - **Imports** from rekordbox, VirtualDJ, Traktor and Mixxx, keeping your cues, grids and lists,
   plus M3U8, PLS and XSPF playlist files in and out
 - **Sources**: browse Spotify and other streaming services, play from your own Plex,

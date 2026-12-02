@@ -323,7 +323,7 @@ impl Browser {
     fn want_list(&mut self, index: usize) {
         match self.list_wants(index, true) {
             Some(ListWants::Now(wants)) if wants.is_empty() => {
-                self.wanted_note("Your collection has every track of this list.".into())
+                self.wanted_note("Your library has every track of this list.".into())
             }
             Some(ListWants::Now(wants)) => {
                 let added = self.want(&wants);

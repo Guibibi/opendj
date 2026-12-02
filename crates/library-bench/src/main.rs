@@ -444,7 +444,7 @@ pub fn run(n: usize, dir: &Path) -> Report {
         ),
     );
 
-    // Reading (as Collection Health or a load does) doesn't hold saves up.
+    // Reading (as Library Health or a load does) doesn't hold saves up.
     let path = db_path.clone();
     let reader = std::thread::spawn(move || {
         let db = Library::open(&path).unwrap();

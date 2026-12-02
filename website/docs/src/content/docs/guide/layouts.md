@@ -50,14 +50,14 @@ The menu at the top left of the window switches layouts:
   shows it in lilac, such as **⤵ 32 bars · Cut**.
   Click the artist on the bar, an artist in the search box's results, or
   **Go to Artist** in a track's menu, and their **page** opens over the
-  list: their tracks in your collection, most played first, and their
+  list: their tracks in your library, most played first, and their
   albums, newest first. Click an album (or **Go to Album**) for its page,
   with its tracks in order. **Play** plays the page now, **Shuffle** in a
   random order, and **Mix** in the order that mixes best by key and
   tempo; clicking a track plays it now (on an album, with the rest after
   it). The arrow at the top left goes back; picking a list closes the page.
   Player opens on **Home**: what you played and added lately, your
-  crates and playlists, and mixes made from your collection by genre and
+  crates and playlists, and mixes made from your library by genre and
   decade (each a page of up to 50 tracks in the order that mixes best).
   Crates and mixes show four of their tracks' covers with their name on
   a bar. The

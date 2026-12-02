@@ -189,4 +189,4 @@ openDJ waits whenever LRCLIB asks it to. To pick other lyrics, press
 Only the track's names and length are sent to LRCLIB, and only when you
 press Find or analyze tracks. To keep Analyze from looking lyrics up, turn
 off **Find lyrics when analyzing**; to stop openDJ asking LRCLIB at all,
-turn off **Find lyrics online**. Both are in Settings › Collection › Health.
+turn off **Find lyrics online**. Both are in Settings › Library › Health.

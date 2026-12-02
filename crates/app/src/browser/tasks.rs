@@ -1,5 +1,5 @@
 //! The Background panel: what background work is doing (analysis, HQ
-//! stems, word timing, Collection Health's sound and cover scans), shown as
+//! stems, word timing, Library Health's sound and cover scans), shown as
 //! the footer's ring and the panel it opens, with Pause, Stop and Do next;
 //! and the track list's Stems column.
 
@@ -263,7 +263,7 @@ impl Browser {
                 more: 0,
             });
         }
-        // Collection Health's scans.
+        // Library Health's scans.
         for (task, name, progress) in [
             (Task::SoundCheck, "Sound check", self.sound_scan.progress()),
             (Task::Covers, "Covers", self.cover_scan.progress()),

@@ -70,7 +70,7 @@ const STARTER_SMART_LISTS: [(&str, &str); 4] = [
     ("Never played", "played:0"),
 ];
 
-/// Starter smart lists Collection Health took over: taken out of the tree
+/// Starter smart lists Library Health took over: taken out of the tree
 /// when the DJ left them as they came.
 const RETIRED_SMART_LISTS: [(&str, &str); 2] = [
     ("Duplicates", "is:duplicate"),

@@ -212,7 +212,7 @@ enum Flag {
     Played,
     Cued,
     Prepped,
-    /// A Collection Health check (see [`crate::health`]).
+    /// A Library Health check (see [`crate::health`]).
     Health(crate::health::Check),
 }
 
@@ -258,7 +258,7 @@ pub struct Context<'a> {
     pub deck_track: Option<usize>,
     /// Ids of tracks that are in the library more than once.
     pub duplicates: Option<&'a HashSet<usize>>,
-    /// What Collection Health's checks go by (`is:notmusic` and the like).
+    /// What Library Health's checks go by (`is:notmusic` and the like).
     pub health: Option<&'a crate::health::Facts>,
     /// The crates each track is in, by track id, for `crate:`.
     pub crates: Option<&'a HashMap<usize, Vec<String>>>,

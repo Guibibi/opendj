@@ -69,7 +69,7 @@ impl Plugin for Navidrome {
                 "Your own music server",
                 "Navidrome, or any server that speaks the Subsonic API (Gonic, Airsonic, \
                  Ampache, LMS, Funkwhale). Searches open its albums, artists and playlists, and \
-                 downloads bring the original files into your collection.",
+                 downloads bring the original files into your library.",
             ),
             Setting::new(
                 "server",

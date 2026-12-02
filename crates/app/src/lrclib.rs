@@ -15,7 +15,7 @@ use serde_json::Value;
 
 use crate::settings;
 
-/// The switch in Settings › Collection › Health: on at first.
+/// The switch in Settings › Library › Health: on at first.
 pub const ENABLED: &str = "lyrics_lookup";
 
 /// The switch for finding lyrics when tracks are analysed: on at first,

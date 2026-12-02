@@ -358,7 +358,7 @@ impl Browser {
             ui.set_find_note(
                 "Finding lyrics online is off. Turning it on sends the track's title, artist, \
                  album and length to LRCLIB (lrclib.net) when you press Find. It's also in \
-                 Settings › Collection › Health."
+                 Settings › Library › Health."
                     .into(),
             );
             return;
