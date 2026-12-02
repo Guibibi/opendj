@@ -172,8 +172,14 @@ how many controls each has; **Normal | SHIFT** switches to what the controls
 do with SHIFT held; the search finds a control by any of its columns. Point
 at a row and its control lights up on screen, and the other way round; ×
 takes a mapping away. The **Light** column has a green dot when the
-control's light shows something and a dash when it has none: click it to
-turn the light off, or on, lit while the control's own function is on. The column folds away with ›, and the tab on the
+control's light shows something and a dash when it has none. Click it for
+the light's panel: **Follows** its function (lit while the function is on)
+or a **Level meter** (a deck or Main, above a level such as 75%), the
+**Colour** from what the controller's lights can show (red, amber and green
+on a Xone K2, the ring colours on a Midi Fighter Twister; plain on and off
+on a DDJ-FLX4), **Turn off**, or **Back to mapping**. Give a column of three
+or four buttons meter lights at rising levels, green at the bottom and red at
+the top, and they make a level meter on any controller. The column folds away with ›, and the tab on the
 window's edge brings it back. When the window is wide enough the column sits
 beside everything else; otherwise it covers the right side.
 

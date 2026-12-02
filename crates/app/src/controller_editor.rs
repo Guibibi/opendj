@@ -27,9 +27,10 @@ use opendj_controllers::{jog_feel, pickup, support};
 use slint::{ComponentHandle, ModelRc, SharedString, VecModel};
 
 use crate::{
-    map_mode, settings, short_port_name, AppWindow, ControllerEditor, EditorOption, EditorPanel,
-    EditorPart, EditorRow, EditorSetting, MapChip,
+    light_edit, map_mode, settings, short_port_name, AppWindow, ControllerEditor, EditorOption,
+    EditorPanel, EditorPart, EditorRow, EditorSetting, LightEdit, MapChip,
 };
+use opendj_controllers::lights;
 
 /// What a row can do, in the row editor's Does menu (see [`Does`]).
 /// The row editor's Smoothing menu, and how much each smooths.
@@ -197,6 +198,8 @@ pub struct Editor {
     was_open: bool,
     /// The last query and tab the list was filled for.
     filled_for: (String, i32),
+    /// The row (in the view) the light popover is for, and its colours.
+    light: Option<(usize, lights::Palette)>,
     /// Map mode's Show Advanced is editing a row here, with the editor
     /// itself closed.
     for_map: bool,
@@ -232,6 +235,7 @@ impl Editor {
             filled_for: (String::new(), 0),
             for_map: false,
             want: None,
+            light: None,
         }));
         let g = app.global::<ControllerEditor>();
         let e = editor.clone();
@@ -318,7 +322,27 @@ impl Editor {
         let e = editor.clone();
         g.on_set_invert(move |on| e.borrow_mut().change(|b| b.invert = on));
         let e = editor.clone();
-        g.on_toggle_light(move |i| e.borrow_mut().toggle_light(i.max(0) as usize));
+        g.on_light_menu(move |i| e.borrow_mut().light_menu(i.max(0) as usize));
+        let l = app.global::<LightEdit>();
+        for kind in 0..3 {
+            let e = editor.clone();
+            let w = app.as_weak();
+            let act = move || {
+                let Some(app) = w.upgrade() else {
+                    return;
+                };
+                if app.global::<LightEdit>().get_for_map() {
+                    app.global::<crate::MapMode>().invoke_light_action(kind);
+                } else {
+                    e.borrow_mut().light_action(kind);
+                }
+            };
+            match kind {
+                0 => l.on_apply(act),
+                1 => l.on_turn_off(act),
+                _ => l.on_reset(act),
+            }
+        }
         let e = editor.clone();
         g.on_set_smooth(move |i| {
             let s = SMOOTHING[(i.max(0) as usize).min(SMOOTHING.len() - 1)].1;
@@ -1705,29 +1729,74 @@ impl Editor {
         self.apply(move |own, row| edit::set(own, row, &b));
     }
 
-    /// Turns the light of the table's row at `model_index` off when it has
-    /// one, else on, following the row's function; the row is selected.
-    fn toggle_light(&mut self, model_index: usize) {
+    /// Opens the light popover for the table's row at `model_index`.
+    fn light_menu(&mut self, model_index: usize) {
+        let Some(app) = self.app.upgrade() else {
+            return;
+        };
         let Some(Shown::Row(i)) = self.shown.get(model_index).cloned() else {
             return;
         };
-        let Some((key, lit, follow)) = self.view.as_ref().and_then(|v| {
+        let Some((key, label, has_function)) = self.view.as_ref().and_then(|v| {
             let r = v.rows.get(i)?;
             let k = *r.keys.first()?;
-            let lit = v
-                .lights
-                .iter()
-                .any(|l| l.key == (edit::light_status(k.0), k.1));
-            Some((k, lit, Binding::of(r).control))
+            let label = format!("{} · {}", map_mode::control_text(k.0, k.1), r.function.name);
+            Some((k, label, Binding::of(r).control.is_some()))
         }) else {
             return;
         };
-        if !lit && follow.is_none() {
+        let base = self.base_mapping();
+        let own = self.current_own().map(|o| &o.mapping);
+        let file = self.base().unwrap_or_default();
+        let palette = light_edit::palette_for(&file, own, base.as_ref(), key);
+        self.light = Some((i, palette.clone()));
+        self.selected = Some((0, i));
+        self.fill();
+        self.picture();
+        light_edit::open(&app, false, &label, &palette, has_function);
+    }
+
+    /// The light popover's Apply (0), Turn off (1) or Back to mapping (2).
+    fn light_action(&mut self, kind: i32) {
+        let Some(app) = self.app.upgrade() else {
+            return;
+        };
+        let Some((i, palette)) = self.light.clone() else {
+            return;
+        };
+        let Some((key, control)) = self.view.as_ref().and_then(|v| {
+            let r = v.rows.get(i)?;
+            Some((*r.keys.first()?, Binding::of(r).control))
+        }) else {
+            return;
+        };
+        let look = light_edit::chosen(&app, control);
+        if kind == 0 && look.is_none() {
             return;
         }
         self.selected = Some((0, i));
-        let follow = if lit { None } else { follow };
-        self.apply(move |own, _| edit::set_light(own, key, follow.as_deref()));
+        app.global::<LightEdit>().set_open(false);
+        self.apply(move |own, _| match (kind, look) {
+            (0, Some((follow, color))) => {
+                lights::set_look(own, key, &follow, color.as_deref(), &palette)
+            }
+            (1, _) => edit::set_light(own, key, None),
+            _ => edit::reset_light(own, key),
+        });
+    }
+
+    /// The Mixxx-side mapping the one shown is based on, when it is in
+    /// openDJ's format (its lights carry their colours).
+    fn base_mapping(&self) -> Option<OpenDjMapping> {
+        let file = self.base()?;
+        let path = match settings::own_mappings_dir() {
+            Some(d) if is_own_file(&file) => d.join(&file),
+            _ => self.dir.as_ref()?.join(&file),
+        };
+        if !file.ends_with(".opendj-mapping") && !is_own_file(&file) {
+            return None;
+        }
+        OpenDjMapping::read(&path).ok()
     }
 
     /// Changes the selected row in the own mapping in use, making one first

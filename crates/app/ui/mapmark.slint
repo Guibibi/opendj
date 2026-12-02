@@ -92,9 +92,10 @@ export global MapMode {
     // The row chosen, in `entries`; -1 for none.
     in property <int> selected: -1;
     callback select(index: int);
-    // Turns the light of the row at `index` on (following its function) or
-    // off.
-    callback toggle-light(index: int);
+    // Opens the light popover for the row at `index`; and what it asks
+    // for: 0 apply, 1 turn off, 2 back to the mapping.
+    callback light-menu(index: int);
+    callback light-action(kind: int);
     // The chips, the layer switch or the search changed.
     callback filter();
     // Learn turned on or off.

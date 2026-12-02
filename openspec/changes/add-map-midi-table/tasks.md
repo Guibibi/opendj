@@ -20,7 +20,7 @@
 ## 4. Lights
 
 - [x] 4.1 Light column: which controls have a light, on/off; turning one on makes it follow the control's own function (lit while on)
-- [ ] 4.2 Light popover: follows, on and off colour from the controller's colours, Test light, None; light capabilities (on/off, 3-colour, RGB by velocity or SysEx) in controller profiles for the FLX4, Xone K2 and Midi Fighter Twister first
+- [x] 4.2 Light popover: follows (the control's function, or a level meter above a level, so any controller's buttons can make a meter), on colour from the controller's colours, Turn off, Back to mapping; colours from the mapping's own lights, else Xone K2 (red/amber/green notes) and Midi Fighter Twister (hue on channel 2), else on/off (FLX4)
 
 ## 5. Docs
 

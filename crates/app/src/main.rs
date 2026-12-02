@@ -73,6 +73,7 @@ mod keep_going;
 mod knob_label;
 mod lastfm;
 mod layouts;
+mod light_edit;
 mod list_picker;
 mod list_text;
 mod live_trace;

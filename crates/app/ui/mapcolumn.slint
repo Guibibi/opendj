@@ -8,7 +8,7 @@ import { Theme } from "theme.slint";
 import { MapMode, MapEntry } from "mapmark.slint";
 import { SearchField } from "preferences.slint";
 import { ListView } from "scroll.slint";
-import { ControllerEditor, RowEditor, LightSwatch } from "controller_editor.slint";
+import { ControllerEditor, RowEditor, LightSwatch, LightEdit, LightPanel } from "controller_editor.slint";
 
 // The kind of control, as a small grey glyph: a button, a fader, a knob
 // or a jog wheel.
@@ -179,8 +179,8 @@ component MapRow inherits Rectangle {
         Text { horizontal-stretch: 1; text: entry.action; color: Theme.text; font-size: 12.5px; vertical-alignment: center; overflow: elide; }
         LightSwatch {
             lit: entry.light;
-            can-light: entry.key != "";
-            toggled => { MapMode.toggle-light(index); }
+            can-light: true;
+            toggled => { MapMode.light-menu(index); }
         }
         rm := TouchArea {
             width: MapCols.remove;
@@ -346,6 +346,11 @@ export component MapColumn inherits Rectangle {
             vertical-stretch: 1;
             lane-background: Theme.panel;
             for e[i] in MapMode.entries: MapRow { entry: e; index: i; }
+        }
+        // The light popover, under the table.
+        if LightEdit.open && LightEdit.for-map: VerticalLayout {
+            padding: 10px;
+            LightPanel { }
         }
         // Show Advanced: the chosen row's options, under the table.
         if MapMode.advanced: Rectangle {
