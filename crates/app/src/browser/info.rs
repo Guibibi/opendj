@@ -96,6 +96,10 @@ pub(super) struct InfoState {
     /// Look up online for the track shown: where it is in `library`, and
     /// what comes back.
     lookup: Option<(usize, Receiver<Result<Found, Miss>>)>,
+    /// Right-click "Fetch Info & Cover Art": after metadata lookup completes,
+    /// search covers using the resolved Artist/Title and auto-embed the best
+    /// cover if the track has none (or open the cover picker if it already has one).
+    pub(super) auto_fetch_cover: bool,
     /// Tags added lately (tag field, tag), newest first, which the track
     /// menu's Add Tag offers first.
     pub(super) recent_tags: Vec<(i64, String)>,
@@ -129,6 +133,7 @@ impl InfoState {
             pending: BTreeMap::new(),
             looked_up: HashSet::new(),
             lookup: None,
+            auto_fetch_cover: false,
             recent_tags: Vec::new(),
         }
     }
@@ -1086,6 +1091,7 @@ impl Browser {
         ui.set_status(SharedString::new());
         ui.set_cover_open(false);
         self.info.search = None;
+        self.info.auto_fetch_cover = false;
         // What a look-up found was for the track that was shown.
         if self.info.many.is_empty() {
             self.info.pending.clear();
@@ -1540,9 +1546,18 @@ impl Browser {
         ui.set_status(status.into());
         ui.set_status_ok(true);
         self.refresh_info(app);
+        if self.info.auto_fetch_cover {
+            self.find_covers();
+            if ui.get_has_cover() {
+                // Track already has a cover: open picker so the user can compare/replace.
+                self.info.auto_fetch_cover = false;
+                ui.set_cover_open(true);
+            }
+        }
     }
 
-    /// Starts looking for covers for the track shown.
+    /// Starts looking for covers for the track shown (preferring any newly
+    /// looked-up pending Artist / Title / Album over stale file tags).
     pub(super) fn find_covers(&mut self) {
         let Some((_, t)) = &self.info.shown else {
             return;
@@ -1551,12 +1566,33 @@ impl Browser {
             Source::File(p) if !t.info.missing && !is_cloud_only(p) => Some(p.clone()),
             _ => None,
         };
+        let artist = self
+            .info
+            .pending
+            .get("artist")
+            .filter(|s| !s.trim().is_empty())
+            .cloned()
+            .unwrap_or_else(|| t.artist.clone());
+        let album = self
+            .info
+            .pending
+            .get("album")
+            .filter(|s| !s.trim().is_empty())
+            .cloned()
+            .unwrap_or_else(|| t.album.clone());
+        let title = self
+            .info
+            .pending
+            .get("title")
+            .filter(|s| !s.trim().is_empty())
+            .cloned()
+            .unwrap_or_else(|| t.title.clone());
         self.info.found.clear();
         self.info.search = Some(coverart::search(coverart::Wanted {
             path,
-            artist: t.artist.clone(),
-            album: t.album.clone(),
-            title: t.title.clone(),
+            artist,
+            album,
+            title,
             discogs_token: crate::settings::discogs_token(),
         }));
         if let Some(app) = self.app.upgrade() {
@@ -1593,6 +1629,26 @@ impl Browser {
         if done {
             self.info.search = None;
             ui.set_cover_searching(false);
+            if self.info.auto_fetch_cover {
+                self.info.auto_fetch_cover = false;
+                if !self.info.found.is_empty() && !ui.get_has_cover() {
+                    let prev_status = ui.get_status();
+                    if let Some((i, _)) = self.info.shown.clone() {
+                        let data = self.info.found[0].data.clone();
+                        if self.keep_cover(i, &data).is_ok() {
+                            let next = if prev_status.is_empty() {
+                                "Cover art saved.".to_string()
+                            } else {
+                                format!("{prev_status} Cover art saved.")
+                            };
+                            ui.set_status(next.into());
+                            ui.set_status_ok(true);
+                        }
+                    }
+                } else if !self.info.found.is_empty() {
+                    ui.set_cover_open(true);
+                }
+            }
         }
     }
 

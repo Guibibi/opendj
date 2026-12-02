@@ -372,8 +372,13 @@ impl Browser {
         if let Some(app) = self.app.upgrade() {
             self.refresh_info(&app);
         }
-        self.info_look_up();
         if self.info.many.is_empty() {
+            self.info.auto_fetch_cover = true;
+        }
+        self.info_look_up();
+        // If online metadata lookup couldn't start (e.g. missing tags), still
+        // run cover art search right away.
+        if self.info.many.is_empty() && self.info.lookup.is_none() {
             self.find_covers();
         }
     }
