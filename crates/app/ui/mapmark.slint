@@ -85,6 +85,11 @@ export global MapMode {
     callback undo();
     // Takes the mapping away from the row at `index` of `entries`.
     callback remove(index: int);
+    // Show Advanced: the row editor under the table, for the row chosen.
+    in-out property <bool> advanced;
+    // The row chosen, in `entries`; -1 for none.
+    in property <int> selected: -1;
+    callback select(index: int);
     // The chips, the layer switch or the search changed.
     callback filter();
     // Learn turned on or off.

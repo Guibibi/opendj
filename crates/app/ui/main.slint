@@ -52,7 +52,7 @@ import { Tour, TourSetup, TourSetupDialog, TourTip, TourOffer } from "tour.slint
 import { MapMode } from "mapmark.slint";
 import { MapColumn, MapColumnTab } from "mapcolumn.slint";
 import { RemoteButton, RemoteUi, RemoteDevice } from "remote.slint";
-import { ControllerEditor, ControllerEditorOverlay, EditorRow, EditorPart, EditorPanel, EditorOption, EditorSetting } from "controller_editor.slint";
+import { ControllerEditor, ControllerEditorOverlay, FunctionPicker, EditorRow, EditorPart, EditorPanel, EditorOption, EditorSetting } from "controller_editor.slint";
 
 export { SourceUi, SourceTab, SearchItem, FoundRow, QueueLine, StatusLine } from "sources.slint";
 export { TrackInfo, InfoField, InfoLine, TagChip, CoverChoice, ValueChoice } from "info.slint";
@@ -2899,6 +2899,12 @@ export component AppWindow inherits Window {
             init => { self.focus-search(); }
         }
         if ControllerEditor.open: ControllerEditorOverlay {
+            width: root.width;
+            height: root.height;
+        }
+        // Map mode's Show Advanced changes a row's function with the
+        // editor's picker.
+        if !ControllerEditor.open && MapMode.active && ControllerEditor.picker-open: FunctionPicker {
             width: root.width;
             height: root.height;
         }

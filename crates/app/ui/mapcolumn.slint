@@ -8,6 +8,7 @@ import { Theme } from "theme.slint";
 import { MapMode, MapEntry } from "mapmark.slint";
 import { SearchField } from "preferences.slint";
 import { ListView } from "scroll.slint";
+import { ControllerEditor, RowEditor } from "controller_editor.slint";
 
 // The kind of control, as a small grey glyph: a button, a fader, a knob
 // or a jog wheel.
@@ -136,11 +137,14 @@ component MapRow inherits Rectangle {
     in property <MapEntry> entry;
     in property <int> index;
     property <bool> lit: MapMode.hovered != "" && MapMode.hovered == entry.key;
+    property <bool> chosen: MapMode.selected == index;
     height: 30px;
-    background: lit || ta.has-hover ? Theme.selection
+    background: chosen ? Theme.accent.with-alpha(0.32) : lit || ta.has-hover ? Theme.selection
         : entry.fresh ? Theme.lilac.with-alpha(0.28 + 0.14 * sin(animation-tick() / 300ms * 1rad))
         : mod(index, 2) == 0 ? Theme.row : Theme.row-alt;
     ta := TouchArea {
+        mouse-cursor: pointer;
+        clicked => { MapMode.select(index); }
         changed has-hover => {
             if self.has-hover {
                 MapMode.hovered = entry.key;
@@ -337,10 +341,65 @@ export component MapColumn inherits Rectangle {
             lane-background: Theme.panel;
             for e[i] in MapMode.entries: MapRow { entry: e; index: i; }
         }
-        // The foot: Done.
+        // Show Advanced: the chosen row's options, under the table.
+        if MapMode.advanced: Rectangle {
+            height: MapMode.selected >= 0 && ControllerEditor.editing
+                ? min(dl.preferred-height + 1px, root.height * 0.55) : 56px;
+            Rectangle { y: 0; height: 1px; background: Theme.border; }
+            if MapMode.selected < 0 || !ControllerEditor.editing: Text {
+                x: 12px;
+                width: parent.width - 24px;
+                text: MapMode.selected < 0 ? "Click a row to see its options."
+                    : ControllerEditor.loading ? "Reading the mapping…" : "This row has no options to change.";
+                color: Theme.text-dim;
+                font-size: 12px;
+                wrap: word-wrap;
+                vertical-alignment: center;
+            }
+            drawer := Flickable {
+                y: 1px;
+                height: parent.height - 1px;
+                content-height: dl.preferred-height;
+                visible: MapMode.selected >= 0 && ControllerEditor.editing;
+                dl := VerticalLayout {
+                    padding: 10px;
+                    width: drawer.width;
+                    RowEditor { }
+                }
+            }
+        }
+        // The foot: Show Advanced and Done.
         Rectangle {
             height: 52px;
             Rectangle { y: 0; height: 1px; background: Theme.border; }
+            Rectangle {
+                x: 12px;
+                width: al.preferred-width;
+                height: 28px;
+                al := HorizontalLayout {
+                    spacing: 6px;
+                    Text {
+                        text: MapMode.advanced ? "⌄" : "›";
+                        color: ata.has-hover ? Theme.text : Theme.text-dim;
+                        font-size: 14px;
+                        vertical-alignment: center;
+                    }
+                    Text {
+                        text: MapMode.advanced ? "Hide Advanced" : "Show Advanced";
+                        color: ata.has-hover ? Theme.text : Theme.text-dim;
+                        font-size: 12px;
+                        font-weight: 600;
+                        vertical-alignment: center;
+                    }
+                }
+                ata := TouchArea {
+                    mouse-cursor: pointer;
+                    clicked => {
+                        MapMode.advanced = !MapMode.advanced;
+                        ControllerEditor.advanced = MapMode.advanced;
+                    }
+                }
+            }
             HorizontalLayout {
                 padding-left: 12px;
                 padding-right: 12px;

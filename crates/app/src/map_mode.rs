@@ -118,6 +118,10 @@ pub struct Mapper {
     /// The message learned last, and when: its row flashes.
     fresh: Option<((u8, u8), Instant)>,
     backups: Vec<Backup>,
+    /// The row chosen for Show Advanced: its message and layer.
+    chosen: Option<((u8, u8), String)>,
+    /// The Controller Editor's count of saved changes last seen.
+    editor_changes: i32,
 }
 
 impl Mapper {
@@ -141,6 +145,8 @@ impl Mapper {
             reading: None,
             fresh: None,
             backups: Vec::new(),
+            chosen: None,
+            editor_changes: 0,
         }));
         let g = app.global::<MapMode>();
         g.on_mapped(move |key, _| mapped.borrow().contains(key.as_str()));
@@ -173,6 +179,8 @@ impl Mapper {
         g.on_skip(move || e.borrow_mut().next_step());
         let e = m.clone();
         g.on_remove(move |i| e.borrow_mut().remove(i as usize));
+        let e = m.clone();
+        g.on_select(move |i| e.borrow_mut().select(i));
         let e = m.clone();
         g.on_filter(move || e.borrow_mut().fill());
         let e = m.clone();
@@ -215,6 +223,9 @@ impl Mapper {
             g.set_layer(0);
             g.set_search("".into());
             g.set_hovered("".into());
+            g.set_selected(-1);
+            self.chosen = None;
+            self.editor_changes = editor.get_changes();
             self.back_up();
             self.refresh_mapped();
             self.read_table();
@@ -222,6 +233,10 @@ impl Mapper {
             self.table = None;
             self.reading = None;
             self.fresh = None;
+            if self.chosen.take().is_some() {
+                app.global::<ControllerEditor>().invoke_stop_map_edit();
+            }
+            g.set_selected(-1);
             g.set_entries(ModelRc::default());
             g.set_chips(ModelRc::default());
             g.set_total(0);
@@ -345,6 +360,14 @@ impl Mapper {
         if self.fresh.is_some_and(|(_, at)| at.elapsed() > FRESH) {
             self.fresh = None;
             self.fill();
+        }
+        // A change saved from Show Advanced: the table reads it.
+        if let Some(app) = self.app.upgrade() {
+            let changes = app.global::<ControllerEditor>().get_changes();
+            if changes != self.editor_changes {
+                self.editor_changes = changes;
+                self.read_table();
+            }
         }
         let Some(c) = self.controllers.clone() else {
             return;
@@ -548,6 +571,7 @@ impl Mapper {
         ));
         self.refresh_mapped();
         self.read_table();
+        self.edit_chosen();
     }
 
     /// The Mixxx mapping `file` is, or the one the own mapping in `file`
@@ -610,6 +634,7 @@ impl Mapper {
         g.set_can_undo(!self.steps.is_empty());
         self.refresh_mapped();
         self.read_table();
+        self.edit_chosen();
         // Quick map asks for that control again.
         if let (Some(w), Some(at)) = (&mut self.walk, step.walk_at) {
             w.at = at;
@@ -1011,6 +1036,7 @@ impl Mapper {
         self.fresh = None;
         self.refresh_mapped();
         self.read_table();
+        self.edit_chosen();
     }
 
     fn set_learning(&mut self, on: bool) {
@@ -1214,6 +1240,12 @@ impl Mapper {
             })
             .collect();
         t.shown = shown.iter().map(|(i, _)| *i).collect();
+        let selected = self.chosen.as_ref().and_then(|(key, layer)| {
+            shown
+                .iter()
+                .position(|(_, r)| r.keys.contains(key) && &r.layer == layer)
+        });
+        g.set_selected(selected.map_or(-1, |i| i as i32));
         g.set_total(
             rows.iter()
                 .filter(|(_, r)| is_shift(&r.layer) == shift)
@@ -1229,6 +1261,49 @@ impl Mapper {
                 .collect::<Vec<_>>(),
         )));
         g.set_entries(ModelRc::new(VecModel::from(entries)));
+    }
+
+    /// Chooses the row at `index` of the table for Show Advanced, or lets
+    /// it go when it is chosen already.
+    fn select(&mut self, index: i32) {
+        let Some(app) = self.app.upgrade() else {
+            return;
+        };
+        let g = app.global::<MapMode>();
+        if index < 0 || g.get_selected() == index {
+            self.chosen = None;
+            g.set_selected(-1);
+            app.global::<ControllerEditor>().invoke_stop_map_edit();
+            return;
+        }
+        let Some(row) = self.table.as_ref().and_then(|t| {
+            let i = *t.shown.get(index as usize)?;
+            t.view.as_ref()?.rows.get(i)
+        }) else {
+            return;
+        };
+        let Some(key) = row.keys.first().copied() else {
+            return;
+        };
+        self.chosen = Some((key, row.layer.clone()));
+        g.set_selected(index);
+        self.edit_chosen();
+    }
+
+    /// Has the Controller Editor read the mapping again and select the
+    /// chosen row, for the row editor under the table.
+    fn edit_chosen(&self) {
+        let (Some(app), Some(t), Some((key, layer))) =
+            (self.app.upgrade(), &self.table, &self.chosen)
+        else {
+            return;
+        };
+        app.global::<ControllerEditor>().invoke_edit_for_map(
+            t.file.clone().into(),
+            key.0 as i32,
+            key.1 as i32,
+            layer.clone().into(),
+        );
     }
 
     /// Takes the mapping away from the row at `index` of the table.
@@ -1285,6 +1360,7 @@ impl Mapper {
         g.set_hovered("".into());
         self.refresh_mapped();
         self.read_table();
+        self.edit_chosen();
     }
 
     fn refresh_mapped(&mut self) {

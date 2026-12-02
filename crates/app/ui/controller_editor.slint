@@ -192,6 +192,14 @@ export global ControllerEditor {
     in property <[EditorRow]> picker-rows;
     // Opens the editor on the controller plugged in, or the first mapping.
     callback show();
+    // Map mode's Show Advanced: select the row on this message (status and
+    // first data byte) and layer of the mapping `file`, with the editor
+    // closed, for the row editor in Map mode's column.
+    callback edit-for-map(file: string, status: int, data: int, layer: string);
+    callback stop-map-edit();
+    // Goes up each time a change is saved, so Map mode reads its table
+    // again.
+    in property <int> changes;
     // Opens the editor on this mapping file, from a controller's Edit in
     // Settings.
     callback show-mapping(file: string);
@@ -619,7 +627,7 @@ component SmallButton inherits Rectangle {
 
 // The selected row, to change: what it does and on what, and folded under
 // Advanced when it acts and how its value is read.
-component RowEditor inherits Rectangle {
+export component RowEditor inherits Rectangle {
     background: Theme.n-19191c;
     border-radius: 8px;
     border-width: 1px;
@@ -813,7 +821,7 @@ component RowEditor inherits Rectangle {
 }
 
 // Choosing what a control does: every function by category, searchable.
-component FunctionPicker inherits Rectangle {
+export component FunctionPicker inherits Rectangle {
     background: Theme.s-00000060;
     TouchArea {
         clicked => { ControllerEditor.picker-open = false; }

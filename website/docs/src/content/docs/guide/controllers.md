@@ -180,6 +180,14 @@ ends Map mode. While learning, the controller only teaches: pressing PLAY
 doesn't start a deck. Turn Learn off to read the table with the controller
 playing as usual.
 
+**Show Advanced**, at the foot of the column, opens a drawer under the table
+for the row you click: what it **Does** (a function, a line of openDJscript,
+or a shift or mode switch), the function and the deck it acts on, **Only
+when** (the modifiers that must be held), and under Advanced when it acts
+(press, release, long press…), how a button behaves (toggle, hold…), the
+knob type (absolute or one of the endless kinds) and **Invert**. Changes are
+saved as you make them and the table updates.
+
 Starting Map mode keeps a copy of the mapping in use: **Restore backup** in
 the column's ⋯ menu puts it back as it was, however much was changed.
 

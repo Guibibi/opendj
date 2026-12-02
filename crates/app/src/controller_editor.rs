@@ -166,6 +166,11 @@ pub struct Editor {
     was_open: bool,
     /// The last query and tab the list was filled for.
     filled_for: (String, i32),
+    /// Map mode's Show Advanced is editing a row here, with the editor
+    /// itself closed.
+    for_map: bool,
+    /// The row to select once the mapping is read: its message and layer.
+    want: Option<(MessageKey, String)>,
 }
 
 impl Editor {
@@ -194,10 +199,19 @@ impl Editor {
             scroll_serial: 0,
             was_open: false,
             filled_for: (String::new(), 0),
+            for_map: false,
+            want: None,
         }));
         let g = app.global::<ControllerEditor>();
         let e = editor.clone();
         g.on_show(move || e.borrow_mut().show());
+        let e = editor.clone();
+        g.on_edit_for_map(move |file, status, data, layer| {
+            let key = (status.clamp(0, 255) as u8, data.clamp(0, 255) as u8);
+            e.borrow_mut().edit_for_map(&file, key, &layer)
+        });
+        let e = editor.clone();
+        g.on_stop_map_edit(move || e.borrow_mut().stop_map_edit());
         let e = editor.clone();
         g.on_show_mapping(move |file| e.borrow_mut().show_mapping(&file));
         let e = editor.clone();
@@ -326,10 +340,40 @@ impl Editor {
             return;
         };
         let g = app.global::<ControllerEditor>();
-        let Some(c) = &self.controllers else {
+        if self.controllers.is_none() {
             g.set_open(true);
             g.set_status("Controller mappings were not found.".into());
             return;
+        }
+        let running = self.list_choices();
+        g.set_open(true);
+        let runs = |file: &str, name: &str| {
+            running
+                .iter()
+                .any(|(f, n)| f.as_deref() == Some(file) || n == name)
+        };
+        let current = self.view.as_ref().map(|v| (v.file.clone(), v.name.clone()));
+        let keep = current.filter(|(f, n)| running.is_empty() || runs(f, n));
+        let i = keep
+            .and_then(|(f, _)| self.choices.iter().position(|(c, _)| *c == f))
+            .unwrap_or(0);
+        if self.loading.is_none() && (self.view.is_none() || self.chosen() != Some(i)) {
+            self.pick(i);
+        } else {
+            g.set_chosen(i as i32);
+        }
+    }
+
+    /// Fills the Mapping menu: the controllers plugged in first, then those
+    /// with a picture, then the rest by name. Returns what runs now, as
+    /// (file, name).
+    fn list_choices(&mut self) -> Vec<(Option<String>, String)> {
+        let Some(app) = self.app.upgrade() else {
+            return Vec::new();
+        };
+        let g = app.global::<ControllerEditor>();
+        let Some(c) = &self.controllers else {
+            return Vec::new();
         };
         // The controllers plugged in first, then those with a picture, then
         // the rest by name.
@@ -361,16 +405,31 @@ impl Editor {
         self.choices = choices.into_iter().map(|(n, f)| (f, n)).collect();
         let names: Vec<SharedString> = self.choices.iter().map(|(_, n)| n.into()).collect();
         g.set_mappings(ModelRc::new(VecModel::from(names)));
-        g.set_open(true);
-        let current = self.view.as_ref().map(|v| (v.file.clone(), v.name.clone()));
-        let keep = current.filter(|(f, n)| running.is_empty() || runs(f, n));
-        let i = keep
-            .and_then(|(f, _)| self.choices.iter().position(|(c, _)| *c == f))
-            .unwrap_or(0);
-        if self.loading.is_none() && (self.view.is_none() || self.chosen() != Some(i)) {
-            self.pick(i);
-        } else {
-            g.set_chosen(i as i32);
+        running
+    }
+
+    /// Map mode's Show Advanced: reads the mapping in `file` afresh (Map
+    /// mode may have changed it) and selects the row on `key` in `layer`,
+    /// for the row editor in Map mode's column.
+    fn edit_for_map(&mut self, file: &str, key: MessageKey, layer: &str) {
+        self.for_map = true;
+        self.list_choices();
+        let Some(i) = self.choices.iter().position(|(f, _)| f == file) else {
+            return;
+        };
+        self.want = Some((key, layer.to_string()));
+        self.pick(i);
+    }
+
+    /// Map mode's row editor closed.
+    fn stop_map_edit(&mut self) {
+        self.for_map = false;
+        self.want = None;
+        if let Some(app) = self.app.upgrade() {
+            if !app.global::<ControllerEditor>().get_open() {
+                self.selected = None;
+                self.edit_panel();
+            }
         }
     }
 
@@ -858,7 +917,7 @@ impl Editor {
                 c.set_monitor(open || mapping);
             }
         }
-        if !open {
+        if !open && !self.for_map {
             return;
         }
         let picked = match &self.picking {
@@ -912,6 +971,15 @@ impl Editor {
                             Some(None) => self.selected = None,
                             None => self.collapsed = closed_sections(&v),
                         }
+                        // Map mode's row, by its message and layer.
+                        if let Some((key, layer)) = self.want.take() {
+                            self.selected = v
+                                .rows
+                                .iter()
+                                .position(|r| r.keys.contains(&key) && r.layer == layer)
+                                .or_else(|| v.rows.iter().position(|r| r.keys.contains(&key)))
+                                .map(|i| (0, i));
+                        }
                         // A row whose function changed may be in another
                         // section now: it opens.
                         if let Some(r) = again
@@ -940,6 +1008,9 @@ impl Editor {
                     self.scroll_to_selected();
                 }
             }
+        }
+        if !open {
+            return;
         }
         if (g.get_query().to_string(), g.get_tab()) != self.filled_for {
             self.fill();
@@ -1534,6 +1605,8 @@ impl Editor {
         if let Some(c) = &self.controllers {
             c.reload(&base);
         }
+        // Map mode's table reads the mapping again.
+        g.set_changes(g.get_changes().wrapping_add(1));
         self.read(true);
     }
 
