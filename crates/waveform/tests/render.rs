@@ -1276,7 +1276,7 @@ fn three_band_overview_follows_loudness() {
 
 /// The overview's outline is the slice's peak with the highs held down:
 /// bass as loud as hiss stands well over twice as tall, and the shape is
-/// lightest on its centre line, a little darker towards the edges.
+/// lightest on its centre line (the bass with a glare), darker at the edges.
 #[test]
 fn overview_holds_the_highs_down() {
     let Some((device, queue)) = gpu() else {
@@ -1342,8 +1342,8 @@ fn overview_holds_the_highs_down() {
             let core = light(w / 4, h / 2) as f32;
             let edge = light(w / 4, h / 2 - bass * 9 / 20) as f32;
             assert!(
-                edge < core * 0.95 && edge > core * 0.75,
-                "edges a little darker: {edge} vs {core}"
+                edge < core * 0.9 && edge > core * 0.3,
+                "edges darker than the centre line: {edge} vs {core}"
             );
         }
     }

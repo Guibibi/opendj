@@ -112,9 +112,12 @@ const MONO_GREY = vec3<f32>(0.40, 0.40, 0.44);
 // crates/engine/src/analysis.rs).
 const BAND_LIFT = vec3<f32>(1.0, 1.4, 2.0);
 // How much of the highs' peak the overview's outline keeps (overview_peak).
-const HIGH_SHELF: f32 = 0.38;
+const HIGH_SHELF: f32 = 0.12;
 // How dark a shape's edges are next to its centre line (shaded).
-const EDGE_SHADE: f32 = 0.85;
+const EDGE_SHADE: f32 = 0.62;
+// How far RGB's bass lightens towards white on the centre line, a glare
+// (bass_glare).
+const BASS_GLARE: f32 = 0.32;
 // The lilac look of a live instrument deck: a violet body, lilac mids and
 // a near-white core; its scope a pale lilac line.
 const LOOK_VIOLET = vec3<f32>(0.431, 0.275, 0.745);
@@ -467,9 +470,9 @@ fn band_peaks(s: Slice) -> vec3<f32> {
 
 // The overview's outline, 0 to 1: the slice's peak (so a kick keeps its
 // spike and a DC offset its height), with the highs' part of it held to
-// HIGH_SHELF, so bass and mids lead and hiss stays small. Fitted to
+// HIGH_SHELF, so bass and mids lead and hiss and hats stay low. Fitted to
 // another DJ app's overview of a 40 Hz to 8 kHz sweep: full height to
-// about 1.2 kHz, then down to 38% by about 2.5 kHz and level after.
+// about 800 Hz, about 40% by 1.3 kHz and almost nothing above 3 kHz.
 fn overview_peak(s: Slice) -> f32 {
     let b = band_peaks(s);
     let shelf = (b.x + b.y + HIGH_SHELF * b.z) / max(b.x + b.y + b.z, 1e-5);
@@ -791,13 +794,25 @@ fn wave_ink(s: Slice, bin: f32) -> vec4<f32> {
     return vec4<f32>(band_color(s), 1.0);
 }
 
-// A bright core fading a little darker towards the edges (edge_shade); `t`
-// is how far out the pixel is, from 0 at the core to 1 on the edge.
-fn shaded(ink: vec4<f32>, t: f32) -> vec3<f32> {
+// A bright core fading darker towards the edges (edge_shade), with a white
+// glare of `glare` on the centre line; `t` is how far out the pixel is,
+// from 0 at the core to 1 on the edge.
+fn shaded(ink: vec4<f32>, t: f32, glare: f32) -> vec3<f32> {
     if (ink.a < 0.5) {
         return ink.rgb;
     }
-    return ink.rgb * edge_shade(t);
+    let c = 0.5 + 0.5 * cos(3.14159265 * clamp(t, 0.0, 1.0));
+    return mix(ink.rgb * edge_shade(t), vec3<f32>(1.0), glare * c);
+}
+
+// RGB's glare: the bass's share of the slice, so a kick or a bassline
+// glows on its centre line and mids and highs only darken at the edges.
+fn bass_glare(s: Slice) -> f32 {
+    if (p.style != 0u) {
+        return 0.0;
+    }
+    let w = s.rms.xyz * s.rms.xyz / BAND_LIFT + 1e-5;
+    return BASS_GLARE * w.x / (w.x + w.y + w.z);
 }
 
 // Lightest on the centre line, fading smoothly to EDGE_SHADE at the edge;
@@ -838,7 +853,7 @@ fn wave(base: vec3<f32>, s: Slice, bin: f32, d: f32, span: f32) -> vec3<f32> {
     // One solid shape (the RMS body, without a peak outline).
     let ink = wave_ink(s, bin);
     let rms_h = shape(s) * span;
-    return over(base, shaded(ink, d / max(rms_h, 1.0)), fill(rms_h, d));
+    return over(base, shaded(ink, d / max(rms_h, 1.0), bass_glare(s)), fill(rms_h, d));
 }
 
 // The real audio under pixel column x: its lowest and highest sample.
@@ -863,11 +878,11 @@ fn detail_wave(base: vec3<f32>, s: Slice, bin: f32, yy: f32, d: f32, span: f32, 
     let hi = sample_height(mm.y) * span;
     if (p.half == 1u) {
         let edge = max(-lo, hi);
-        return over(base, shaded(ink, d / max(edge, 1.0)), fill(edge, d));
+        return over(base, shaded(ink, d / max(edge, 1.0), bass_glare(s)), fill(edge, d));
     }
     let cover = clamp(hi - yy + 1.0, 0.0, 1.0) * clamp(yy - lo + 1.0, 0.0, 1.0);
     let reach = max(select(-lo, hi, yy > 0.0), 1.0);
-    return over(base, shaded(ink, abs(yy) / reach), cover);
+    return over(base, shaded(ink, abs(yy) / reach, bass_glare(s)), cover);
 }
 
 // Distance from `q` to the segment from `a` to `b`.

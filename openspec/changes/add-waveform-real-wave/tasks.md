@@ -18,8 +18,8 @@
 
 ## 4. Overview outline
 
-- [x] 4.1 Overviews (RGB, Stems, Mono, 3-Band) draw each column's peak, the highs' part held to 38% (HIGH_SHELF), so bass and kicks lead and hiss stays low; 3-Band splits that outline between the bands by their peaks on a square-root scale, so the white edge stays readable
-- [x] 4.2 Subtle edge shading on overviews and large waveforms: full colour on the centre line, 15% darker at the edges on a smooth curve (EDGE_SHADE)
+- [x] 4.1 Overviews (RGB, Stems, Mono, 3-Band) draw each column's peak, the highs' part held to 12% (HIGH_SHELF), so bass and kicks lead and hiss stays low; 3-Band splits that outline between the bands by their peaks on a square-root scale, so the white edge stays readable
+- [x] 4.2 Edge shading on overviews and large waveforms: full colour on the centre line, 38% darker at the edges on a smooth curve (EDGE_SHADE), and in RGB a white glare on the centre line by the bass's share (BASS_GLARE)
 
 ## 5. Check
 
