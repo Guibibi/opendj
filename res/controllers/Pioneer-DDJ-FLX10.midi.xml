@@ -2210,6 +2210,16 @@
                 </options>
             </control>
             <control>
+                <description>BEAT FX ON/OFF state - the FLX10 keeps the Beat FX on/off itself and sends 7F (on) or 00 (off) here when the button is pressed (openDJ)</description>
+                <group>[EffectRack1_EffectUnit5]</group>
+                <key>PioneerDDJFLX10.beatFxStateChanged</key>
+                <status>0x94</status>
+                <midino>0x46</midino>
+                <options>
+                    <Script-Binding />
+                </options>
+            </control>
+            <control>
                 <description>BEAT FX ON/OFF (FX1-1) - press - turn the Beat FX on or off (openDJ)</description>
                 <group>[EffectRack1_EffectUnit5]</group>
                 <key>PioneerDDJFLX10.beatFxOnOffPressed</key>
@@ -7561,6 +7571,14 @@
             </control>
         </controls>
         <outputs>
+            <output>
+                <group>[EffectRack1_EffectUnit5_Effect1]</group>
+                <key>enabled</key>
+                <status>0x94</status>
+                <midino>0x46</midino>
+                <on>0x7F</on>
+                <minimum>0.5</minimum>
+            </output>
             <output>
                 <group>[Channel1]</group>
                 <key>play_indicator</key>

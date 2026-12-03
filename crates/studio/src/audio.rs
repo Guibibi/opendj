@@ -308,6 +308,7 @@ fn start_input(
         SampleFormat::F32 => build_input::<f32>(&device, &config, tx),
         SampleFormat::I16 => build_input::<i16>(&device, &config, tx),
         SampleFormat::I32 => build_input::<i32>(&device, &config, tx),
+        SampleFormat::I24 => build_input::<cpal::I24>(&device, &config, tx),
         other => Err(format!("unsupported input format {other:?}")),
     }?;
     stream.play().map_err(|e| e.to_string())?;
@@ -361,6 +362,7 @@ fn start_output(
         SampleFormat::F32 => build::<f32>(device, config, size, shared),
         SampleFormat::I16 => build::<i16>(device, config, size, shared),
         SampleFormat::I32 => build::<i32>(device, config, size, shared),
+        SampleFormat::I24 => build::<cpal::I24>(device, config, size, shared),
         other => Err(format!("unsupported sample format {other:?}")),
     }?;
     stream.play().map_err(|e| e.to_string())?;

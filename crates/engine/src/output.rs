@@ -1766,6 +1766,13 @@ fn input_stream(
             SampleFormat::I16 => build_input::<i16>(device, config, size, take, error),
             SampleFormat::I32 => build_input::<i32>(device, config, size, take, error),
             SampleFormat::U16 => build_input::<u16>(device, config, size, take, error),
+            SampleFormat::I24 => build_input::<cpal::I24>(device, config, size, take, error),
+            SampleFormat::U24 => build_input::<cpal::U24>(device, config, size, take, error),
+            SampleFormat::I8 => build_input::<i8>(device, config, size, take, error),
+            SampleFormat::U8 => build_input::<u8>(device, config, size, take, error),
+            SampleFormat::U32 => build_input::<u32>(device, config, size, take, error),
+            SampleFormat::I64 => build_input::<i64>(device, config, size, take, error),
+            SampleFormat::F64 => build_input::<f64>(device, config, size, take, error),
             other => Err(format!("unsupported sample format {other:?}")),
         }
     };
@@ -1848,6 +1855,13 @@ fn stream(
             SampleFormat::I16 => build::<i16>(device, config, size, fill, error),
             SampleFormat::I32 => build::<i32>(device, config, size, fill, error),
             SampleFormat::U16 => build::<u16>(device, config, size, fill, error),
+            SampleFormat::I24 => build::<cpal::I24>(device, config, size, fill, error),
+            SampleFormat::U24 => build::<cpal::U24>(device, config, size, fill, error),
+            SampleFormat::I8 => build::<i8>(device, config, size, fill, error),
+            SampleFormat::U8 => build::<u8>(device, config, size, fill, error),
+            SampleFormat::U32 => build::<u32>(device, config, size, fill, error),
+            SampleFormat::I64 => build::<i64>(device, config, size, fill, error),
+            SampleFormat::F64 => build::<f64>(device, config, size, fill, error),
             other => Err(format!("unsupported sample format {other:?}")),
         }
     };
