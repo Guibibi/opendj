@@ -8,7 +8,7 @@ import { ControlKnob, Switch } from "controls.slint";
 export { Switch }
 import { AudioSettings, MenuField, OutputsTable, ExternalOutputsTable, InputsTable } from "mixer.slint";
 import { RoomEqEditor } from "room_eq.slint";
-import { SectionTitle } from "pills.slint";
+import { SectionTitle, SegmentBar } from "pills.slint";
 import { AccentSwatches, AccentPicker, AccentUi } from "accent.slint";
 
 // One row of a settings page. The app builds the rows for the page shown,
@@ -233,32 +233,9 @@ export component Button inherits Rectangle {
     }
 }
 
-// A few choices side by side, the chosen one lit.
-component Segmented inherits Rectangle {
-    in property <[string]> choices;
-    in property <int> chosen;
-    callback picked(index: int);
-    height: 26px;
-    // Each choice its own pill, the chosen one lit lilac.
-    HorizontalLayout {
-        spacing: 5px;
-        for c[i] in choices: Rectangle {
-            border-radius: 7px;
-            background: sta.pressed ? Theme.control-pressed : sta.has-hover ? Theme.pill-hover : Theme.pill;
-            border-width: 1px;
-            border-color: i == chosen ? Theme.pill-on-border : sta.has-hover ? Theme.n-48484c : Theme.n-2c2c31;
-            animate border-color { duration: 120ms; }
-            HorizontalLayout {
-                padding-left: 10px;
-                padding-right: 10px;
-                Text { text: c; color: i == chosen ? Theme.lilac-text : Theme.pill-off-text; font-size: 12px; font-weight: 500; vertical-alignment: center; horizontal-alignment: center; }
-            }
-            sta := TouchArea {
-                mouse-cursor: pointer;
-                clicked => { root.picked(i); }
-            }
-        }
-    }
+// A few choices side by side: joined segments, the chosen one filled grey.
+component Segmented inherits SegmentBar {
+    font-size: 12px;
 }
 
 // A line of text the DJ types, such as a user name or a password; each
@@ -372,22 +349,21 @@ component ScriptField inherits Rectangle {
     }
 }
 
-// A chip that narrows a list, lit when on.
+// A chip that narrows a list: a soft lilac tint while on, grey while off.
 component FilterChipButton inherits Rectangle {
     in property <string> text;
     in property <bool> on;
     callback clicked();
     height: 26px;
     width: label.preferred-width + 24px;
-    border-radius: 13px;
-    background: on ? Theme.accent : cta.has-hover ? Theme.n-2c2c2f : Theme.control;
-    border-width: 1px;
-    border-color: on ? Theme.accent : Theme.border;
+    border-radius: 6px;
+    background: on ? (cta.has-hover ? Theme.accent.with-alpha(0.24) : Theme.accent.with-alpha(0.18))
+        : cta.has-hover ? Theme.segment-pick : Theme.segment-on;
     label := Text {
         text: root.text;
-        color: on ? Theme.f-000000 : Theme.text;
+        color: on ? Theme.lilac-text : Theme.text;
         font-size: 12px;
-        font-weight: 600;
+        font-weight: 500;
         vertical-alignment: center;
     }
     cta := TouchArea { mouse-cursor: pointer; clicked => { root.clicked(); } }

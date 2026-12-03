@@ -279,6 +279,8 @@ export component TasksPanelBody inherits Rectangle {
             SwitchPill {
                 text: TasksUi.while-playing == 1 ? "Pause" : TasksUi.while-playing == 2 ? "Keep going" : "Slow down";
                 font-size: 11px;
+                // A press steps through the three; it names a choice, nothing is on.
+                on: false;
                 clicked => { TasksUi.set-while-playing(mod(TasksUi.while-playing + 1, 3)); }
             }
         }

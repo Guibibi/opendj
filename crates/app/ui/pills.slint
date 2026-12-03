@@ -1,5 +1,5 @@
 // The shared Tron-look controls: dark value pills that open titled lists,
-// ‹ › stepper pills, switch pills, unit pills, power buttons, arc knobs,
+// ‹ › stepper pills, lit buttons, plain buttons, joined segments, unit pills, power buttons, arc knobs,
 // section titles and the band mark.
 // Screens use these rather than drawing their own; colors and sizes come
 // from Theme.
@@ -256,16 +256,18 @@ export component SwitchPill inherits Rectangle {
     callback clicked();
     height: 24px;
     min-width: label.preferred-width + 20px;
-    border-radius: 7px;
-    background: ta.pressed ? Theme.control-pressed : ta.has-hover ? Theme.pill-hover : Theme.pill;
-    border-width: 1px;
-    border-color: root.on && root.enabled ? Theme.pill-on-border : ta.has-hover ? Theme.n-48484c : Theme.n-2c2c31;
-    animate border-color { duration: 120ms; }
+    // A button that lights up: filled lilac while on, plain grey while off
+    // (so with `on: false` it is just a grey button for an action).
+    border-radius: 6px;
+    background: !root.enabled ? Theme.segment-on.with-alpha(0.5)
+        : root.on ? (ta.pressed ? Theme.accent.darker(0.15) : ta.has-hover ? Theme.accent.brighter(0.08) : Theme.accent)
+        : ta.pressed ? Theme.control-pressed : ta.has-hover ? Theme.segment-pick : Theme.segment-on;
+    animate background { duration: 120ms; }
     label := Text {
         text: root.text;
-        color: !root.enabled ? Theme.n-48484c : root.on ? Theme.lilac-text : Theme.pill-off-text;
+        color: !root.enabled ? Theme.n-48484c : root.on ? Theme.on-selection : ta.has-hover ? Theme.text : Theme.text-dim;
         font-size: root.font-size;
-        font-weight: 500;
+        font-weight: root.on ? 600 : 500;
         horizontal-alignment: center;
         vertical-alignment: center;
     }
@@ -279,6 +281,82 @@ export component SwitchPill inherits Rectangle {
     }
     if root.map-key != "": MapMark { key: root.map-key; }
     @children
+}
+
+// A plain grey button for an action (Reset, Undo, Retry failed): never
+// lilac, as it has no on or off.
+export component PlainButton inherits Rectangle {
+    in property <string> text;
+    in property <bool> enabled: true;
+    in property <length> font-size: 12px;
+    callback clicked();
+    height: 24px;
+    min-width: label.preferred-width + 24px;
+    horizontal-stretch: 0;
+    border-radius: 6px;
+    background: !root.enabled ? Theme.segment-on.with-alpha(0.5)
+        : ta.pressed ? Theme.control-pressed : ta.has-hover ? Theme.segment-pick : Theme.segment-on;
+    label := Text {
+        text: root.text;
+        color: root.enabled ? Theme.text : Theme.n-48484c;
+        font-size: root.font-size;
+        font-weight: 500;
+        horizontal-alignment: center;
+        vertical-alignment: center;
+    }
+    ta := TouchArea {
+        mouse-cursor: root.enabled ? MouseCursor.pointer : MouseCursor.default;
+        clicked => {
+            if root.enabled {
+                root.clicked();
+            }
+        }
+    }
+    @children
+}
+
+// Joined segments to pick one of a few: one dark track, the picked part
+// filled grey. Lilac is kept for things that are on, not for a pick.
+export component SegmentBar inherits Rectangle {
+    in property <[string]> choices;
+    in property <int> chosen;
+    in property <length> font-size: 12px;
+    // Space either side of each word.
+    in property <length> pad: 10px;
+    // Every segment the same width (L T R), else each fits its word.
+    in property <bool> even: false;
+    callback picked(index: int);
+    height: 26px;
+    border-radius: 8px;
+    background: Theme.segment-track;
+    border-width: 1px;
+    border-color: Theme.n-2c2c31;
+    HorizontalLayout {
+        padding: 2px;
+        spacing: 2px;
+        for c[i] in root.choices: Rectangle {
+            horizontal-stretch: root.even ? 1 : 0;
+            border-radius: 6px;
+            background: i == root.chosen ? Theme.segment-pick : sta.has-hover ? Theme.n-ffffff10 : transparent;
+            animate background { duration: 100ms; }
+            HorizontalLayout {
+                padding-left: root.even ? 0px : root.pad;
+                padding-right: root.even ? 0px : root.pad;
+                Text {
+                    text: c;
+                    color: i == root.chosen ? Theme.text : sta.has-hover ? Theme.text : Theme.text-dim;
+                    font-size: root.font-size;
+                    font-weight: i == root.chosen ? 600 : 500;
+                    horizontal-alignment: center;
+                    vertical-alignment: center;
+                }
+            }
+            sta := TouchArea {
+                mouse-cursor: pointer;
+                clicked => { root.picked(i); }
+            }
+        }
+    }
 }
 
 // A label with a small unit pill beside it ("Rate sync", "Filter LP"):

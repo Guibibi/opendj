@@ -29,9 +29,13 @@
 
 - [x] 6.1 Rec and Mic pills, the master knob with vertical meters and its Master panel on right-click, after screenshots are reviewed
 
-## 7. Docs
+## 7. Buttons by what they do
 
-- [ ] 7.1 User guide screenshots and wording for the changed controls
+- [x] 7.1 Joined segments for picking one of a few, lilac-filled buttons for on/off, plain grey buttons for actions, soft lilac chips with no border, one badge size (a user request; outlined pills retired)
+
+## 8. Docs
+
+- [ ] 8.1 User guide screenshots and wording for the changed controls
 
 ## Workflow follow-up
 

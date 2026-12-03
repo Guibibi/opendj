@@ -9,7 +9,7 @@ import { Theme, KeyNotation, EdgeLine, EdgeVLine, CloseIcon } from "theme.slint"
 import { Caption, ControlButton, ControlFader, ControlKnob, Controls, HoverTip, KnobTip, PitchReset, Switch, SyncButton, TipWatch, VuMeter } from "controls.slint";
 import { TourMark } from "tourmark.slint";
 import { MapMark } from "mapmark.slint";
-import { ArcKnob, ListRow, MenuTitle, PillCaret, SectionTitle, StepArrow, StepperPill, SwitchPill, TitledList, ValuePill } from "pills.slint";
+import { ArcKnob, ListRow, MenuTitle, PillCaret, SectionTitle, SegmentBar, StepArrow, StepperPill, SwitchPill, TitledList, ValuePill } from "pills.slint";
 import { RemixMode, RemixPanel, RemixSource } from "remix.slint";
 import { DeckAuto } from "deck_auto.slint";
 import { PresetBox } from "preset_picker.slint";
@@ -1397,13 +1397,15 @@ component GrooveButton inherits Rectangle {
     // The Tron look: a dark pill, lit in lilac (text and border) while on;
     // `tint` stays for callers, the light is always lilac.
     height: 24px;
-    border-radius: 7px;
-    border-width: 1px;
-    border-color: lit ? Theme.n-6e58a8 : blink ? Theme.n-6e58a8.with-alpha(0.5) : gbta.has-hover ? Theme.n-48484c : Theme.n-2c2c31;
-    background: gbta.pressed ? Theme.control-pressed : lit ? Theme.accent.with-alpha(0.12) : gbta.has-hover ? Theme.pill-hover : Theme.pill;
+    border-radius: 6px;
+    // A lit button: filled lilac while on, grey while off; a lilac edge
+    // while it blinks (waiting to start).
+    border-width: blink && !lit ? 1px : 0px;
+    border-color: Theme.accent.with-alpha(0.6);
+    background: lit ? (gbta.has-hover ? Theme.accent.brighter(0.08) : Theme.accent) : gbta.pressed ? Theme.control-pressed : gbta.has-hover ? Theme.segment-pick : Theme.segment-on;
     if icon == 0: Text {
         text: root.text;
-        color: lit ? Theme.lilac-text : Theme.text;
+        color: lit ? Theme.on-selection : Theme.text;
         font-size: root.font-size;
         font-weight: 500;
         overflow: elide;
@@ -1417,12 +1419,12 @@ component GrooveButton inherits Rectangle {
         spacing: 4px;
         VerticalLayout {
             alignment: center;
-            if root.icon == 4: DiceIcon { tint: lit ? Theme.lilac-text : Theme.text; width: 14px; height: 14px; }
-            if root.icon != 4: ModeIcon { kind: root.icon; tint: lit ? Theme.lilac-text : Theme.text; width: 16px; height: 16px; }
+            if root.icon == 4: DiceIcon { tint: lit ? Theme.on-selection : Theme.text; width: 14px; height: 14px; }
+            if root.icon != 4: ModeIcon { kind: root.icon; tint: lit ? Theme.on-selection : Theme.text; width: 16px; height: 16px; }
         }
         Text {
             text: root.text;
-            color: lit ? Theme.lilac-text : Theme.text;
+            color: lit ? Theme.on-selection : Theme.text;
             font-size: root.font-size;
             font-weight: 500;
             overflow: elide;
@@ -1526,12 +1528,13 @@ component FormatChip inherits Rectangle {
     in property <color> tint;
     in property <bool> compact;
     width: chip-text.preferred-width + 10px;
-    height: compact ? 15px : 18px;
+    // Badges are one size everywhere: 16 px tall, 10 px text.
+    height: 16px;
     border-radius: 3px;
     border-width: 1px;
     border-color: tint;
     background: tint.with-alpha(0.15);
-    chip-text := Text { text: root.text; color: root.tint; font-size: compact ? 9px : 10px; font-weight: 700; }
+    chip-text := Text { text: root.text; color: root.tint; font-size: 10px; font-weight: 700; }
 }
 
 // The Groove Box's preset, in its top bar: the name, with a menu to step
@@ -2313,7 +2316,7 @@ export component EffectMenu inherits VerticalLayout {
             horizontal-stretch: 1;
         }
         SwitchPill { height: 22px; font-size: 11px; text: "Cancel"; on: false; clicked => { root.asking = false; } }
-        SwitchPill { height: 22px; font-size: 11px; text: "Reset"; on: true; clicked => { EffectList.reset-favorites(); root.asking = false; } }
+        SwitchPill { height: 22px; font-size: 11px; text: "Reset"; on: false; clicked => { EffectList.reset-favorites(); root.asking = false; } }
     }
     // Favorites | All: a dark track with the picked half lighter.
     Rectangle {
@@ -3629,7 +3632,8 @@ component PadSetting inherits HorizontalLayout {
     // Sampler: its two banks of eight, a press stepping on.
     if page == 3: SwitchPill {
         text: "Bank " + (sampler-page + 1);
-        on: true;
+        // Names the bank shown; nothing is on.
+        on: false;
         height: 24px;
         font-size: 11px;
         clicked => { Controls.set-value(sampler-page-index, 1 - sampler-page); }
@@ -4872,14 +4876,13 @@ export component JogPill inherits Rectangle {
     property <bool> tip-mine;
     width: label.preferred-width + 12px;
     height: 18px;
+    // A lit button: filled lilac while on (dimming in time while slipping),
+    // grey while off.
     border-radius: 6px;
-    border-width: 1px;
-    border-color: on ? Theme.n-6e58a8 : ta.has-hover ? Theme.n-48484c : Theme.n-2c2c31;
-    background: on ? Theme.accent.with-alpha(0.12) : ta.has-hover ? Theme.pill-hover : Theme.pill;
+    background: on ? (slipping && !Controls.blink ? Theme.accent.with-alpha(0.55) : Theme.accent) : ta.has-hover ? Theme.segment-pick : Theme.segment-on;
     label := Text {
         text: root.text;
-        color: on ? (slipping && !Controls.blink ? Theme.text-dim : Theme.lilac-text)
-            : ta.has-hover ? Theme.text : Theme.pill-off-text;
+        color: on ? Theme.on-selection : ta.has-hover ? Theme.text : Theme.text-dim;
         font-size: 10.5px;
         font-weight: 500;
         horizontal-alignment: center;
@@ -5580,11 +5583,10 @@ component GrooveTab inherits Rectangle {
     callback clicked();
     height: 24px;
     min-width: tab-text.preferred-width + 18px;
-    border-radius: 7px;
-    border-width: 1px;
-    border-color: on ? Theme.n-6e58a8 : gtba.has-hover ? Theme.n-48484c : Theme.n-2c2c31;
-    background: on ? Theme.accent.with-alpha(0.12) : gtba.has-hover ? Theme.pill-hover : Theme.pill;
-    tab-text := Text { text: root.text; color: on ? Theme.lilac-text : Theme.pill-off-text; font-size: 11px; font-weight: 500; }
+    // A lit button: filled lilac while on, grey while off.
+    border-radius: 6px;
+    background: on ? (gtba.has-hover ? Theme.accent.brighter(0.08) : Theme.accent) : gtba.has-hover ? Theme.segment-pick : Theme.segment-on;
+    tab-text := Text { text: root.text; color: on ? Theme.on-selection : gtba.has-hover ? Theme.text : Theme.text-dim; font-size: 11px; font-weight: on ? 600 : 500; }
     gtba := TouchArea { mouse-cursor: pointer; clicked => { root.clicked(); } }
 }
 
@@ -6047,12 +6049,12 @@ component GrooveBox inherits Rectangle {
         // section.
         HorizontalLayout {
             spacing: 4px;
-            for name[i] in ["Sequencer", "Synth", "Mixer"]: GrooveTab {
+            SegmentBar {
                 height: 26px;
-                text: name;
-                on: tab == i;
-                tint: tint;
-                clicked => { tab = i; }
+                font-size: 11px;
+                choices: ["Sequencer", "Synth", "Mixer"];
+                chosen: tab;
+                picked(i) => { tab = i; }
             }
             GrooveTab {
                 width: 40px;
@@ -7821,14 +7823,17 @@ component TitleButton inherits Rectangle {
     min-width: icon != "" ? 20px : 22px;
     horizontal-stretch: 0;
     border-radius: icon != "" ? 10px : 6px;
-    border-width: icon != "" ? 1.5px : 1px;
-    border-color: lit ? Theme.pill-on-border : ta.has-hover ? Theme.accent : icon != "" ? Theme.n-48484c : Theme.n-2c2c31;
-    background: ta.pressed ? Theme.control-pressed : ta.has-hover ? Theme.pill-hover : Theme.pill;
+    // An icon button keeps its ring; a word is a lit button: filled lilac
+    // while on, grey while off.
+    border-width: icon != "" ? 1.5px : 0px;
+    border-color: ta.has-hover ? Theme.accent : Theme.n-48484c;
+    background: icon != "" ? (ta.pressed ? Theme.control-pressed : ta.has-hover ? Theme.pill-hover : Theme.pill)
+        : lit ? Theme.accent : ta.pressed ? Theme.control-pressed : ta.has-hover ? Theme.segment-pick : Theme.segment-on;
     HorizontalLayout {
         padding-left: icon != "" ? 0px : 6px;
         padding-right: icon != "" ? 0px : 6px;
         alignment: center;
-        if icon == "": Text { text: text; color: lit ? Theme.lilac-text : Theme.text; font-size: text == "+" ? 13px : 9px; font-weight: 700; vertical-alignment: center; }
+        if icon == "": Text { text: text; color: lit ? Theme.on-selection : Theme.text; font-size: text == "+" ? 13px : 9px; font-weight: 700; vertical-alignment: center; }
         if icon != "": Path {
             width: 11px;
             height: 11px;

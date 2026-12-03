@@ -6525,11 +6525,10 @@ component SmallButton inherits Rectangle {
     callback clicked();
     width: label.preferred-width + 20px;
     height: 24px;
-    border-radius: 7px;
-    background: ta.pressed ? Theme.control-pressed : ta.has-hover ? Theme.pill-hover : Theme.pill;
-    border-width: 1px;
-    border-color: lit ? Theme.pill-on-border : ta.has-hover ? Theme.n-48484c : Theme.n-2c2c31;
-    label := Text { text: root.text; color: lit ? Theme.lilac-text : Theme.text; font-size: 12px; font-weight: 500; }
+    // A lit button: filled lilac while switched on, plain grey otherwise.
+    border-radius: 6px;
+    background: lit ? (ta.has-hover ? Theme.accent.brighter(0.08) : Theme.accent) : ta.pressed ? Theme.control-pressed : ta.has-hover ? Theme.segment-pick : Theme.segment-on;
+    label := Text { text: root.text; color: lit ? Theme.on-selection : Theme.text; font-size: 12px; font-weight: lit ? 600 : 500; }
     ta := TouchArea { clicked => { root.clicked(); } }
     TourMark { id: root.tour-id; }
 }
@@ -7008,10 +7007,9 @@ component MixChips inherits HorizontalLayout {
         height: 22px;
         horizontal-stretch: 1;
         min-width: t.preferred-width + 8px;
-        border-radius: 4px;
-        border-width: 1px;
-        border-color: i == current ? Theme.accent : Theme.border;
-        background: i == current ? Theme.accent.with-alpha(0.2) : ta.has-hover ? Theme.n-ffffff14 : transparent;
+        // Pick one: the current one filled grey, as joined segments.
+        border-radius: 6px;
+        background: i == current ? Theme.segment-pick : ta.has-hover ? Theme.n-ffffff10 : Theme.segment-track;
         t := Text { text: n; color: i == current ? Theme.text : Theme.text-dim; font-size: 11px; font-weight: 600; }
         ta := TouchArea { mouse-cursor: pointer; clicked => { root.picked(i); } }
     }

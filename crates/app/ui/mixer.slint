@@ -6,7 +6,7 @@ import { Theme, EdgeLine, CloseIcon } from "theme.slint";
 import { TourMark } from "tourmark.slint";
 import { Caption, Controls, ControlButton, ControlFader, ControlKnob, Crossfader, CueHeadphones, PillMeter, StereoMeter, VuMeter } from "controls.slint";
 import { EffectList } from "deck.slint";
-import { ListRow, MenuTitle, PillCaret, SwitchPill, TitledList } from "pills.slint";
+import { ListRow, MenuTitle, PillCaret, PlainButton, TitledList } from "pills.slint";
 
 // One output route in the settings table.
 export struct OutputRow {
@@ -529,11 +529,11 @@ export component SideKnob inherits Rectangle {
     }
 }
 
-// The knob mode over the mixer's meters: one switch pill, EQ → Stems →
-// Sculpt, each press stepping on.
+// The knob mode over the mixer's meters: one plain button, EQ → Stems →
+// Sculpt, each press stepping on (grey: it names a mode, nothing is on).
 export component ModeMenu inherits Rectangle {
     height: 22px;
-    SwitchPill {
+    PlainButton {
         width: root.width;
         height: root.height;
         font-size: 11px;

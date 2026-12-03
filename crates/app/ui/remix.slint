@@ -34,14 +34,11 @@ component Segment inherits Rectangle {
     width: label.preferred-width + 16px;
     height: 22px;
     border-radius: 6px;
-    // The Tron look: the one set in lilac (text and a faint fill), the
-    // others dim.
-    background: picked ? Theme.lit-fill : ta.has-hover ? Theme.pill-hover : transparent;
-    border-width: picked ? 1px : 0px;
-    border-color: Theme.n-6e58a8;
+    // Joined segments: the one set filled grey, the others dim.
+    background: picked ? Theme.segment-pick : ta.has-hover ? Theme.n-ffffff10 : transparent;
     label := Text {
         text: root.text;
-        color: root.picked ? Theme.lilac-text : Theme.pill-off-text;
+        color: root.picked ? Theme.text : Theme.text-dim;
         font-size: 11.5px;
         font-weight: 500;
         horizontal-alignment: center;
@@ -57,12 +54,12 @@ component Segment inherits Rectangle {
 component Segments inherits Rectangle {
     height: 26px;
     border-radius: 8px;
-    background: Theme.pill;
+    background: Theme.segment-track;
     border-width: 1px;
     border-color: Theme.n-2c2c31;
     HorizontalLayout {
         padding: 2px;
-        spacing: 1px;
+        spacing: 2px;
         @children
     }
 }

@@ -139,10 +139,8 @@ component EditGridButton inherits Rectangle {
     callback clicked();
     height: 28px;
     border-radius: Theme.pad-radius;
-    background: ta.pressed ? Theme.control-pressed : lit ? (ta.has-hover ? Theme.lit-fill-hover : Theme.lit-fill) : ta.has-hover ? Theme.pill-hover : Theme.pill;
-    border-width: 1px;
-    border-color: lit ? Theme.n-6e58a8 : ta.has-hover ? Theme.n-48484c : Theme.n-2c2c31;
-    Text { text: root.text; color: lit ? Theme.lilac-text : ink; font-size: 12px; font-weight: 500; horizontal-alignment: center; vertical-alignment: center; }
+    background: lit ? (ta.has-hover ? Theme.accent.brighter(0.08) : Theme.accent) : ta.pressed ? Theme.control-pressed : ta.has-hover ? Theme.segment-pick : Theme.segment-on;
+    Text { text: root.text; color: lit ? Theme.on-selection : ink; font-size: 12px; font-weight: lit ? 600 : 500; horizontal-alignment: center; vertical-alignment: center; }
     @children
     ta := TouchArea {
         mouse-cursor: pointer;

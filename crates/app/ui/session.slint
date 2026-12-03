@@ -421,7 +421,7 @@ export component SessionGrid inherits Rectangle {
             horizontal-stretch: 1;
         }
         SwitchPill {
-            text: "OPEN…";
+            text: "Open…";
             font-size: 11px;
             on: false;
             clicked => { SessionUi.open-set(); }
@@ -623,7 +623,7 @@ export component SessionHint inherits HorizontalLayout {
         vertical-alignment: center;
     }
     if !SessionUi.loading: SwitchPill {
-        text: "OPEN LIVE SET…";
+        text: "Open Live set…";
         font-size: 11px;
         on: false;
         clicked => { SessionUi.open-set(); }
