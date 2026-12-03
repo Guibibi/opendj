@@ -2564,7 +2564,8 @@ fn import_tracks(
             0
         };
         if taken == 0 {
-            for m in &t.info.markers {
+            // Key changes are found again on load, never stored.
+            for m in t.info.markers.iter().filter(|m| m.kind != MarkerKind::Key) {
                 add_marker.execute(params![
                     id,
                     m.kind.name(),

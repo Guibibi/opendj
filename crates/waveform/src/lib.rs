@@ -167,6 +167,72 @@ pub struct Frame {
     /// ("DROP · 124"). The overview draws a tick along its top at each.
     /// At most [`MAX_TEMPOS`].
     pub tempos: Vec<TempoLabel>,
+    /// Where a track that changes key moves to another, earliest first:
+    /// the scrolling waveform puts the new key on the phrase flag within
+    /// [`KEY_MERGE_SECONDS`], else on a tab of its own; the overview draws
+    /// a tick in the key's colour along its top. At most [`MAX_KEYS`].
+    pub keys: Vec<KeyLabel>,
+}
+
+/// Key labels the shader draws at once: a track has few key changes.
+pub const MAX_KEYS: usize = 16;
+
+/// How near a phrase start, in seconds, a key label joins its flag (key
+/// changes snap to phrase starts, so they meet exactly or not at all).
+pub const KEY_MERGE_SECONDS: f64 = 0.05;
+
+/// The characters a key label can use, after the digits: Camelot ("3B"),
+/// Open Key ("4d", "11m") and note names ("D#", "Bbm").
+const KEY_GLYPHS: [char; 11] = ['A', 'B', 'C', 'D', 'E', 'F', 'G', 'm', 'd', '#', 'b'];
+
+/// A key label: where the key changes, the new key as the settings write it
+/// (up to four of the digits and [`KEY_GLYPHS`]), and its number on the
+/// Camelot wheel (1 to 12), which picks its colour.
+#[derive(Clone, Debug, PartialEq)]
+pub struct KeyLabel {
+    pub seconds: f64,
+    pub text: String,
+    pub wheel: u8,
+}
+
+impl KeyLabel {
+    /// The value the shader draws: up to four glyphs of five bits (0-9 the
+    /// digits, then [`KEY_GLYPHS`]), their count at bit 20, the wheel
+    /// number at bit 24, and the top bit set; 0 for nothing drawable.
+    fn code(&self) -> u32 {
+        let glyphs: Vec<u32> = self
+            .text
+            .chars()
+            .filter_map(|c| match c {
+                '0'..='9' => Some(c as u32 - '0' as u32),
+                _ => KEY_GLYPHS
+                    .iter()
+                    .position(|&g| g == c)
+                    .map(|i| 10 + i as u32),
+            })
+            .take(4)
+            .collect();
+        if glyphs.is_empty() {
+            return 0;
+        }
+        let mut code = 1 << 31 | (glyphs.len() as u32) << 20 | (self.wheel.min(12) as u32) << 24;
+        for (i, g) in glyphs.iter().enumerate() {
+            code |= g << (5 * i);
+        }
+        code
+    }
+}
+
+/// Which phrase each key label joins (an index into `phrases`), if any.
+pub fn key_phrases(phrases: &[(f64, PhraseKind)], keys: &[KeyLabel]) -> Vec<Option<usize>> {
+    keys.iter()
+        .map(|k| {
+            phrases
+                .iter()
+                .take(MAX_PHRASES)
+                .position(|(s, _)| (s - k.seconds).abs() <= KEY_MERGE_SECONDS)
+        })
+        .collect()
 }
 
 /// Tempo labels the shader draws at once: those in and around the view.
@@ -396,6 +462,17 @@ struct Params {
     scope: [[f32; 4]; SCOPE_POINTS / 4],
     /// x: the scope's backdrop (see [`ScopeBackdrop`]).
     look_extra: [f32; 4],
+    /// The key a phrase's flag shows after its name (see [`KeyLabel::code`]),
+    /// 0 for none.
+    phrase_key: [[u32; 4]; MAX_PHRASES / 4],
+    /// Each key label drawn on its own: where it is, in slices, and its
+    /// value; `key_count[0]` of them.
+    key_at: [[f32; 4]; MAX_KEYS / 4],
+    key_value: [[u32; 4]; MAX_KEYS / 4],
+    key_count: [u32; 4],
+    /// Each glyph's advance in the text atlas, in atlas pixels: the digits,
+    /// then [`KEY_GLYPHS`].
+    glyph_advance: [[f32; 4]; 6],
 }
 
 /// The colours [`MarkKind::Level`]'s `color` 1 to 8 picks, as sRGB hex.
@@ -1240,6 +1317,11 @@ impl WaveformView {
             look_color: [0.0; 4],
             scope: [[0.0; 4]; SCOPE_POINTS / 4],
             look_extra: [0.0; 4],
+            phrase_key: [[0; 4]; MAX_PHRASES / 4],
+            key_at: [[0.0; 4]; MAX_KEYS / 4],
+            key_value: [[0; 4]; MAX_KEYS / 4],
+            key_count: [0; 4],
+            glyph_advance: renderer.digits.glyphs,
         };
         if self.mode == Mode::Scrolling && self.live {
             match self.live_look {
@@ -1351,6 +1433,30 @@ impl WaveformView {
                 }
                 params.tempo_count[0] = n as u32;
             }
+            // Key labels: on the overview a tick along the top; scrolling,
+            // on a phrase flag or a tab of their own.
+            let joins = if self.mode == Mode::Overview {
+                vec![None; f.keys.len()]
+            } else {
+                key_phrases(&f.phrases, &f.keys)
+            };
+            let mut n = 0;
+            for (key, join) in f.keys.iter().zip(joins) {
+                let code = key.code();
+                if code == 0 {
+                    continue;
+                }
+                match join {
+                    Some(i) => params.phrase_key[i / 4][i % 4] = code,
+                    None if n < MAX_KEYS => {
+                        params.key_at[n / 4][n % 4] = to_bin(key.seconds);
+                        params.key_value[n / 4][n % 4] = code;
+                        n += 1;
+                    }
+                    None => {}
+                }
+            }
+            params.key_count[0] = n as u32;
             if let Some(l) = &self.lanes {
                 for (i, m) in l.marks.iter().take(MAX_MARKS).enumerate() {
                     params.marks[i] =
@@ -1599,6 +1705,8 @@ struct DigitAtlas {
     size: [f32; 2],
     /// Each phrase name's width, from its row's left edge plus the spread.
     words: [[f32; 4]; 2],
+    /// Each glyph's advance (the digits, then [`KEY_GLYPHS`]).
+    glyphs: [[f32; 4]; 6],
 }
 
 impl DigitAtlas {
@@ -1650,6 +1758,10 @@ impl DigitAtlas {
         for (i, w) in atlas.words.iter().enumerate() {
             words[i / 4][i % 4] = *w;
         }
+        let mut glyphs = [[0.0; 4]; 6];
+        for (i, w) in atlas.glyphs.iter().enumerate() {
+            glyphs[i / 4][i % 4] = *w;
+        }
         Self {
             view: texture.create_view(&wgpu::TextureViewDescriptor::default()),
             sampler,
@@ -1661,6 +1773,7 @@ impl DigitAtlas {
             ],
             size: [width as f32, height as f32],
             words,
+            glyphs,
         }
     }
 }
@@ -1676,6 +1789,8 @@ struct TextField {
     advance: f32,
     digit_h: f32,
     words: [f32; 7],
+    /// Each glyph's advance: the digits, then [`KEY_GLYPHS`].
+    glyphs: [f32; 21],
 }
 
 /// Rasterizes the digits and the phrase names and turns them into a
@@ -1694,6 +1809,12 @@ fn text_field() -> TextField {
         )
     };
     let digits: Vec<Option<OutlinedGlyph>> = ('0'..='9').map(|c| glyph(c, 0.0)).collect();
+    // The key labels' letters, a cell each on the row after the names.
+    let letters: Vec<Option<OutlinedGlyph>> = KEY_GLYPHS.iter().map(|&c| glyph(c, 0.0)).collect();
+    let mut glyph_advance = [0.0f32; 21];
+    for (i, c) in ('0'..='9').chain(KEY_GLYPHS).enumerate() {
+        glyph_advance[i] = scaled.h_advance(scaled.glyph_id(c));
+    }
     // Each name laid out with its advances and kerning.
     let mut words: Vec<(Vec<OutlinedGlyph>, f32)> = Vec::new();
     for kind in PhraseKind::ALL {
@@ -1722,13 +1843,15 @@ fn text_field() -> TextField {
     let wbottom = words
         .iter()
         .flat_map(|(g, _)| g.iter().map(|g| g.px_bounds().max.y))
+        .chain(letters.iter().flatten().map(|g| g.px_bounds().max.y))
         .fold(bottom, f32::max);
     let pad = DIGIT_SPREAD as usize;
-    let cell_w = advance.ceil() as usize + 2 * pad;
+    // Cells wide enough for the widest letter (an m).
+    let cell_w = glyph_advance.iter().fold(advance, |a, &b| a.max(b)).ceil() as usize + 2 * pad;
     let cell_h = (wbottom - top).ceil() as usize + 2 * pad;
     let widest = words.iter().map(|(_, w)| *w).fold(0.0, f32::max);
-    let width = (cell_w * 10).max(widest.ceil() as usize + 2 * pad);
-    let height = cell_h * (1 + words.len());
+    let width = (cell_w * KEY_GLYPHS.len().max(10)).max(widest.ceil() as usize + 2 * pad);
+    let height = cell_h * (2 + words.len());
     let mut cover = vec![0f32; width * height];
     let mut draw = |g: &OutlinedGlyph, left: f32, row: usize| {
         let r = g.px_bounds();
@@ -1748,6 +1871,11 @@ fn text_field() -> TextField {
     for (i, (glyphs, _)) in words.iter().enumerate() {
         for g in glyphs {
             draw(g, DIGIT_SPREAD, i + 1);
+        }
+    }
+    for (i, g) in letters.iter().enumerate() {
+        if let Some(g) = g {
+            draw(g, (i * cell_w) as f32 + DIGIT_SPREAD, 1 + words.len());
         }
     }
     // Then the distance to the nearest pixel on the other side of the edge,
@@ -1791,6 +1919,7 @@ fn text_field() -> TextField {
         advance,
         digit_h,
         words: widths,
+        glyphs: glyph_advance,
     }
 }
 
@@ -1829,10 +1958,10 @@ mod tests {
     #[test]
     fn the_atlas_holds_the_digits_and_every_phrase_name() {
         let t = text_field();
-        assert_eq!(t.height, t.cell_h * 8);
-        assert!(t.width >= t.cell_w * 10);
+        assert_eq!(t.height, t.cell_h * 9);
+        assert!(t.width >= t.cell_w * 11);
         // Every row has some ink, and each name fits the atlas.
-        for row in 0..8 {
+        for row in 0..9 {
             let ink = (row * t.cell_h..(row + 1) * t.cell_h)
                 .flat_map(|y| t.field[y * t.width..(y + 1) * t.width].iter())
                 .any(|&v| v > 128);
@@ -1843,5 +1972,27 @@ mod tests {
         }
         // CHORUS is the widest name, DROP the narrowest.
         assert!(t.words[5] > t.words[2]);
+        // Every key glyph is in the font, and an m is wider than a 1.
+        assert!(t.glyphs.iter().all(|&w| w > 0.0));
+        assert!(t.glyphs[10 + 7] > t.glyphs[1]);
+    }
+
+    #[test]
+    fn key_labels_pack_their_glyphs_and_colour() {
+        let k = |t: &str| {
+            KeyLabel {
+                seconds: 0.0,
+                text: t.into(),
+                wheel: 3,
+            }
+            .code()
+        };
+        let c = k("12B");
+        assert_eq!(c >> 31, 1);
+        assert_eq!((c >> 20) & 0xf, 3);
+        assert_eq!((c >> 24) & 0xf, 3);
+        assert_eq!([c & 31, (c >> 5) & 31, (c >> 10) & 31], [1, 2, 11]);
+        assert_eq!((k("Bbm") >> 10) & 31, 10 + 7);
+        assert_eq!(k("?"), 0);
     }
 }

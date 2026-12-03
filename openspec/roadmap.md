@@ -132,6 +132,7 @@ Released so far: v0.1.0 and v0.2.0 (2026-10-15, 2026-10-20) and v0.3.0 (prepared
 - [add-controller-browse](changes/add-controller-browse/proposal.md) (one set of Browse actions for every controller: move, enter, back, column, load and target, each controller with its own target (Library, Instrument presets, or what was last clicked), so a DJ controller browses tracks while a keyboard steps presets; replaces library-only buttons from a fork; a user request, issue #1313, 2026-12-02)
 - [add-pipewire-audio](changes/add-pipewire-audio/proposal.md) (native PipeWire outputs by name, shared devices, one clock for every device; parked from v0.6 2026-11-06, issue #402; moved to v0.8 2026-11-12; moved to v0.9 2026-11-17; moved to v1.0 2026-11-20; moved to v0.9.7 2026-12-01 once release builds moved to Debian 12, issue #1250)
 - [add-waveform-real-wave](changes/add-waveform-real-wave/proposal.md) (a Real wave shape for the large waveforms at every zoom, never mirrored, colour per hit, a thin line up close; a Mono style tinted by the accent, white or a custom colour and shaded by tone; then a trace texture; a user request after comparing another DJ app, issue #1325, 2026-12-02)
+- [add-key-changes](changes/add-key-changes/proposal.md) (key changes within a track: found from the key network over time, bar by bar with a Viterbi pass; the deck plays the key under the playhead, the library lists the first; labels above the overview and on the phrase flags; a user request, issue #1340, 2026-12-02)
 
 ## v1.0 · Ready for any DJ switching over
 

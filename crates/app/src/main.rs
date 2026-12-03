@@ -27,8 +27,9 @@ use opendj_engine::{
 use opendj_library::Library;
 use opendj_plugins::source::{QueryKind, SourceQuery};
 use opendj_waveform::{
-    steady_grid, wgpu, Extras, Frame, GpuTrack, GridSection, LiveLook, Mode, Palette, PhraseKind,
-    ScopeBackdrop, TempoLabel, WaveformRenderer, WaveformView, GRID_SECTIONS, MAX_TEMPOS,
+    steady_grid, wgpu, Extras, Frame, GpuTrack, GridSection, KeyLabel, LiveLook, Mode, Palette,
+    PhraseKind, ScopeBackdrop, TempoLabel, WaveformRenderer, WaveformView, GRID_SECTIONS,
+    MAX_TEMPOS,
 };
 use slint::{ComponentHandle, Model, ModelRc, SharedString, VecModel};
 use smooth::{FrameStats, FrameTimer, SmoothClock};
@@ -3206,6 +3207,7 @@ impl Decks {
             gain: wave_look::gain_scale(h.pregain.get()),
             phrases,
             tempos: Vec::new(),
+            keys: Vec::new(),
         }
     }
 }
@@ -3383,6 +3385,7 @@ impl Gpu {
             gain: 1.0,
             phrases,
             tempos: Vec::new(),
+            keys: Vec::new(),
         };
         self.scrolling[d].set_lanes(w.lanes);
         self.scrolling[d].set_track(&self.device, &self.renderer, Some(&gpu));
@@ -3742,9 +3745,12 @@ impl Gpu {
                 Some(t) if wave_look::tempo_labels() => self.tempos(d, t, grid_edit),
                 _ => Arc::from([]),
             };
+            // Where the track moves to another key.
+            let keys = track.map_or_else(Vec::new, |t| key_labels(t));
             let scrolling_frame = frame.as_ref().map(|f| Frame {
                 phrases: flags,
                 tempos: tempo_labels_near(&tempos, f, f.visible_seconds, grid_edit),
+                keys: keys.clone(),
                 ..f.clone()
             });
             // Size follows gain sizes the large waveform only: the overview
@@ -3757,6 +3763,7 @@ impl Gpu {
                 } else {
                     tempo_labels_near(&tempos, f, f64::INFINITY, false)
                 },
+                keys,
                 ..f.clone()
             });
             // The decoded audio, for the real wave up close.
@@ -3842,6 +3849,22 @@ impl PhaseMeter {
             }
         }
     }
+}
+
+/// The key changes of `t` for its waveforms: each new key after the first,
+/// in the key notation set.
+fn key_labels(t: &Track) -> Vec<KeyLabel> {
+    let wheel = opendj_engine::key::notation().wheel();
+    opendj_engine::key_changes::stored(t)
+        .into_iter()
+        .skip(1)
+        .take(opendj_waveform::MAX_KEYS)
+        .map(|p| KeyLabel {
+            seconds: p.start,
+            text: p.key.label(wheel),
+            wheel: p.key.camelot_number(),
+        })
+        .collect()
 }
 
 impl Gpu {

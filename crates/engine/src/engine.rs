@@ -39,7 +39,7 @@ use crate::room_eq::{RoomEq, RoomEqControls};
 use crate::sampler::{SamplerInput, Samplers};
 use crate::stems::{Stems, MAX_STEMS};
 use crate::tap_tempo::{tap_time, TapTempo};
-use crate::track::{Audio, Track};
+use crate::track::{Audio, MarkerKind, Track};
 use crate::visual::VisualPositions;
 use crate::{NUM_DECKS, NUM_HOTCUES};
 
@@ -1175,7 +1175,16 @@ impl Deck {
         self.c.loop_start.set(self.loop_start);
         self.c.loop_end.set(self.loop_end);
         self.c.bpm.set(track.bpm_at(self.seconds()) * self.speed());
-        self.file_key = Key::parse(&track.key);
+        // The key of the part playing, in a track that changes key.
+        let at = self.seconds();
+        self.file_key = track
+            .info
+            .markers
+            .iter()
+            .rev()
+            .find(|m| m.kind == MarkerKind::Key && m.seconds <= at)
+            .and_then(|m| Key::parse(&m.name))
+            .or_else(|| Key::parse(&track.key));
         let key = self
             .file_key
             .map(|k| k.playing(self.c.pitch.get(), self.speed(), self.c.keylock.get_bool()));

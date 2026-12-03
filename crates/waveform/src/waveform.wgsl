@@ -70,6 +70,11 @@ struct Params {
     look_color: vec4<f32>,             // the instrument's colour, for look 2
     scope: array<vec4<f32>, 64>,       // the scope right of the play line, oldest first, -1 to 1
     look_extra: vec4<f32>,             // x: 1 = a backdrop behind the scope, fading down
+    phrase_key: array<vec4<u32>, 8>,   // the key after each phrase's name (as key_value), 0 = none
+    key_at: array<vec4<f32>, 4>,       // each key label on its own, in slices
+    key_value: array<vec4<u32>, 4>,    // glyphs (5 bits each, 0-9 digits, 10+ letters), count at bit 20, wheel number at 24
+    key_count: vec4<u32>,              // x: how many
+    glyph_advance: array<vec4<f32>, 6>, // each glyph's advance in the atlas: digits, then A B C D E F G m d # b
 };
 
 @group(0) @binding(0) var<uniform> p: Params;
@@ -693,6 +698,90 @@ fn tempo_text(x: f32, y: f32, k: f32, value: u32, left: f32, top: f32) -> f32 {
     return max(dot, digit_at(x, y, k, tenths % 10u, left + f32(n) * adv + 2.5 * k, top));
 }
 
+// The atlas row of the key labels' letters (after the digits and the seven
+// phrase names), a cell each.
+const KEY_ROW: f32 = 8.0;
+
+// Key colours by Camelot number (1 to 12), as the decks colour keys.
+const KEY_COLORS = array<vec3<f32>, 12>(
+    vec3<f32>(0.310, 0.890, 0.776), // 1  #4fe3c6
+    vec3<f32>(0.373, 0.902, 0.557), // 2  #5fe68e
+    vec3<f32>(0.576, 0.910, 0.373), // 3  #93e85f
+    vec3<f32>(0.804, 0.902, 0.361), // 4  #cde65c
+    vec3<f32>(0.945, 0.827, 0.369), // 5  #f1d35e
+    vec3<f32>(0.957, 0.663, 0.376), // 6  #f4a960
+    vec3<f32>(0.949, 0.502, 0.424), // 7  #f2806c
+    vec3<f32>(0.937, 0.435, 0.604), // 8  #ef6f9a
+    vec3<f32>(0.863, 0.447, 0.831), // 9  #dc72d4
+    vec3<f32>(0.678, 0.502, 0.957), // 10 #ad80f4
+    vec3<f32>(0.498, 0.584, 0.965), // 11 #7f95f6
+    vec3<f32>(0.361, 0.765, 0.941), // 12 #5cc3f0
+);
+
+// A key label's colour (see key_value).
+fn key_color(value: u32) -> vec3<f32> {
+    let n = (value >> 24u) & 15u;
+    return KEY_COLORS[clamp(n, 1u, 12u) - 1u];
+}
+
+// Glyph `g` of a key label (see key_value).
+fn key_glyph(value: u32, i: u32) -> u32 {
+    return (value >> (5u * i)) & 31u;
+}
+
+// The width of a key label drawn by key_text, in pixels.
+fn key_width(value: u32, k: f32) -> f32 {
+    let s = p.digit.w / (8.0 * k);
+    var w = 0.0;
+    for (var i = 0u; i < min((value >> 20u) & 15u, 4u); i = i + 1u) {
+        let g = key_glyph(value, i);
+        w = w + p.glyph_advance[g / 4u][g % 4u];
+    }
+    return w / s;
+}
+
+// Coverage of pixel (x, y) by key label `value`, 8 points tall, its pen at
+// `left` and its top at `top`.
+fn key_text(x: f32, y: f32, k: f32, value: u32, left: f32, top: f32) -> f32 {
+    let s = p.digit.w / (8.0 * k);
+    var pen = left;
+    for (var i = 0u; i < min((value >> 20u) & 15u, 4u); i = i + 1u) {
+        let g = key_glyph(value, i);
+        let adv = p.glyph_advance[g / 4u][g % 4u] / s;
+        if (x >= pen - 1.0 * k && x < pen + adv + 1.0 * k) {
+            if (g < 10u) {
+                let c = digit_at(x, y, k, g, pen, top);
+                if (c > 0.0) { return c; }
+            } else {
+                let ay = (y - top) * s + p.spread;
+                let gx = (x - pen) * s + p.spread;
+                if (ay >= 0.0 && ay <= p.digit.y && gx >= 0.0 && gx <= p.digit.x) {
+                    let uv = vec2<f32>((f32(g - 10u) * p.digit.x + gx) / p.atlas_w, (KEY_ROW * p.digit.y + ay) / p.atlas_h);
+                    let field = textureSampleLevel(digits_atlas, digits_sampler, uv, 0.0).r;
+                    let c = clamp((field - 0.5) * 2.0 * p.spread / s + 0.5, 0.0, 1.0);
+                    if (c > 0.0) { return c; }
+                }
+            }
+        }
+        pen = pen + adv;
+    }
+    return 0.0;
+}
+
+// A key chip: the key label on its colour, from `left` at the tab row.
+// Returns the colour after it, given the colour before.
+fn key_chip(color: vec3<f32>, x: f32, y: f32, k: f32, value: u32, left: f32, tab_top: f32) -> vec3<f32> {
+    let w = key_width(value, k) + 6.0 * k;
+    let cover = clamp(min(x + 0.5, left + w) - max(x - 0.5, left), 0.0, 1.0);
+    if (cover <= 0.0) {
+        return color;
+    }
+    let c = key_color(value);
+    var out = over(color, c, 0.95 * cover);
+    out = over(out, vec3<f32>(0.08, 0.07, 0.16), key_text(x, y, k, value, left + 3.0 * k, tab_top + 2.5 * k));
+    return out;
+}
+
 // A phrase kind's colour.
 fn phrase_color(kind: u32) -> vec3<f32> {
     return PHRASE_COLORS[min(kind, 6u)];
@@ -1266,6 +1355,12 @@ fn fs_main(@builtin(position) frag: vec4<f32>) -> @location(0) vec4<f32> {
                     tempo_w = 8.0 * k + tempo_width(tempo, k);
                 }
                 let tab_w = text_w + tempo_w + 8.0 * k;
+                // A key change at the phrase: a chip in the key's colour
+                // just after the tab.
+                let key = p.phrase_key[i / 4u][i % 4u];
+                if (key != 0u) {
+                    color = key_chip(color, x, y, k, key, sx + tab_w + 2.0 * k, tab_top);
+                }
                 // How much of this pixel the tab covers. Its sides are
                 // smoothed like the lines, so the tab glides with the name
                 // in it: cut at whole pixels, its edges stepped while the
@@ -1322,6 +1417,47 @@ fn fs_main(@builtin(position) frag: vec4<f32>) -> @location(0) vec4<f32> {
                     color = over(color, TEMPO_GREY, 0.92 * cover);
                     color = over(color, vec3<f32>(1.0), tempo_text(x, y, k, value, sx + 4.0 * k, tab_top + 2.5 * k));
                 }
+            }
+        }
+    }
+
+    // Key labels (scrolling) away from any phrase start: a faint line in
+    // the key's colour and the key on a chip at the flags' height.
+    if (p.mode == 0u && p.key_count.x > 0u) {
+        let tab_top = 15.0 * k;
+        let tab_h = 13.0 * k;
+        let tabs = p.size.y >= 40.0 * k;
+        for (var i = 0u; i < min(p.key_count.x, 16u); i = i + 1u) {
+            let sx = bin_x(p.key_at[i / 4u][i % 4u]);
+            if (x < sx - 2.0 * k || x > sx + 60.0 * k) { continue; }
+            let value = p.key_value[i / 4u][i % 4u];
+            color = over(color, key_color(value), line(x, sx, 0.75 * k) * 0.7);
+            if (tabs && y >= tab_top && y <= tab_top + tab_h) {
+                color = key_chip(color, x, y, k, value, sx, tab_top);
+            }
+        }
+    }
+
+    // Key labels (overview): the key along the top, starting at the change,
+    // on a dark backing; a short tick in its colour where there's no room.
+    if (p.mode == 1u && p.key_count.x > 0u) {
+        // Text 7 points tall where the overview has room.
+        let t = 7.0 / 8.0 * k;
+        let text = p.size.y >= 24.0 * k;
+        for (var i = 0u; i < min(p.key_count.x, 16u); i = i + 1u) {
+            let sx = bin_x(p.key_at[i / 4u][i % 4u]);
+            if (x < sx - 2.0 * k || x > sx + 40.0 * k) { continue; }
+            let value = p.key_value[i / 4u][i % 4u];
+            let c = key_color(value);
+            if (!text && y < 4.0 * k) {
+                color = over(color, c, line(x, sx, 0.75 * k));
+            }
+            if (text && y < 9.0 * t) {
+                let left = sx + 1.0 * k;
+                let w = key_width(value, t);
+                let back = clamp(min(x + 0.5, left + w + 1.5 * k) - max(x - 0.5, left - 1.0 * k), 0.0, 1.0);
+                color = over(color, vec3<f32>(0.0), 0.55 * back);
+                color = over(color, c, key_text(x, y, t, value, left, 0.5 * k));
             }
         }
     }

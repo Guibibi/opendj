@@ -32,6 +32,10 @@ pub struct Waveform {
     /// The track's harmony over time, for finding where its chords change
     /// (see [`crate::phrases`]); empty for analyses from before it was kept.
     pub chroma: Chroma,
+    /// How strongly each key sounds over time, for finding where the key
+    /// changes (see [`crate::key_changes`]); empty for analyses from before
+    /// it was kept.
+    pub keys: KeyTimeline,
 }
 
 /// How strongly each of the 12 pitch classes (C first) sounds, in steps of
@@ -40,6 +44,17 @@ pub struct Waveform {
 pub struct Chroma {
     pub per_second: f64,
     pub steps: Vec<[u8; 12]>,
+}
+
+/// The key network's 24 scores (in [`crate::key::Key::index`] order:
+/// majors from C, then minors) for each step of `1 / per_second` seconds,
+/// the first step centred `offset` seconds in. Higher means likelier;
+/// only their order within a step and their sums over steps matter.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct KeyTimeline {
+    pub per_second: f64,
+    pub offset: f64,
+    pub steps: Vec<[f32; 24]>,
 }
 
 impl Waveform {
@@ -72,6 +87,7 @@ impl Waveform {
             bins_per_second,
             levels,
             chroma: Chroma::default(),
+            keys: KeyTimeline::default(),
         }
     }
 
@@ -587,6 +603,9 @@ pub enum MarkerKind {
     Phrase,
     /// Where Automix starts, fades or cuts (VirtualDJ's automix points).
     Automix,
+    /// Where the track moves to another key (found on load, never stored):
+    /// `name` is the new key in Camelot, `end` where it moves on.
+    Key,
 }
 
 impl MarkerKind {
@@ -595,11 +614,12 @@ impl MarkerKind {
             Self::Section => "section",
             Self::Phrase => "phrase",
             Self::Automix => "automix",
+            Self::Key => "key",
         }
     }
 
     pub fn from_name(name: &str) -> Option<Self> {
-        [Self::Section, Self::Phrase, Self::Automix]
+        [Self::Section, Self::Phrase, Self::Automix, Self::Key]
             .into_iter()
             .find(|k| k.name() == name)
     }
