@@ -5482,6 +5482,7 @@ impl Browser {
                 if let Some(app) = self.app.upgrade() {
                     self.fill_info_wave(&app);
                 }
+                crate::ui_load::lap("browser.learn_analysis (waveforms)");
             }
             // A deck's track only changes when it loads, is analysed or the
             // DJ edits it; the same one again is not an edit, though the
@@ -5561,6 +5562,7 @@ impl Browser {
                 if let Err(err) = result {
                     eprintln!("can't save the analysis: {err}");
                 }
+                crate::ui_load::lap("browser.learn_analysis (saving)");
             }
             self.library[i] = Arc::new(e);
             changed.insert(i);
@@ -5570,8 +5572,10 @@ impl Browser {
         }
         if self.rows_stay_put() {
             self.refresh_track_rows(&changed);
+            crate::ui_load::lap("browser.learn_analysis (rows)");
         } else {
             self.refresh_rows();
+            crate::ui_load::lap("browser.learn_analysis (whole list)");
         }
     }
 
