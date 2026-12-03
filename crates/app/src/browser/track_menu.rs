@@ -116,6 +116,8 @@ impl Browser {
         edit.on_fetch_info(move |first, last| w(&|b| b.fetch_track_info(first, last)));
         let w = with.clone();
         edit.on_auto_hotcues(move |first, last| w(&|b| b.auto_hotcues_rows(first, last)));
+        let w = with.clone();
+        edit.on_detect_ai_phrases(move |first, last| w(&|b| b.detect_ai_phrases_rows(first, last)));
         edit.on_key_for(|script| crate::shortcuts::key_for(&script).into());
         let w = with.clone();
         edit.on_go_to_text(move |row| {

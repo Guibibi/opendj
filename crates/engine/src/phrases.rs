@@ -175,8 +175,8 @@ pub fn stored(track: &Track) -> Vec<Phrase> {
     out
 }
 
-/// Whether the track has phrases from an import, which detected ones
-/// don't replace.
+/// Whether the track has phrases from an import or AI detector, which
+/// energy-based detected ones don't replace.
 pub fn imported(track: &Track) -> bool {
     track
         .info
@@ -185,11 +185,60 @@ pub fn imported(track: &Track) -> bool {
         .any(|m| m.kind == MarkerKind::Phrase && !m.detected)
 }
 
+/// Authoritative phrases stored with a track (from rekordbox/XML import or
+/// `allin1` AI segmentation — markers with `detected == false`), earliest first.
+pub fn imported_phrases(track: &Track) -> Vec<Phrase> {
+    let mut out: Vec<Phrase> = track
+        .info
+        .markers
+        .iter()
+        .filter(|m| m.kind == MarkerKind::Phrase && !m.detected)
+        .map(|m| Phrase {
+            start: m.seconds,
+            kind: PhraseKind::from_name(&m.name).unwrap_or(match m.name.as_str() {
+                "Up" => PhraseKind::Build,
+                "Down" | "Bridge" => PhraseKind::Breakdown,
+                n if n.starts_with("Verse") => PhraseKind::Verse,
+                _ => PhraseKind::Chorus,
+            }),
+            energy: 0,
+        })
+        .collect();
+    out.sort_by(|a, b| a.start.total_cmp(&b.start));
+    out
+}
+
+/// The best phrases available for a track: authoritative imported / AI
+/// phrases first, otherwise waveform energy detection when ready, else
+/// stored detected phrases.
+pub fn best(track: &Track) -> Vec<Phrase> {
+    if imported(track) {
+        imported_phrases(track)
+    } else if waveform_ready(track) {
+        detect(track)
+    } else {
+        stored(track)
+    }
+}
+
 /// `markers` with its detected phrases replaced by `phrases`.
 pub fn with_phrases(markers: &[Marker], phrases: Vec<Marker>) -> Vec<Marker> {
     let mut out: Vec<Marker> = markers
         .iter()
         .filter(|m| !(m.kind == MarkerKind::Phrase && m.detected))
+        .cloned()
+        .chain(phrases)
+        .collect();
+    out.sort_by(|a, b| a.seconds.total_cmp(&b.seconds));
+    out
+}
+
+/// `markers` with all phrase markers replaced by authoritative `phrases`
+/// (such as `allin1` AI phrases).
+pub fn with_ai_phrases(markers: &[Marker], phrases: Vec<Marker>) -> Vec<Marker> {
+    let mut out: Vec<Marker> = markers
+        .iter()
+        .filter(|m| m.kind != MarkerKind::Phrase)
         .cloned()
         .chain(phrases)
         .collect();

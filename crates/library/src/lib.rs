@@ -61,6 +61,9 @@ const VERSION: i32 = 14;
 
 /// The `source` of grids, keys and markers found by this app's analysis.
 const ANALYSIS: &str = "analysis";
+/// The `source` of neural structure phrases found by `allin1` (loads with
+/// `detected = false` so energy-based `phrases::detect` never overwrites them).
+const ALLIN1: &str = "allin1";
 
 /// The smart lists a new library starts with: name and search.
 const STARTER_SMART_LISTS: [(&str, &str); 4] = [
@@ -1180,6 +1183,37 @@ impl Library {
                     m.name,
                     m.color.map(|c| c as i64),
                     ANALYSIS
+                ])?;
+            }
+        }
+        tx.commit()?;
+        Ok(())
+    }
+
+    /// Saves neural (`allin1`) phrase markers for a track with `source = 'allin1'`,
+    /// replacing any previous energy-analysis or `allin1` phrases. Because `source`
+    /// is not `'analysis'`, they reload with `detected = false` so the energy
+    /// detector never overwrites them.
+    pub fn save_ai_phrases(&self, id: usize, phrases: &[Marker]) -> Result<(), Error> {
+        let Some(row) = row_id(id) else { return Ok(()) };
+        let tx = self.db.unchecked_transaction()?;
+        tx.execute(
+            "DELETE FROM markers WHERE track_id = ?1 AND kind = 'phrase'",
+            params![row],
+        )?;
+        {
+            let mut add = tx.prepare(
+                "INSERT INTO markers (track_id, kind, seconds, end_seconds, name, color, source)
+                 VALUES (?1, 'phrase', ?2, ?3, ?4, ?5, ?6)",
+            )?;
+            for m in phrases {
+                add.execute(params![
+                    row,
+                    m.seconds,
+                    m.end,
+                    m.name,
+                    m.color.map(|c| c as i64),
+                    ALLIN1
                 ])?;
             }
         }
@@ -3610,6 +3644,48 @@ mod tests {
                 ("Intro", 0.0, true),
                 ("Break 1", 30.0, false),
                 ("Drop", 60.0, true)
+            ]
+        );
+    }
+
+    #[test]
+    fn save_ai_phrases_reloads_as_authoritative_and_survives_energy_save() {
+        let mut lib = Library::in_memory().unwrap();
+        lib.sync(&[file_track("/m/a.mp3", "Song")]).unwrap();
+        let id = lib.tracks(|_| true).unwrap()[0].id;
+        let mk = |seconds, name: &str, detected| opendj_engine::Marker {
+            kind: opendj_engine::MarkerKind::Phrase,
+            seconds,
+            end: Some(seconds + 20.0),
+            name: name.into(),
+            color: None,
+            detected,
+        };
+        lib.save_phrases(id, &[mk(0.0, "Intro", true), mk(30.0, "Drop", true)])
+            .unwrap();
+        lib.save_ai_phrases(
+            id,
+            &[
+                mk(0.0, "Intro", false),
+                mk(19.0, "Verse", false),
+                mk(138.0, "Chorus", false),
+            ],
+        )
+        .unwrap();
+        let reloaded = lib.tracks(|_| true).unwrap().remove(0);
+        assert!(opendj_engine::phrases::imported(&reloaded));
+        let names: Vec<_> = reloaded
+            .info
+            .markers
+            .iter()
+            .map(|m| (m.name.as_str(), m.seconds, m.detected))
+            .collect();
+        assert_eq!(
+            names,
+            [
+                ("Intro", 0.0, false),
+                ("Verse", 19.0, false),
+                ("Chorus", 138.0, false),
             ]
         );
     }

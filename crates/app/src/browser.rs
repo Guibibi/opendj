@@ -30,6 +30,7 @@ use opendj_library::Wanted;
 use opendj_plugins::inbox::Mode;
 use opendj_plugins::{ItemKind, StoreItem, StoreQuery};
 
+mod ai_phrases;
 mod albums;
 mod analysis;
 mod buy;
@@ -807,6 +808,7 @@ pub struct Browser {
     playlist_files: playlist_files::State,
     youtube_chapters: youtube_chapters::State,
     stem_files: stem_files::State,
+    ai_phrases: ai_phrases::State,
     inbox_albums: inbox_albums::InboxAlbums,
     rekordbox_xml: rekordbox_xml::State,
     phrases_seen: analysis::SeenDecks,
@@ -1597,6 +1599,7 @@ impl Browser {
             playlist_files: Default::default(),
             youtube_chapters: Default::default(),
             stem_files: Default::default(),
+            ai_phrases: Default::default(),
             inbox_albums: inbox_albums::InboxAlbums::new(),
             rekordbox_xml: Default::default(),
             phrases_seen: Default::default(),

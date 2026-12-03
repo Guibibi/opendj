@@ -14,6 +14,7 @@
 #![recursion_limit = "256"]
 
 mod ablink;
+pub mod allin1;
 pub mod analysis;
 pub mod arp;
 mod auto_trim;
@@ -806,6 +807,21 @@ impl AudioEngine {
                     cover: cover.clone(),
                     ..(**t).clone()
                 }));
+            }
+        }
+    }
+
+    /// Replaces the phrase markers on every loaded deck whose track id matches
+    /// `id`, so the UI's phrase bar, waveform flags, and beat counter refresh
+    /// immediately without reloading the track.
+    pub fn set_track_phrases(&self, id: usize, new_phrases: &[Marker]) {
+        let mut loaded = self.loaded.write().unwrap();
+        for slot in loaded.iter_mut() {
+            if let Some(t) = slot.as_ref().filter(|t| t.id == id) {
+                let mut updated = (**t).clone();
+                updated.info.markers =
+                    phrases::with_ai_phrases(&updated.info.markers, new_phrases.to_vec());
+                *slot = Some(Arc::new(updated));
             }
         }
     }

@@ -911,11 +911,7 @@ impl Browser {
             return;
         }
         let now = d.playposition.get() * duration;
-        let phrases = if opendj_engine::phrases::waveform_ready(&t) {
-            opendj_engine::phrases::detect(&t)
-        } else {
-            opendj_engine::phrases::stored(&t)
-        };
+        let phrases = opendj_engine::phrases::best(&t);
         let mut starts: Vec<f64> = phrases.iter().map(|p| p.start).collect();
         if starts.len() < 2 {
             if t.bpm <= 0.0 {

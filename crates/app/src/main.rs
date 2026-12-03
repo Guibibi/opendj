@@ -2221,6 +2221,7 @@ fn run(graphics: Rc<graphics::Choice>) -> Result<(), Box<dyn std::error::Error>>
                 browser.borrow_mut().poll_waves();
                 ui_load::lap("browser.poll_waves");
                 browser.borrow_mut().poll_analysis();
+                browser.borrow_mut().poll_ai_phrases();
                 ui_load::lap("browser.poll_analysis");
                 browser.borrow_mut().poll_tasks();
                 ui_load::lap("browser.poll_tasks");

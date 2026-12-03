@@ -69,14 +69,11 @@ impl Count {
     }
 }
 
-/// A track's phrases, earliest first, as the overview draws them: found
-/// from its waveform when it has one, otherwise those stored with it.
+/// A track's phrases, earliest first, as the overview draws them: authoritative
+/// imported/AI phrases first, else found from its waveform when it has one,
+/// otherwise those stored with it.
 pub fn track_phrases(t: &Track) -> Vec<(f64, PhraseKind)> {
-    let found = if phrases::waveform_ready(t) {
-        phrases::detect(t)
-    } else {
-        phrases::stored(t)
-    };
+    let found = phrases::best(t);
     found
         .into_iter()
         .map(|p| {

@@ -649,7 +649,12 @@ const MODELS_URL: &str = "https://github.com/openwave-studio/opendj/releases/dow
 /// it by: SHA-256, or SHA-1 for the 40-digit hashes of Whisper models.
 pub fn install_model_fetch() {
     opendj_engine::separation::set_fetch(Box::new(|name, hash, to| {
-        download(&format!("{MODELS_URL}/{name}"), to)?;
+        let url = if name.starts_with("harmonix-fold") {
+            format!("{}/{name}", opendj_engine::allin1::WEIGHTS_BASE_URL)
+        } else {
+            format!("{MODELS_URL}/{name}")
+        };
+        download(&url, to)?;
         let kind = if hash.len() == 40 { "sha1" } else { "sha256" };
         check_digest(to, Some(&format!("{kind}:{hash}")))
     }));

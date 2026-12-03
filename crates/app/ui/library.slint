@@ -584,6 +584,8 @@ export global LibraryEdit {
     callback fetch-info(first: int, last: int);
     // Auto-places beat-snapped Intro / Breakdown / Drop / Mix Out hot cues on pads 1–4.
     callback auto-hotcues(first: int, last: int);
+    // Runs neural (`allin1`) phrase detection on rows `first`..=`last` in the background.
+    callback detect-ai-phrases(first: int, last: int);
     // The sidebar switched between the library and the history.
     callback show-history(history: bool);
     // A search can be saved as a smart list (the collection is the saved library).
@@ -2210,6 +2212,15 @@ component TrackMenu inherits PopupWindow {
                 entered => { panel = 0; }
                 clicked => {
                     LibraryEdit.auto-hotcues(track-row, track-last);
+                    root.close();
+                }
+            }
+            MenuLine {
+                icon: "analyze";
+                text: count > 1 ? "Detect Phrases (AI) (" + count + ")" : "Detect Phrases (AI)";
+                entered => { panel = 0; }
+                clicked => {
+                    LibraryEdit.detect-ai-phrases(track-row, track-last);
                     root.close();
                 }
             }

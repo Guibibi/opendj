@@ -108,7 +108,7 @@ impl Browser {
         with: &(impl Fn(&dyn Fn(&mut Browser)) + Clone + 'static),
     ) {
         // Pauses and the choice for while a deck plays carry over a restart.
-        background::set_paused_bits(settings::number(PAUSED_KEY, 0.0) as u8);
+        background::set_paused_bits(settings::number(PAUSED_KEY, 0.0) as u16);
         background::set_while_playing(WhilePlaying::from_index(settings::number(
             WHILE_PLAYING_KEY,
             0.0,
@@ -139,6 +139,7 @@ impl Browser {
                     Some(Task::Lookup) => b.cancel_lookup(),
                     Some(Task::FindCovers) => b.cancel_covers(),
                     Some(Task::StemExport) => b.cancel_stem_export(),
+                    Some(Task::AiPhrases) => b.cancel_ai_phrases(),
                     _ => {}
                 }
                 b.tasks_shown.at = None;
@@ -251,6 +252,30 @@ impl Browser {
         // HQ stems.
         if let Some(row) = self.stems_row(now) {
             rows.push(row);
+        }
+        // AI phrase segmentation (`allin1`).
+        if let Some((done, total, current_id, stage, eta)) = self.ai_phrases_task() {
+            let count_text = if stage.is_empty() {
+                format!("{} of {total}", (done + 1).min(total))
+            } else {
+                format!("{} of {total} · {stage}", (done + 1).min(total))
+            };
+            rows.push(TaskRow {
+                kind: Task::AiPhrases as i32,
+                name: "AI Phrases".into(),
+                count: count_text.into(),
+                progress: done as f32 / total.max(1) as f32,
+                left: time_left(eta).into(),
+                now: current_id
+                    .and_then(|id| track(self, id))
+                    .map(|t| label(&t))
+                    .unwrap_or_default()
+                    .into(),
+                paused: background::held(Task::AiPhrases),
+                can_stop: true,
+                next: Default::default(),
+                more: 0,
+            });
         }
         // Word timing.
         if let Some((id, stage, progress)) = self.lyrics_task() {

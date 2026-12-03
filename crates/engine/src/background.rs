@@ -5,13 +5,13 @@
 //! waits at its pause points with [`wait_while_held`].
 
 use std::cell::Cell;
-use std::sync::atomic::{AtomicBool, AtomicU8, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU16, AtomicU8, Ordering};
 use std::sync::Once;
 use std::time::Duration;
 
 static PLAYING: AtomicBool = AtomicBool::new(false);
 /// One bit per [`Task`], set while the DJ has it paused.
-static PAUSED: AtomicU8 = AtomicU8::new(0);
+static PAUSED: AtomicU16 = AtomicU16::new(0);
 static WHILE_PLAYING: AtomicU8 = AtomicU8::new(WhilePlaying::SlowDown as u8);
 
 /// The kinds of background work the Background panel shows.
@@ -33,10 +33,12 @@ pub enum Task {
     FindCovers = 6,
     /// Exporting NI STEM files.
     StemExport = 7,
+    /// Neural phrase segmentation (`allin1`).
+    AiPhrases = 8,
 }
 
 impl Task {
-    pub const ALL: [Task; 8] = [
+    pub const ALL: [Task; 9] = [
         Task::Analyze,
         Task::Stems,
         Task::Lyrics,
@@ -45,14 +47,15 @@ impl Task {
         Task::Lookup,
         Task::FindCovers,
         Task::StemExport,
+        Task::AiPhrases,
     ];
 
     pub fn from_index(i: usize) -> Option<Task> {
         Self::ALL.get(i).copied()
     }
 
-    fn bit(self) -> u8 {
-        1 << self as u8
+    fn bit(self) -> u16 {
+        1 << self as u16
     }
 }
 
@@ -92,11 +95,11 @@ pub fn paused(task: Task) -> bool {
 }
 
 /// The paused tasks as bits, for keeping in settings.
-pub fn paused_bits() -> u8 {
+pub fn paused_bits() -> u16 {
     PAUSED.load(Ordering::Relaxed)
 }
 
-pub fn set_paused_bits(bits: u8) {
+pub fn set_paused_bits(bits: u16) {
     PAUSED.store(bits, Ordering::Relaxed);
 }
 
