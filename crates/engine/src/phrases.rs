@@ -200,12 +200,58 @@ pub fn with_phrases(markers: &[Marker], phrases: Vec<Marker>) -> Vec<Marker> {
 /// The phrases of a track, earliest first; empty without a tempo or
 /// waveform, for a track shorter than 16 bars, or when it all sounds alike.
 pub fn detect(track: &Track) -> Vec<Phrase> {
+    detect_with(track, &Params::default())
+}
+
+/// The knobs of the section fit, for trying other settings (phrase-bench);
+/// [`Params::default`] is what [`detect`] uses.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Params {
+    /// See `PER_SECTION`.
+    pub per_section: f32,
+    /// See `NOVELTY_WEIGHT`.
+    pub novelty_weight: f32,
+    /// See `NOT_EIGHT`.
+    pub not_eight: f32,
+    /// See `BAND_WEIGHT`.
+    pub band_weight: [f32; 3],
+    /// Whether cuts move to where the bass comes in or drops out.
+    pub snap: bool,
+}
+
+impl Default for Params {
+    fn default() -> Self {
+        Params {
+            per_section: PER_SECTION,
+            novelty_weight: NOVELTY_WEIGHT,
+            not_eight: NOT_EIGHT,
+            band_weight: BAND_WEIGHT,
+            snap: true,
+        }
+    }
+}
+
+/// What the detector measures in each whole bar of a track.
+#[derive(Clone, Debug)]
+pub struct BarFeatures {
+    /// Where each bar starts, in seconds.
+    pub starts: Vec<f64>,
+    /// Low, mid and high band levels, each band scaled so the track's loud
+    /// bars (90th percentile) are 1.
+    pub levels: Vec<[f32; 3]>,
+    /// The kick on the beat (see `kick`), scaled the same way.
+    pub kicks: Vec<f32>,
+    /// Each bar's chroma, unit length; None without one.
+    pub chroma: Option<Vec<[f32; 12]>>,
+}
+
+/// The track's bars and what they sound like; None without a tempo or
+/// waveform, or for a track shorter than 16 bars.
+pub fn bar_features(track: &Track) -> Option<BarFeatures> {
     let wave = &track.waveform;
-    let Some(slices) = wave.levels.first() else {
-        return Vec::new();
-    };
+    let slices = wave.levels.first()?;
     if track.bpm <= 0.0 || slices.is_empty() || wave.bins_per_second <= 0.0 {
-        return Vec::new();
+        return None;
     }
     // Bars start at the first bar line at or after the start (bar lines
     // every fourth beat from beat 0, as the waveform draws them).
@@ -238,18 +284,47 @@ pub fn detect(track: &Track) -> Vec<Phrase> {
         kicks.push(kick(slices, |b| slice(track.seconds_at(beat + b))));
     }
     if levels.len() < MIN_TRACK_BARS {
-        return Vec::new();
+        return None;
     }
     normalise(&mut levels);
     normalise_one(&mut kicks);
     let chroma = bar_chroma(&wave.chroma, &starts, &ends);
-    let novelty = chroma
+    Some(BarFeatures {
+        starts,
+        levels,
+        kicks,
+        chroma,
+    })
+}
+
+/// [`detect`] with other settings.
+pub fn detect_with(track: &Track, params: &Params) -> Vec<Phrase> {
+    bar_features(track).map_or_else(Vec::new, |f| detect_bars(&f, params))
+}
+
+/// [`detect_with`] on bars already measured.
+pub fn detect_bars(f: &BarFeatures, params: &Params) -> Vec<Phrase> {
+    let novelty = f
+        .chroma
         .as_deref()
-        .map_or_else(|| vec![0.0; levels.len()], novelty);
-    let cuts = refine(&levels, &kicks, &segment(&levels, &novelty));
-    let repeats = repeats(&levels, chroma.as_deref(), &cuts);
-    let kinds = classify(&levels, &cuts, &repeats);
-    let energy = Energy::of(&levels);
+        .map_or_else(|| vec![0.0; f.levels.len()], novelty);
+    let cuts = segment(&f.levels, &novelty, params);
+    from_cuts(f, &cuts, params.snap)
+}
+
+/// Phrases from sections that start on bars `cuts` (ascending, the first
+/// 0), found any way: each is moved to the bass when `snap`, then named,
+/// and neighbours of the same kind merge.
+pub fn from_cuts(f: &BarFeatures, cuts: &[usize], snap: bool) -> Vec<Phrase> {
+    let (levels, starts) = (&f.levels, &f.starts);
+    let cuts = if snap {
+        refine(levels, &f.kicks, cuts)
+    } else {
+        cuts.to_vec()
+    };
+    let repeats = repeats(levels, f.chroma.as_deref(), &cuts);
+    let kinds = classify(levels, &cuts, &repeats);
+    let energy = Energy::of(levels);
     let n = levels.len();
     let mut phrases: Vec<Phrase> = Vec::new();
     // The first bar of each phrase kept, for its energy.
@@ -267,7 +342,7 @@ pub fn detect(track: &Track) -> Vec<Phrase> {
     }
     for (i, p) in phrases.iter_mut().enumerate() {
         let end = first_bars.get(i + 1).copied().unwrap_or(n);
-        p.energy = energy.of_bars(&levels, first_bars[i], end);
+        p.energy = energy.of_bars(levels, first_bars[i], end);
     }
     // One phrase for the whole track says nothing.
     if phrases.len() < 2 {
@@ -493,30 +568,30 @@ fn normalise(levels: &mut [[f32; 3]]) {
 
 /// The price of a section `len` bars long, or None where it isn't allowed;
 /// `edge` for the first or last section.
-fn length_price(len: usize, edge: bool) -> Option<f32> {
+fn length_price(len: usize, edge: bool, not_eight: f32) -> Option<f32> {
     if len > MAX_BARS || len < if edge { MIN_EDGE_BARS } else { MIN_BARS } {
         return None;
     }
     if !len.is_multiple_of(4) {
-        return edge.then_some(NOT_FOUR + NOT_EIGHT);
+        return edge.then_some(NOT_FOUR + not_eight);
     }
     Some(if len.is_multiple_of(8) {
         0.0
     } else {
-        NOT_EIGHT
+        not_eight
     })
 }
 
 /// The first bar of each section, ascending, starting with 0. A cut where
 /// the harmony changes (`novelty`, one per bar) costs less.
-fn segment(levels: &[[f32; 3]], novelty: &[f32]) -> Vec<usize> {
+fn segment(levels: &[[f32; 3]], novelty: &[f32], p: &Params) -> Vec<usize> {
     let n = levels.len();
     // Prefix sums of the weighted levels and their squares, so a section's
     // squared deviation from its mean is a few subtractions.
     let mut s1 = vec![[0f32; 3]; n + 1];
     let mut s2 = vec![0f32; n + 1];
     for (i, l) in levels.iter().enumerate() {
-        let w = [0, 1, 2].map(|k| l[k] * BAND_WEIGHT[k]);
+        let w = [0, 1, 2].map(|k| l[k] * p.band_weight[k]);
         s1[i + 1] = [0, 1, 2].map(|k| s1[i][k] + w[k]);
         s2[i + 1] = s2[i] + w.iter().map(|v| v * v).sum::<f32>();
     }
@@ -534,15 +609,15 @@ fn segment(levels: &[[f32; 3]], novelty: &[f32]) -> Vec<usize> {
             if !best[i].is_finite() {
                 continue;
             }
-            let Some(price) = length_price(j - i, i == 0 || j == n) else {
+            let Some(price) = length_price(j - i, i == 0 || j == n, p.not_eight) else {
                 continue;
             };
             let bonus = if i == 0 {
                 0.0
             } else {
-                NOVELTY_WEIGHT * (novelty[i] - NOVELTY_FLOOR).max(0.0)
+                p.novelty_weight * (novelty[i] - NOVELTY_FLOOR).max(0.0)
             };
-            let cost = best[i] + sse(i, j) + PER_SECTION + price - bonus;
+            let cost = best[i] + sse(i, j) + p.per_section + price - bonus;
             if cost < best[j] {
                 best[j] = cost;
                 from[j] = i;
@@ -720,6 +795,14 @@ fn rising(levels: &[[f32; 3]], a: usize, b: usize) -> bool {
     avg(&levels[b - q..b]) > avg(&levels[a..a + q]) * 1.25
 }
 
+/// The harmony-change curve the fit uses (see `novelty`), one per bar;
+/// zeros without chroma. For phrase-bench.
+pub fn harmony_novelty(f: &BarFeatures) -> Vec<f32> {
+    f.chroma
+        .as_deref()
+        .map_or_else(|| vec![0.0; f.levels.len()], novelty)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -847,7 +930,7 @@ mod tests {
         levels.extend(vec![[0.4, 0.8, 1.0]; 3]);
         levels.extend(vec![[1.0, 1.0, 1.0]; 13]);
         levels.extend(vec![[0.2, 0.3, 0.3]; 16]);
-        let cuts = segment(&levels, &vec![0.0; levels.len()]);
+        let cuts = segment(&levels, &vec![0.0; levels.len()], &Params::default());
         assert!(cuts.contains(&16) && cuts.contains(&64), "{cuts:?}");
         let ends = cuts.iter().skip(1).copied().chain([levels.len()]);
         assert!(
@@ -866,7 +949,11 @@ mod tests {
         levels.extend(vec![[0.1, 0.6, 0.6]; 16]);
         levels.extend(vec![[1.0, 1.0, 1.0]; 16]);
         let kicks: Vec<f32> = levels.iter().map(|l| l[0]).collect();
-        let cuts = refine(&levels, &kicks, &segment(&levels, &vec![0.0; levels.len()]));
+        let cuts = refine(
+            &levels,
+            &kicks,
+            &segment(&levels, &vec![0.0; levels.len()], &Params::default()),
+        );
         assert_eq!(cuts.get(1), Some(&12), "{cuts:?}");
         // The others are where the bass changes already.
         assert!(cuts.contains(&48) && cuts.contains(&64), "{cuts:?}");
@@ -885,7 +972,11 @@ mod tests {
         kicks.extend(vec![1.0; 32]);
         kicks.extend(vec![0.0; 16]);
         kicks.extend(vec![1.0; 16]);
-        let cuts = refine(&levels, &kicks, &segment(&levels, &vec![0.0; levels.len()]));
+        let cuts = refine(
+            &levels,
+            &kicks,
+            &segment(&levels, &vec![0.0; levels.len()], &Params::default()),
+        );
         assert_eq!(cuts.get(1), Some(&16), "{cuts:?}");
     }
 
@@ -976,10 +1067,10 @@ mod tests {
         let levels = vec![[0.8, 0.8, 0.8]; 48];
         let mut nov = vec![0.0; 48];
         nov[24] = 0.35;
-        let cuts = segment(&levels, &nov);
+        let cuts = segment(&levels, &nov, &Params::default());
         assert!(cuts.contains(&24), "{cuts:?}");
         // Without it, one long stretch is fine (cut only where lengths force it).
-        let plain = segment(&levels, &[0.0; 48]);
+        let plain = segment(&levels, &[0.0; 48], &Params::default());
         assert!(!plain.contains(&24) || plain.len() > 2, "{plain:?}");
     }
 
