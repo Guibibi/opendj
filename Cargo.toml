@@ -1,6 +1,6 @@
 [workspace]
 resolver = "2"
-members = ["crates/control", "crates/mcp", "crates/engine", "crates/controllers", "crates/waveform", "crates/library", "crates/library-bench", "crates/export", "crates/plugins", "crates/plugin-host", "crates/plugin-host/test-plugin", "crates/plugin-host/test-vst3", "crates/separation", "crates/stem-bench", "crates/phrase-bench", "crates/script", "crates/remote", "crates/osc", "crates/broadcast", "crates/app", "crates/karaoke-render", "crates/tablet", "crates/studio", "crates/studio-engine"]
+members = ["crates/control", "crates/mcp", "crates/engine", "crates/controllers", "crates/waveform", "crates/library", "crates/library-bench", "crates/export", "crates/plugins", "crates/plugin-host", "crates/plugin-host/test-plugin", "crates/plugin-host/test-vst3", "crates/separation", "crates/stem-bench", "crates/phrase-bench", "crates/script", "crates/remote", "crates/osc", "crates/broadcast", "crates/app", "crates/ui", "crates/karaoke-render", "crates/tablet", "crates/studio", "crates/studio-engine"]
 exclude = ["third_party"]
 
 [workspace.package]
@@ -65,6 +65,11 @@ opt-level = 1
 incremental = true
 codegen-units = 256
 debug = false
+# No ThinLTO across a crate's codegen units. With incremental builds it left
+# stale references between them ("undefined hidden symbol anon.….llvm.…" at
+# link time, fixed only by a clean build), and on the generated UI it took a
+# third of the compile time.
+lto = "off"
 
 [profile.fast.package."*"]
 opt-level = 3
@@ -73,16 +78,20 @@ incremental = false
 
 [profile.fast.package.opendj-engine]
 opt-level = 2
+codegen-units = 16
 
 [profile.fast.package.opendj-waveform]
 opt-level = 2
+codegen-units = 16
 
 [profile.fast.package.opendj-separation]
 opt-level = 2
+codegen-units = 16
 
 # The tablet app draws its waveforms on the CPU every frame.
 [profile.fast.package.opendj-tablet]
 opt-level = 2
+codegen-units = 16
 
 # femtovg (Slint's renderer) with a fix for its pipeline cache, which threw
 # away pipelines each flush and rebuilt them every frame. See

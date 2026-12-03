@@ -12,6 +12,14 @@ cargo run --profile fast --bin opendj
 
 The first build takes about as long as a release build. After that, dependencies stay cached at full speed and openDJ's own crates rebuild incrementally, so a change to one file is ready in a fraction of the time and still plays smoothly. Builds land in `target/fast/`. Check performance-sensitive changes (audio, waveforms) with `--release` before you open the PR.
 
+The built-in skin's `.slint` files (`crates/app/ui`) compile to close to a million lines of Rust, in a crate of their own (`crates/ui`). A change to the app's Rust leaves that crate alone and rebuilds in seconds; a change to a `.slint` file recompiles it, which takes minutes. To work on the UI without those rebuilds, run with Slint's live preview: the window loads the `.slint` files at run time and redraws as you save them.
+
+```sh
+SLINT_LIVE_PREVIEW=1 cargo run --profile fast --bin opendj --features slint/live-preview
+```
+
+Live preview is for layout and look: the interpreted UI runs slower than the compiled one, and a renamed property or callback needs a normal rebuild. Leave the feature out of `Cargo.toml`.
+
 ## Pull requests
 
 - **Link the issue.** Every pull request body names the issue it works on:

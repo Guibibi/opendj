@@ -1,0 +1,17 @@
+[package]
+name = "opendj-ui"
+description = "openDJ's built-in skin: the Slint UI in crates/app/ui, compiled to Rust"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish = false
+
+# The generated UI is close to a million lines of Rust. In a crate of its own
+# it only recompiles when a .slint file changes, so a change to the app's
+# Rust no longer type-checks it all again.
+
+[dependencies]
+slint = { version = "~1.18", features = ["unstable-wgpu-30", "unstable-fontique-011", "unstable-winit-030", "renderer-femtovg-wgpu"] }
+
+[build-dependencies]
+slint-build = "~1.18"

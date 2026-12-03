@@ -34,7 +34,9 @@ use opendj_waveform::{
 use slint::{ComponentHandle, Model, ModelRc, SharedString, VecModel};
 use smooth::{FrameStats, FrameTimer, SmoothClock};
 
-slint::include_modules!();
+// The built-in skin, compiled in its own crate (crates/ui) so that a change
+// here doesn't recompile the generated UI.
+use opendj_ui::*;
 
 mod added_mappings;
 mod analysis_queue;

@@ -100,15 +100,16 @@ jobs:
       - run: cargo fmt --all --check
       - name: Karaoke web page regression tests
         run: node --test crates/remote/tests/*.test.cjs
-      - run: cargo clippy --workspace --exclude opendj --all-targets -- -D warnings
-      # Checking the app takes several GB per target (its Slint UI is one
-      # large generated module): its binary and tests one at a time, so the
-      # runner doesn't run out of memory.
+      - run: cargo clippy --workspace --exclude opendj --exclude opendj-ui --all-targets -- -D warnings
+      # The app's Slint UI is one large generated module in its own crate
+      # (opendj-ui), several GB to check: it builds here, with the app's
+      # binary and tests one at a time, so the runner doesn't run out of
+      # memory.
       - name: cargo clippy -p opendj --all-targets -j1
         run: |
           echo $$ | sudo tee /sys/fs/cgroup/app-build/cgroup.procs
           cargo clippy -p opendj --all-targets -j1 -- -D warnings
-      - run: cargo test --workspace --exclude opendj
+      - run: cargo test --workspace --exclude opendj --exclude opendj-ui
       # Pure Data patches in the plugin helper (experimental, off by default):
       # libpd builds from source with CMake.
       - run: cargo clippy -p opendj-plugin-host --features pd --all-targets -- -D warnings
@@ -166,10 +167,11 @@ jobs:
           # A new runner image can move Visual Studio, and CMake caches in
           # target/ (whisper.cpp) would still point at the old compiler.
           key: ${{ env.IMAGE_VERSION }}
-      - run: cargo clippy --workspace --exclude opendj --all-targets -- -D warnings
-      # Checking the app takes several GB per target (its Slint UI is one
-      # large generated module): its binary and tests one at a time, so the
-      # runner doesn't run out of memory.
+      - run: cargo clippy --workspace --exclude opendj --exclude opendj-ui --all-targets -- -D warnings
+      # The app's Slint UI is one large generated module in its own crate
+      # (opendj-ui), several GB to check: it builds here, with the app's
+      # binary and tests one at a time, so the runner doesn't run out of
+      # memory.
       - run: cargo clippy -p opendj --all-targets -j1 -- -D warnings
       # wgpu finds DirectX 12 on the runner (its software renderer), so the
       # waveform render tests run there; with the DXC shader compiler, as
@@ -179,7 +181,7 @@ jobs:
         run: (& scripts/find-dxc.ps1) >> $env:GITHUB_PATH
       # The app's tests on their own, as on Linux, so nothing else compiles
       # next to them.
-      - run: cargo test --workspace --exclude opendj
+      - run: cargo test --workspace --exclude opendj --exclude opendj-ui
       # Pure Data in the plugin helper, as the Windows download has it.
       - run: cargo test -p opendj-plugin-host --features pd
       - run: cargo test -p opendj

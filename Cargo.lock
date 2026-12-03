@@ -8230,6 +8230,7 @@ dependencies = [
  "opendj-remote",
  "opendj-script",
  "opendj-studio-engine",
+ "opendj-ui",
  "opendj-waveform",
  "plist",
  "read-fonts",
@@ -8244,7 +8245,6 @@ dependencies = [
  "sha2 0.11.1",
  "skrifa",
  "slint",
- "slint-build",
  "souvlaki",
  "sysinfo 0.38.4",
  "ureq",
@@ -8536,6 +8536,14 @@ name = "opendj-test-vst3"
 version = "0.9.7-dev"
 dependencies = [
  "vst3",
+]
+
+[[package]]
+name = "opendj-ui"
+version = "0.9.7-dev"
+dependencies = [
+ "slint",
+ "slint-build",
 ]
 
 [[package]]

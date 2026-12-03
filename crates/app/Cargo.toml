@@ -32,6 +32,8 @@ opendj-mcp = { path = "../mcp" }
 md5 = "0.8"
 mdns-sd = "0.21"
 opendj-waveform = { path = "../waveform" }
+# The built-in skin (ui/*.slint), compiled in a crate of its own.
+opendj-ui = { path = "../ui" }
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 # Arturia's preset library (read only) and Audio Unit class info for its presets.
@@ -82,9 +84,6 @@ objc2-foundation = { version = "0.3", default-features = false, features = ["std
 # The system's own Open dialog (macOS and Linux ask osascript and zenity).
 rfd = { version = "0.17", default-features = false }
 windows-sys = { version = "0.61", features = ["Win32_Foundation", "Win32_Graphics_Gdi", "Win32_Media", "Win32_Security", "Win32_System_Console", "Win32_System_Diagnostics_Debug", "Win32_System_Diagnostics_ToolHelp", "Win32_System_Kernel", "Win32_System_LibraryLoader", "Win32_System_ProcessStatus", "Win32_System_Threading", "Win32_UI_WindowsAndMessaging"] }
-
-[build-dependencies]
-slint-build = "~1.18"
 
 [target.'cfg(windows)'.build-dependencies]
 # Puts the icon and version into openDJ.exe, for Explorer and the taskbar.
