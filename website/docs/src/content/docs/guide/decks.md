@@ -85,7 +85,8 @@ Under them, each row's choices sit side by side, one click each:
   **Left** puts it a quarter of the way in, so three quarters of the
   waveform shows what is coming next.
 - **Phrases**: a switch for the colored phrase bar along the bottom of the
-  overviews and the phrase flags on the large waveforms (on at first).
+  overviews and the phrase flags on the large waveforms (on at first). It
+  is the same switch as **Settings › Appearance › Phrases**.
 - **Lyrics**: a switch for the track's timed lyrics in cyan along the
   bottom of the large waveforms (on at first).
 
@@ -95,7 +96,11 @@ waveforms show the BPM where it changes.
 The changes show straight away and the menu stays open, so you can try them
 out.
 
-**Settings › Appearance › Size follows gain**, on at first, makes a deck's
+**Settings › Appearance › Waveform** has the same **Style**, **Shape**,
+**Size** and **Needle** choices as the menu; the colors of each style are
+picked in the menu.
+
+**Settings › Appearance › Waveform › Size follows gain**, on at first, makes a deck's
 large waveform taller or shorter as you turn its gain knob.
 The overview keeps its height.
 
@@ -178,7 +183,11 @@ phrases (**Show/Hide** on the phrase colors).
 
 Under each 2-Deck overview, the phrase bar names each phrase (INTRO, DROP,
 BREAK…) in its color where the name fits; hover the overview for the
-others. The phrase playing now is filled, and the ones already played fade.
+others. **Settings › Appearance › Phrases › Phrase labels** picks what each
+block says: **Off**, **Type** (the default, for example DROP), **Type +
+length** (DROP 16, the length in bars; just DROP where both don't fit) or
+**Length** (16). The flags on the large waveforms always name the next
+phrase. The phrase playing now is filled, and the ones already played fade.
 Point at a phrase to light it up, and click it to jump to its start. On a
 paused deck, press and hold a phrase to hear it from its start: it plays
 until you let go, then goes back to the start, like holding a hot cue.

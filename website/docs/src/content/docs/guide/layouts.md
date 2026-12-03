@@ -140,7 +140,7 @@ called 2-Deck. Your layouts carry over.
 
 ## Appearance
 
-**Settings › Appearance** picks **Dark**, **Light** or **Match
+**Settings › Appearance › Decks** picks **Dark**, **Light** or **Match
 system**, and so does the row at the foot of the layout menu (**Auto**
 there is Match system). Dark is the default. Light is easier to read in daylight and at
 outdoor gigs: panels, the library, buttons and Settings turn light, while
@@ -152,7 +152,7 @@ openDJ is open. The mini player and the karaoke screen stay dark.
 
 ### Accent color
 
-**Settings › Appearance › Accent color** changes openDJ's lilac to
+**Settings › Appearance › Decks › Accent color** changes openDJ's lilac to
 another color: lit buttons and switches, selected rows, tabs, key marks
 and other highlights all follow it, in Dark and in Light. Click a dot to
 pick **Lilac**, **Blue**, **Cyan**, **Mint**, **Lime**, **Amber**,
@@ -166,7 +166,7 @@ and the karaoke screen's colors keep their own.
 
 ### Buttons
 
-**Settings › Appearance › Buttons** sets how the deck's pads, page tabs and
+**Settings › Appearance › Decks › Buttons** sets how the deck's pads, page tabs and
 bottom bar are drawn. **Flat** (the default) draws them as plain fills.
 **Raised** lights them from above, with a thin highlight on each key and a
 platter under the jog, so they look like keys you press. The layout is the

@@ -44,6 +44,12 @@ const VOCALS_LYRICS: u32 = 2;
 pub const PHRASES_LABELS: [&str; 4] = ["Off", "Overview", "Waveform", "Both"];
 const PHRASE_BAR_KEY: &str = "phrases_visible";
 const PHRASE_FLAGS_KEY: &str = "phrase_flags_visible";
+/// What the 2-Deck phrase bar's blocks say (Settings › Appearance ›
+/// Phrases); the large waveforms' flags always name the next phrase.
+pub const PHRASE_LABELS_KEY: &str = "phrase_labels";
+pub const PHRASE_LABELS: [&str; 4] = ["Off", "Type", "Type + length", "Length"];
+/// Settings' Phrases switch: on shows the phrase bar and the flags.
+pub const PHRASES_ON_KEY: &str = "phrases";
 
 /// The color schemes, in the drop-down's order.
 pub const COLOR_LABELS: [&str; 4] = ["RGB", "3-Band", "Stems", "Mono"];
@@ -297,6 +303,21 @@ pub fn half() -> bool {
     HALF.load(Ordering::Relaxed) == 1
 }
 
+/// Which of [`PHRASE_LABELS`] the phrase bar uses: Type unless picked.
+pub fn phrase_label() -> usize {
+    (settings::number(PHRASE_LABELS_KEY, 1.0).max(0.0) as usize).min(PHRASE_LABELS.len() - 1)
+}
+
+/// Which of [`WAVE_SHAPE_LABELS`] is in use.
+pub fn wave_shape() -> usize {
+    WAVE_SHAPE.load(Ordering::Relaxed) as usize
+}
+
+/// Whether the play line sits left rather than in the middle.
+pub fn needle_left() -> bool {
+    NEEDLE.load(Ordering::Relaxed) == 1
+}
+
 /// Where the large waveforms' play line is, as a fraction of their width.
 pub fn needle() -> f32 {
     NEEDLE_AT[(NEEDLE.load(Ordering::Relaxed) as usize).min(NEEDLE_AT.len() - 1)]
@@ -341,6 +362,8 @@ pub fn install(app: &crate::AppWindow) {
     phrases.set_visible(settings::flag(PHRASE_BAR_KEY, true));
     phrases.set_waveform_visible(settings::flag(PHRASE_FLAGS_KEY, true));
     ui.set_phrases(phrases_index(phrases.get_visible(), phrases.get_waveform_visible()) as i32);
+    app.global::<crate::PhraseBars>()
+        .set_label(phrase_label() as i32);
     let weak = app.as_weak();
     ui.on_pick_phrases(move |i| {
         let i = (i.max(0) as usize).min(PHRASES_LABELS.len() - 1);

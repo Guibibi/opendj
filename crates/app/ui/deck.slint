@@ -1085,10 +1085,25 @@ component PhraseBar inherits Rectangle {
             : b.color.with-alpha(b.past ? 0.16 : 0.28);
         border-width: b.current ? 1px : 0px;
         border-color: Theme.text.with-alpha(0.7);
-        Text {
-            visible: parent.width > self.preferred-width + 10px;
-            text: b.name;
+        // The label picked in Settings › Appearance › Phrases; Type +
+        // length falls back to the type where both don't fit.
+        full := Text {
+            visible: PhraseBars.label > 0 && parent.width > self.preferred-width + 10px;
+            text: PhraseBars.label == 1 ? b.name
+                : b.bars <= 0 ? (PhraseBars.label == 2 ? b.name : "")
+                : PhraseBars.label == 2 ? b.name + " " + b.bars
+                : b.bars;
             color: b.current || hover ? Theme.text : b.past ? b.color.with-alpha(0.8) : b.color.brighter(0.45);
+            font-size: 10px;
+            font-weight: b.current ? 800 : 600;
+            letter-spacing: 0.5px;
+            horizontal-alignment: center;
+            vertical-alignment: center;
+        }
+        Text {
+            visible: PhraseBars.label == 2 && !full.visible && parent.width > self.preferred-width + 10px;
+            text: b.name;
+            color: full.color;
             font-size: 10px;
             font-weight: b.current ? 800 : 600;
             letter-spacing: 0.5px;
@@ -1967,6 +1982,8 @@ export struct PhraseBlock {
     deck: int,
     start: float,
     end: float,
+    // Its length in bars, for the labels that show it.
+    bars: int,
     name: string,
     color: color,
     current: bool,
@@ -1975,6 +1992,9 @@ export struct PhraseBlock {
 
 export global PhraseBars {
     in property <[PhraseBlock]> blocks;
+    // What each block says: 0 nothing, 1 its type, 2 its type and length
+    // in bars, 3 only its length.
+    in property <int> label: 1;
 }
 
 export global PhraseView {

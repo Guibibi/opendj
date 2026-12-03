@@ -67,6 +67,8 @@ const DECKS: i32 = 2;
 const DECK_TABS: [&str; 3] = ["Playing", "Tempo and key", "Header"];
 /// Settings › Appearance: light or dark, waveforms and track colors.
 const LAYOUTS: i32 = 3;
+/// Settings › Appearance's tabs.
+const APPEARANCE_TABS: [&str; 5] = ["Waveform", "Phrases", "Decks", "Library", "Karaoke"];
 const CONTROLLERS: i32 = 4;
 /// Settings › Controllers' tabs.
 const CONTROLLER_TABS: [&str; 3] = ["Controllers", "MIDI clock", "OSC"];
@@ -1738,87 +1740,166 @@ impl Prefs {
             }
             KEYBOARD => self.keyboard_page(),
             LAYOUTS => {
+                use crate::wave_look as wl;
                 let mut items = Vec::new();
-                items.extend([PrefItem {
-                    choices: strings(&crate::appearance::LABELS),
-                    chosen: crate::appearance::mode() as i32,
-                    ..item(
-                        crate::appearance::KEY,
-                        SEGMENTED,
-                        "Appearance",
-                        "Light is easier to read in daylight and at outdoor gigs; the \
-                             waveforms stay on black in both. Match system follows your \
-                             computer's light or dark setting.",
-                    )
-                }]);
-                items.push(item(
-                    crate::appearance::ACCENT_KEY,
-                    ACCENT,
-                    "Accent color",
-                    "The color of lit buttons, selected rows and highlights, in Dark \
-                     and Light. + picks any color; the last one you picked stays in \
-                     the row.",
-                ));
-                items.extend([PrefItem {
-                    choices: strings(&crate::appearance::BUTTON_LABELS),
-                    chosen: crate::appearance::buttons() as i32,
-                    ..item(
-                        crate::appearance::BUTTONS_KEY,
-                        SEGMENTED,
-                        "Buttons",
-                        "Flat draws the deck's pads, tabs and bars as plain fills. Raised \
-                         lights them from above, with a platter under the jog.",
-                    )
-                }]);
-                items.extend([PrefItem {
-                    choices: strings(&crate::ui_scale::LABELS),
-                    chosen: crate::ui_scale::step() as i32,
-                    ..item(
-                        crate::ui_scale::KEY,
-                        SEGMENTED,
-                        "Interface scale",
-                        "Makes everything smaller to fit a small screen, or larger to \
-                         read from further away. A step too large for this screen \
-                         uses the largest that fits.",
-                    )
-                }]);
-                items.extend([PrefItem {
-                    choices: strings(&crate::list_text::LABELS),
-                    chosen: crate::list_text::size() as i32,
-                    ..item(
-                        crate::list_text::KEY,
-                        SEGMENTED,
-                        "List text",
-                        "Larger text in the track list, the lists and the side panel, \
-                         with taller rows to match.",
-                    )
-                }]);
-                items.extend([
-                    switch(
-                        crate::wave_look::GAIN_KEY,
-                        "Size follows gain",
-                        "A deck's gain knob makes its large waveform taller or shorter.",
-                        settings::flag(crate::wave_look::GAIN_KEY, true),
-                    ),
-                    PrefItem {
-                        choices: strings(&["Dot", "Strip", "Tint", "Off"]),
-                        chosen: settings::track_color().unwrap_or(0) as i32,
-                        ..item("track_color", TRACK_COLOR, "Track color", "")
-                    },
-                    PrefItem {
-                        choices: strings(&crate::waves::STYLES),
-                        chosen: crate::waves::style() as i32,
+                if shows(0) {
+                    items.extend([
+                        PrefItem {
+                            choices: strings(&wl::COLOR_LABELS),
+                            chosen: wl::color() as i32,
+                            ..item(
+                                wl::COLOR_KEY,
+                                SEGMENTED,
+                                "Style",
+                                "How the deck waveforms are colored. The colors of each \
+                                 style are picked in the waveform menu.",
+                            )
+                        },
+                        PrefItem {
+                            choices: strings(&wl::WAVE_SHAPE_LABELS),
+                            chosen: wl::wave_shape() as i32,
+                            ..item(
+                                wl::WAVE_SHAPE_KEY,
+                                SEGMENTED,
+                                "Shape",
+                                "Real wave draws the wave's true outline when zoomed in. \
+                                 3-Band always stacks its bands.",
+                            )
+                        },
+                        PrefItem {
+                            choices: strings(&wl::SHAPE_LABELS),
+                            chosen: wl::half() as i32,
+                            ..item(
+                                wl::HALF_KEY,
+                                SEGMENTED,
+                                "Size",
+                                "Half draws the waveforms from the bottom up.",
+                            )
+                        },
+                        PrefItem {
+                            choices: strings(&["Center", "Left"]),
+                            chosen: wl::needle_left() as i32,
+                            ..item(
+                                wl::NEEDLE_KEY,
+                                SEGMENTED,
+                                "Needle",
+                                "Where the play line sits in the large waveforms. Left \
+                                 shows more of what is coming.",
+                            )
+                        },
+                        switch(
+                            crate::wave_look::GAIN_KEY,
+                            "Size follows gain",
+                            "A deck's gain knob makes its large waveform taller or shorter.",
+                            settings::flag(crate::wave_look::GAIN_KEY, true),
+                        ),
+                    ]);
+                }
+                if shows(1) {
+                    let on = app.global::<crate::WaveLook>().get_phrases() > 0;
+                    items.push(switch(
+                        wl::PHRASES_ON_KEY,
+                        "Phrases",
+                        "Shows the phrases (intro, build, drop and so on) as a bar under \
+                         each overview and as flags on the large waveforms. The same \
+                         switch as PHRASES in the waveform menu.",
+                        on,
+                    ));
+                    if on {
+                        items.push(PrefItem {
+                            choices: strings(&wl::PHRASE_LABELS),
+                            chosen: wl::phrase_label() as i32,
+                            ..item(
+                                wl::PHRASE_LABELS_KEY,
+                                SEGMENTED,
+                                "Phrase labels",
+                                "What each block of the 2-Deck phrase bar says: its type, \
+                                 its length in bars, or both. The flags on the large \
+                                 waveforms always name the next phrase.",
+                            )
+                        });
+                    }
+                }
+                if shows(2) {
+                    items.extend([PrefItem {
+                        choices: strings(&crate::appearance::LABELS),
+                        chosen: crate::appearance::mode() as i32,
                         ..item(
-                            crate::waves::STYLE_KEY,
-                            MENU,
-                            "List waveforms",
-                            "The small waveforms in the track list: shades of lilac, \
-                             or the full color of the deck waveforms (deep red lows, \
-                             amber mids, ice-blue highs).",
+                            crate::appearance::KEY,
+                            SEGMENTED,
+                            "Appearance",
+                            "Light is easier to read in daylight and at outdoor gigs; the \
+                                 waveforms stay on black in both. Match system follows your \
+                                 computer's light or dark setting.",
                         )
-                    },
-                ]);
-                items.extend(self.karaoke_items());
+                    }]);
+                    items.push(item(
+                        crate::appearance::ACCENT_KEY,
+                        ACCENT,
+                        "Accent color",
+                        "The color of lit buttons, selected rows and highlights, in Dark \
+                         and Light. + picks any color; the last one you picked stays in \
+                         the row.",
+                    ));
+                    items.extend([PrefItem {
+                        choices: strings(&crate::appearance::BUTTON_LABELS),
+                        chosen: crate::appearance::buttons() as i32,
+                        ..item(
+                            crate::appearance::BUTTONS_KEY,
+                            SEGMENTED,
+                            "Buttons",
+                            "Flat draws the deck's pads, tabs and bars as plain fills. Raised \
+                             lights them from above, with a platter under the jog.",
+                        )
+                    }]);
+                    items.extend([PrefItem {
+                        choices: strings(&crate::ui_scale::LABELS),
+                        chosen: crate::ui_scale::step() as i32,
+                        ..item(
+                            crate::ui_scale::KEY,
+                            SEGMENTED,
+                            "Interface scale",
+                            "Makes everything smaller to fit a small screen, or larger to \
+                             read from further away. A step too large for this screen \
+                             uses the largest that fits.",
+                        )
+                    }]);
+                }
+                if shows(3) {
+                    items.extend([PrefItem {
+                        choices: strings(&crate::list_text::LABELS),
+                        chosen: crate::list_text::size() as i32,
+                        ..item(
+                            crate::list_text::KEY,
+                            SEGMENTED,
+                            "List text",
+                            "Larger text in the track list, the lists and the side panel, \
+                             with taller rows to match.",
+                        )
+                    }]);
+                    items.extend([
+                        PrefItem {
+                            choices: strings(&["Dot", "Strip", "Tint", "Off"]),
+                            chosen: settings::track_color().unwrap_or(0) as i32,
+                            ..item("track_color", TRACK_COLOR, "Track color", "")
+                        },
+                        PrefItem {
+                            choices: strings(&crate::waves::STYLES),
+                            chosen: crate::waves::style() as i32,
+                            ..item(
+                                crate::waves::STYLE_KEY,
+                                MENU,
+                                "List waveforms",
+                                "The small waveforms in the track list: shades of lilac, \
+                                 or the full color of the deck waveforms (deep red lows, \
+                                 amber mids, ice-blue highs).",
+                            )
+                        },
+                    ]);
+                }
+                if shows(4) {
+                    items.extend(self.karaoke_items());
+                }
                 items
             }
             _ => Vec::new(),
@@ -2584,6 +2665,7 @@ impl Prefs {
         let tabs: &[&str] = match page {
             AUDIO => &AUDIO_TABS,
             DECKS => &DECK_TABS,
+            LAYOUTS => &APPEARANCE_TABS,
             CONTROLLERS => &CONTROLLER_TABS,
             LIBRARY => &LIBRARY_TABS,
             AUDIO_PLUGINS => &PLUGIN_TABS,
@@ -3094,6 +3176,14 @@ impl Prefs {
             "stems_on_load" => separation::set_on_load(on),
             "hq_stems_auto" => separation::set_hq_auto(on),
             crate::wave_look::GAIN_KEY => crate::wave_look::set_follows_gain(on),
+            crate::wave_look::PHRASES_ON_KEY => {
+                if let Some(app) = self.app.upgrade() {
+                    // Both the overview bar and the waveform flags, as the
+                    // waveform menu's switch does.
+                    app.global::<crate::WaveLook>()
+                        .invoke_pick_phrases(if on { 3 } else { 0 });
+                }
+            }
             "auto_reset_fx" | "auto_reset_eq" | "auto_reset_gain" | "auto_reset_tempo" => {
                 self.set("[Controls]", id, f(on))
             }
@@ -3390,6 +3480,29 @@ impl Prefs {
                 self.set("[Controls]", "key_match_on_load", index.min(2) as f64);
             }
             crate::waves::STYLE_KEY => crate::waves::choose_style(index),
+            crate::wave_look::PHRASE_LABELS_KEY => {
+                let i = index.min(crate::wave_look::PHRASE_LABELS.len() - 1);
+                settings::set(id, json!(i));
+                if let Some(app) = self.app.upgrade() {
+                    app.global::<crate::PhraseBars>().set_label(i as i32);
+                }
+            }
+            crate::wave_look::COLOR_KEY
+            | crate::wave_look::WAVE_SHAPE_KEY
+            | crate::wave_look::HALF_KEY
+            | crate::wave_look::NEEDLE_KEY => {
+                // Through the waveform menu's own picks, so it shows them.
+                if let Some(app) = self.app.upgrade() {
+                    let look = app.global::<crate::WaveLook>();
+                    let i = index as i32;
+                    match id {
+                        crate::wave_look::COLOR_KEY => look.invoke_pick_color(i),
+                        crate::wave_look::WAVE_SHAPE_KEY => look.invoke_pick_wave_shape(i),
+                        crate::wave_look::HALF_KEY => look.invoke_pick_half(index == 1),
+                        _ => look.invoke_pick_needle_left(index == 1),
+                    }
+                }
+            }
             "track_color" => {
                 if let Some(app) = self.app.upgrade() {
                     app.global::<crate::ColumnUi>()

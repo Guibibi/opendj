@@ -3879,19 +3879,24 @@ impl Gpu {
         phrases: &Phrases,
     ) {
         let blocks: Vec<PhraseBlock> = track
-            .map(|t| beat_counter::bar_blocks(phrases, t.duration, seconds))
-            .unwrap_or_default()
-            .into_iter()
-            .map(|(start, end, kind, current, past)| PhraseBlock {
-                deck: d as i32,
-                start: start as f32,
-                end: end as f32,
-                name: beat_counter::kind_name(kind).into(),
-                color: slint::Color::from_argb_encoded(0xff00_0000 | beat_counter::bar_color(kind)),
-                current,
-                past,
+            .map(|t| {
+                beat_counter::bar_blocks(phrases, t.duration, seconds)
+                    .into_iter()
+                    .map(|(start, end, kind, current, past)| PhraseBlock {
+                        deck: d as i32,
+                        start: start as f32,
+                        end: end as f32,
+                        bars: phrase_bars(t, start * t.duration, end * t.duration) as i32,
+                        name: beat_counter::kind_name(kind).into(),
+                        color: slint::Color::from_argb_encoded(
+                            0xff00_0000 | beat_counter::bar_color(kind),
+                        ),
+                        current,
+                        past,
+                    })
+                    .collect()
             })
-            .collect();
+            .unwrap_or_default();
         if self.phrase_blocks[d] != blocks {
             self.phrase_blocks[d] = blocks;
             let all: Vec<PhraseBlock> = self.phrase_blocks.concat();
