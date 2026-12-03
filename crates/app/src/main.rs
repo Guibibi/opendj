@@ -3434,8 +3434,10 @@ impl Gpu {
             let needle = wave_look::needle();
             let stem_layout = wave_look::stem_layout();
             let real_wave = wave_look::real_wave();
+            let beatgrid_lines = wave_look::beatgrid_lines();
             for v in self.scrolling.iter_mut() {
                 v.set_real_wave(real_wave);
+                v.set_beatgrid_lines(beatgrid_lines);
             }
             for v in self.scrolling.iter_mut().chain(self.overview.iter_mut()) {
                 v.set_style(style);

@@ -48,7 +48,7 @@ struct Params {
     atlas_w: f32,                      // the text atlas's width and height
     atlas_h: f32,
     half: u32,                         // 1: drawn from the bottom edge up
-    grid_edit: u32,                    // 1: the grid is being edited: drawn louder, over the waveform too
+    grid_edit: u32,                    // 0: subtle, 1: editing (lilac bars), 2: rekordbox-style full white bar lines + red downbeat marker
     needle: f32,                       // scrolling: where the play line is, as a fraction of the width
     detail: f32,                       // 1: the detail texture holds this frame's columns of real audio (zoomed in); 2: at every zoom (Real wave)
     detail_scale: f32,                 // 1 / the track's loudest sample, as the summary is scaled
@@ -1009,9 +1009,10 @@ fn fs_main(@builtin(position) frag: vec4<f32>) -> @location(0) vec4<f32> {
     let beat_len = p.grid_beat[sec];
     let beats_visible = p.mode == 0u && p.grid_count > 0u && beat_len / p.bins_per_pixel > 4.0 * k;
 
-    // Beat grid behind the waveform: faint beats, amber bars.
+    // Beat grid behind the waveform: faint beats, amber bars (or crisp white in Lines mode).
     var beat_a = 0.0;
     var bar_a = 0.0;
+    var bar_dx = 1e6;
     if (beats_visible && in_grid) {
         let n = round((bin - p.grid_start[sec]) / beat_len);
         let bx = bin_x(p.grid_start[sec] + n * beat_len);
@@ -1019,13 +1020,22 @@ fn fs_main(@builtin(position) frag: vec4<f32>) -> @location(0) vec4<f32> {
         let is_bar = in_bar == 0;
         // The first section's beats run back to the start of the track.
         if (sec > 0u || p.grid_start[sec] + n * beat_len >= 0.0) {
-            // Bar lines a little wider while the grid is edited.
-            let a = line(x, bx, select(0.5, 0.9, is_bar && p.grid_edit == 1u) * k);
-            if (is_bar) { bar_a = a; } else { beat_a = a; }
+            // Bar lines a little wider while editing or in Lines mode.
+            let bar_w = select(0.5, select(0.7, 0.9, p.grid_edit == 1u), is_bar && p.grid_edit > 0u);
+            let a = line(x, bx, bar_w * k);
+            if (is_bar) {
+                bar_a = a;
+                bar_dx = abs(x - bx);
+            } else {
+                beat_a = a;
+            }
         }
         if (p.grid_edit == 1u) {
             color = over(color, vec3<f32>(1.0), beat_a * 0.30);
             color = over(color, LOOP_LILAC, bar_a * 0.70);
+        } else if (p.grid_edit == 2u) {
+            color = over(color, vec3<f32>(1.0), beat_a * 0.16);
+            color = over(color, vec3<f32>(1.0), bar_a * 0.65);
         } else {
             color = over(color, vec3<f32>(1.0), beat_a * 0.10);
             color = over(color, AMBER, bar_a * 0.30);
@@ -1164,19 +1174,32 @@ fn fs_main(@builtin(position) frag: vec4<f32>) -> @location(0) vec4<f32> {
     }
 
     // Beat ticks along the top and bottom edges, over the waveform. While
-    // the grid is edited, its lines run through the waveform as well, bars
-    // in lilac.
+    // the grid is edited, its lines run through the waveform in lilac. In
+    // Lines mode (rekordbox-style), crisp white bar lines + red downbeat
+    // markers and subtle beat lines run full-height over the waveform.
     if (beats_visible && in_grid) {
         let edge = edge_dist;
         let tick = clamp(6.0 * k - edge + 0.5, 0.0, 1.0);
         let editing = p.grid_edit == 1u;
-        let bar_color = select(AMBER, LOOP_LILAC, editing);
+        let strong_lines = p.grid_edit == 2u;
         if (editing) {
             color = over(color, vec3<f32>(1.0), beat_a * 0.35);
             color = over(color, LOOP_LILAC, bar_a * 0.75);
+            color = over(color, vec3<f32>(0.85), beat_a * tick * 0.8);
+            color = over(color, LOOP_LILAC, bar_a * clamp(10.0 * k - edge + 0.5, 0.0, 1.0));
+        } else if (strong_lines) {
+            color = over(color, vec3<f32>(1.0), beat_a * 0.18);
+            color = over(color, vec3<f32>(0.85), beat_a * tick * 0.55);
+            color = over(color, vec3<f32>(1.0), bar_a * 0.86);
+            // Red downbeat triangle marker at the top edge of beat 1.
+            if (y < 4.5 * k) {
+                let tri = clamp(3.6 * k - y * 0.8 - bar_dx + 0.5, 0.0, 1.0);
+                color = over(color, vec3<f32>(0.95, 0.20, 0.20), tri * 0.95);
+            }
+        } else {
+            color = over(color, vec3<f32>(0.85), beat_a * tick * 0.8);
+            color = over(color, AMBER, bar_a * clamp(10.0 * k - edge + 0.5, 0.0, 1.0));
         }
-        color = over(color, vec3<f32>(0.85), beat_a * tick * 0.8);
-        color = over(color, bar_color, bar_a * clamp(10.0 * k - edge + 0.5, 0.0, 1.0));
         color = over(color, vec3<f32>(1.0), bar_number(x, y, k, sec) * 0.85);
     }
 

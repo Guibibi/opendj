@@ -948,6 +948,8 @@ pub struct WaveformView {
     live: bool,
     /// Draws the grid louder (see [`WaveformView::set_grid_edit`]).
     grid_edit: bool,
+    /// Draws rekordbox-style full-height white bar lines + red downbeat marker.
+    beatgrid_lines: bool,
     /// Lanes of marks over the waveform (see [`WaveformView::set_lanes`]).
     lanes: Option<Lanes>,
     /// A live instrument deck's look and scope (see
@@ -994,6 +996,7 @@ impl WaveformView {
             empty,
             live: false,
             grid_edit: false,
+            beatgrid_lines: false,
             lanes: None,
             live_look: LiveLook::Track,
             scope: None,
@@ -1070,6 +1073,12 @@ impl WaveformView {
     /// Draws the beat grid louder, for editing it (scrolling only).
     pub fn set_grid_edit(&mut self, on: bool) {
         self.grid_edit = on;
+    }
+
+    /// Draws full-height white bar lines + red downbeat marker over the
+    /// scrolling waveform (when not in grid edit mode).
+    pub fn set_beatgrid_lines(&mut self, on: bool) {
+        self.beatgrid_lines = on;
     }
 
     pub fn set_live(&mut self, live: bool) {
@@ -1214,7 +1223,15 @@ impl WaveformView {
             mark_count: 0,
             atlas: renderer.digits.size,
             half: (self.half && (self.mode == Mode::Overview || self.lanes.is_none())) as u32,
-            grid_edit: (self.grid_edit && self.mode == Mode::Scrolling) as u32,
+            grid_edit: if self.mode != Mode::Scrolling {
+                0
+            } else if self.grid_edit {
+                1
+            } else if self.beatgrid_lines {
+                2
+            } else {
+                0
+            },
             needle: if self.mode == Mode::Scrolling {
                 self.needle
             } else {

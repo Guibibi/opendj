@@ -28,6 +28,9 @@ export global WaveLook {
     in property <int> vocals: 2;
     // Phrases: 0 Off, 1 Overview, 2 Waveform (the large ones), 3 Both.
     in property <int> phrases: 3;
+    // Beatgrid lines on the large waveforms: false subtle ticks, true
+    // full-height white bar lines + red beat-1 downbeat marker.
+    in property <bool> beatgrid-lines: true;
     callback pick-color(index: int);
     callback pick-palette(index: int);
     callback pick-rgb-palette(index: int);
@@ -39,4 +42,5 @@ export global WaveLook {
     callback pick-mono-tint(index: int);
     callback pick-mono-swatch(index: int);
     callback pick-phrases(index: int);
+    callback pick-beatgrid-lines(on: bool);
 }

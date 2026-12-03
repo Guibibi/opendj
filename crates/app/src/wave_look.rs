@@ -27,6 +27,9 @@ pub const NEEDLE_KEY: &str = "waveform_needle";
 /// Settings › Appearance › Size follows gain, on at first: a deck's gain
 /// knob sizes its large waveform (not the overview).
 pub const GAIN_KEY: &str = "waveform_follows_gain";
+/// Beatgrid lines on the large waveforms: false = subtle edge ticks (upstream
+/// default), true = full-height white bar lines + red beat-1 marker.
+pub const BEATGRID_LINES_KEY: &str = "waveform_beatgrid_lines";
 /// Vocals, in the waveforms button's drop-down: what runs along the bottom
 /// of the large waveforms, one of [`VOCALS_LABELS`]. Lyrics at first.
 pub const VOCALS_KEY: &str = "waveform_vocals";
@@ -84,6 +87,7 @@ static VOCALS: AtomicU32 = AtomicU32::new(VOCALS_LYRICS);
 static WAVE_SHAPE: AtomicU32 = AtomicU32::new(0);
 static MONO_TINT: AtomicU32 = AtomicU32::new(0);
 static MONO_SWATCH: AtomicU32 = AtomicU32::new(0);
+static BEATGRID_LINES: AtomicU32 = AtomicU32::new(1);
 
 /// Reads the saved choices; called once at start.
 pub fn load() {
@@ -111,6 +115,10 @@ pub fn load() {
         Ordering::Relaxed,
     );
     GAIN.store(settings::flag(GAIN_KEY, true) as u32, Ordering::Relaxed);
+    BEATGRID_LINES.store(
+        settings::flag(BEATGRID_LINES_KEY, true) as u32,
+        Ordering::Relaxed,
+    );
     VOCALS.store(saved_vocals(), Ordering::Relaxed);
     crate::browser::set_wave_lyrics(vocals() == VOCALS_LYRICS as usize);
     VERSION.fetch_add(1, Ordering::Relaxed);
@@ -239,6 +247,18 @@ pub fn follows_gain() -> bool {
     GAIN.load(Ordering::Relaxed) == 1
 }
 
+/// Switches full-height white beatgrid bar lines on the large waveforms.
+pub fn choose_beatgrid_lines(on: bool) {
+    BEATGRID_LINES.store(on as u32, Ordering::Relaxed);
+    settings::set(BEATGRID_LINES_KEY, serde_json::json!(on));
+    VERSION.fetch_add(1, Ordering::Relaxed);
+}
+
+/// Whether full-height white bar lines + red beat-1 markers are enabled.
+pub fn beatgrid_lines() -> bool {
+    BEATGRID_LINES.load(Ordering::Relaxed) == 1
+}
+
 /// Picks what runs along the bottom of the large waveforms, and saves it.
 pub fn choose_vocals(index: usize) {
     let i = index.min(VOCALS_LABELS.len() - 1) as u32;
@@ -336,6 +356,8 @@ pub fn install(app: &crate::AppWindow) {
     ui.on_pick_mono_swatch(move |i| a(&|| choose_mono_swatch(i.max(0) as usize)));
     let a = after.clone();
     ui.on_pick_vocals(move |i| a(&|| choose_vocals(i.max(0) as usize)));
+    let a = after.clone();
+    ui.on_pick_beatgrid_lines(move |on| a(&|| choose_beatgrid_lines(on)));
     // Phrases: the overviews' bar and the large waveforms' flags.
     let phrases = app.global::<crate::PhraseView>();
     phrases.set_visible(settings::flag(PHRASE_BAR_KEY, true));
@@ -368,6 +390,7 @@ fn show(ui: &crate::WaveLook) {
     ui.set_wave_shape(WAVE_SHAPE.load(Ordering::Relaxed) as i32);
     ui.set_mono_tint(MONO_TINT.load(Ordering::Relaxed) as i32);
     ui.set_mono_swatch(MONO_SWATCH.load(Ordering::Relaxed) as i32);
+    ui.set_beatgrid_lines(beatgrid_lines());
 }
 
 /// Changes whenever a choice does.

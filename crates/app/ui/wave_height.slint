@@ -385,6 +385,17 @@ export component WaveHeightList inherits VerticalLayout {
             }
         }
     }
+    WaveRow {
+        title: "BEATGRID";
+        WaveSegments {
+            choices: ["Subtle", "Lines"];
+            chosen: WaveLook.beatgrid-lines ? 1 : 0;
+            picked(i) => {
+                WaveLook.pick-beatgrid-lines(i == 1);
+                root.picked();
+            }
+        }
+    }
     // Phrases (the bar on the overviews and the flags on the large
     // waveforms, together) and the track's timed lyrics along the bottom
     // of the large waveforms, each an on/off switch, side by side.
