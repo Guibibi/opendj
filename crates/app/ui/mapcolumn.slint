@@ -53,16 +53,16 @@ component TargetChip inherits Rectangle {
     callback clicked();
     height: 24px;
     width: cl.preferred-width;
-    border-radius: 12px;
-    border-width: 1px;
-    border-color: on ? Theme.selection : Theme.border;
-    background: on ? Theme.selection : ta.has-hover ? Theme.n-ffffff10 : transparent;
+    // A soft lilac tint while picked, grey while not.
+    border-radius: 6px;
+    background: on ? (ta.has-hover ? Theme.accent.with-alpha(0.24) : Theme.accent.with-alpha(0.18))
+        : ta.has-hover ? Theme.segment-pick : Theme.segment-on;
     cl := HorizontalLayout {
         padding-left: 10px;
         padding-right: 10px;
         spacing: 5px;
-        Text { text: root.text; color: on ? Theme.n-ffffff : count == 0 ? Theme.text-dim : Theme.text; font-size: 11.5px; vertical-alignment: center; }
-        Text { text: root.count; color: on ? Theme.n-ffffff.with-alpha(0.8) : Theme.text-dim; font-size: 10.5px; vertical-alignment: center; }
+        Text { text: root.text; color: on ? Theme.lilac-text : count == 0 ? Theme.text-dim : Theme.text; font-size: 11.5px; vertical-alignment: center; }
+        Text { text: root.count; color: on ? Theme.lilac-text.with-alpha(0.75) : Theme.text-dim; font-size: 10.5px; vertical-alignment: center; }
     }
     ta := TouchArea { mouse-cursor: pointer; clicked => { root.clicked(); } }
 }

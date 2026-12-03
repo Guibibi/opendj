@@ -7,7 +7,6 @@ impl Prefs {
     pub(super) fn karaoke_items(&self) -> Vec<PrefItem> {
         let look = Look::from_settings(&settings::load());
         vec![
-            item("", HEADING, "KARAOKE", ""),
             PrefItem {
                 choices: strings(&COLORS.map(|(name, _)| name)),
                 chosen: look.color_index() as i32,

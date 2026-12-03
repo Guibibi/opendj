@@ -2154,6 +2154,18 @@ fn ddj_flx10_decks_mixer_fx_and_displays() {
     let fx = "[EffectRack1_EffectUnit5_Effect1]";
     c.receive(&[0x94, 0x47, 0x7F]);
     assert_eq!(get(&reg, fx, "enabled"), 1.0);
+    // The FLX10 keeps ON/OFF itself and sends the state on 94 46.
+    c.receive(&[0x94, 0x46, 0x00]);
+    assert_eq!(get(&reg, fx, "enabled"), 0.0);
+    c.take_output();
+    c.receive(&[0x94, 0x46, 0x7F]);
+    assert_eq!(get(&reg, fx, "enabled"), 1.0);
+    settle(&mut c, 2);
+    let out = c.take_output();
+    assert!(
+        out.iter().any(|m| m[..] == [0x94, 0x46, 0x7F]),
+        "Beat FX state sent back: {out:x?}"
+    );
     c.receive(&[0x94, 0x24, 0x7F]);
     assert_eq!(get(&reg, fx, "loaded_effect"), 2.0);
     c.receive(&[0x94, 0x12, 0x7F]);

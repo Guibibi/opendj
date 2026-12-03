@@ -27,13 +27,16 @@ use opendj_engine::{
 use opendj_library::Library;
 use opendj_plugins::source::{QueryKind, SourceQuery};
 use opendj_waveform::{
-    steady_grid, wgpu, Extras, Frame, GpuTrack, GridSection, LiveLook, Mode, Palette, PhraseKind,
-    ScopeBackdrop, TempoLabel, WaveformRenderer, WaveformView, GRID_SECTIONS, MAX_TEMPOS,
+    steady_grid, wgpu, Extras, Frame, GpuTrack, GridSection, KeyLabel, LiveLook, Mode, Palette,
+    PhraseKind, ScopeBackdrop, TempoLabel, WaveformRenderer, WaveformView, GRID_SECTIONS,
+    MAX_TEMPOS,
 };
 use slint::{ComponentHandle, Model, ModelRc, SharedString, VecModel};
 use smooth::{FrameStats, FrameTimer, SmoothClock};
 
-slint::include_modules!();
+// The built-in skin, compiled in its own crate (crates/ui) so that a change
+// here doesn't recompile the generated UI.
+use opendj_ui::*;
 
 mod added_mappings;
 mod analysis_queue;
@@ -3227,6 +3230,7 @@ impl Decks {
             gain: wave_look::gain_scale(h.pregain.get()),
             phrases,
             tempos: Vec::new(),
+            keys: Vec::new(),
         }
     }
 }
@@ -3404,6 +3408,7 @@ impl Gpu {
             gain: 1.0,
             phrases,
             tempos: Vec::new(),
+            keys: Vec::new(),
         };
         self.scrolling[d].set_lanes(w.lanes);
         self.scrolling[d].set_track(&self.device, &self.renderer, Some(&gpu));
@@ -3765,9 +3770,12 @@ impl Gpu {
                 Some(t) if wave_look::tempo_labels() => self.tempos(d, t, grid_edit),
                 _ => Arc::from([]),
             };
+            // Where the track moves to another key.
+            let keys = track.map_or_else(Vec::new, |t| key_labels(t));
             let scrolling_frame = frame.as_ref().map(|f| Frame {
                 phrases: flags,
                 tempos: tempo_labels_near(&tempos, f, f.visible_seconds, grid_edit),
+                keys: keys.clone(),
                 ..f.clone()
             });
             // Size follows gain sizes the large waveform only: the overview
@@ -3780,6 +3788,7 @@ impl Gpu {
                 } else {
                     tempo_labels_near(&tempos, f, f64::INFINITY, false)
                 },
+                keys,
                 ..f.clone()
             });
             // The decoded audio, for the real wave up close.
@@ -3867,6 +3876,22 @@ impl PhaseMeter {
     }
 }
 
+/// The key changes of `t` for its waveforms: each new key after the first,
+/// in the key notation set.
+fn key_labels(t: &Track) -> Vec<KeyLabel> {
+    let wheel = opendj_engine::key::notation().wheel();
+    opendj_engine::key_changes::stored(t)
+        .into_iter()
+        .skip(1)
+        .take(opendj_waveform::MAX_KEYS)
+        .map(|p| KeyLabel {
+            seconds: p.start,
+            text: p.key.label(wheel),
+            wheel: p.key.camelot_number(),
+        })
+        .collect()
+}
+
 impl Gpu {
     /// Deck `d`'s 2-Deck phrase bar: its phrases, the one playing and those
     /// played, set in the UI when they change.
@@ -3879,19 +3904,24 @@ impl Gpu {
         phrases: &Phrases,
     ) {
         let blocks: Vec<PhraseBlock> = track
-            .map(|t| beat_counter::bar_blocks(phrases, t.duration, seconds))
-            .unwrap_or_default()
-            .into_iter()
-            .map(|(start, end, kind, current, past)| PhraseBlock {
-                deck: d as i32,
-                start: start as f32,
-                end: end as f32,
-                name: beat_counter::kind_name(kind).into(),
-                color: slint::Color::from_argb_encoded(0xff00_0000 | beat_counter::bar_color(kind)),
-                current,
-                past,
+            .map(|t| {
+                beat_counter::bar_blocks(phrases, t.duration, seconds)
+                    .into_iter()
+                    .map(|(start, end, kind, current, past)| PhraseBlock {
+                        deck: d as i32,
+                        start: start as f32,
+                        end: end as f32,
+                        bars: phrase_bars(t, start * t.duration, end * t.duration) as i32,
+                        name: beat_counter::kind_name(kind).into(),
+                        color: slint::Color::from_argb_encoded(
+                            0xff00_0000 | beat_counter::bar_color(kind),
+                        ),
+                        current,
+                        past,
+                    })
+                    .collect()
             })
-            .collect();
+            .unwrap_or_default();
         if self.phrase_blocks[d] != blocks {
             self.phrase_blocks[d] = blocks;
             let all: Vec<PhraseBlock> = self.phrase_blocks.concat();

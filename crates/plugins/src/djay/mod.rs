@@ -592,8 +592,9 @@ fn file_url(url: &str) -> Option<PathBuf> {
     (path.len() > 1).then(|| PathBuf::from(path))
 }
 
-/// djay's `keySignatureIndex`: even numbers the major keys from D flat up
-/// by semitones, each odd one the minor key of the major before it.
+/// djay's `keySignatureIndex`: even numbers the major keys from C up by
+/// semitones, each odd one the minor key of the major before it (0 = C,
+/// 1 = Am, 15 = Em).
 fn key_name(index: f64) -> Option<String> {
     const NOTES: [&str; 12] = [
         "C", "Db", "D", "Eb", "E", "F", "Gb", "G", "Ab", "A", "Bb", "B",
@@ -602,7 +603,7 @@ fn key_name(index: f64) -> Option<String> {
         return None;
     }
     let i = index as usize;
-    let major = (1 + i / 2) % 12;
+    let major = i / 2;
     Some(if i % 2 == 1 {
         format!("{}m", NOTES[(major + 9) % 12])
     } else {
@@ -1180,7 +1181,7 @@ mod tests {
         );
         assert_eq!(
             (t.bpm, t.key.as_str(), t.duration, t.rating),
-            (120.0, "Fm", 269.0, 4)
+            (120.0, "Em", 269.0, 4)
         );
         assert_eq!(t.info.added, 600_000_000 + 978_307_200);
         assert_eq!((t.info.play_count, t.info.isrc.as_str()), (7, "ISRCGlue"));
@@ -1205,7 +1206,7 @@ mod tests {
         let t = &lib.tracks[1];
         assert_eq!(t.title, "Just");
         assert!(matches!(&t.source, Source::File(p) if p == Path::new("/Volumes/USB/Just.mp3")));
-        assert_eq!(t.key, "Db");
+        assert_eq!(t.key, "C");
         assert!(t.info.fixed_grid);
         assert_eq!(t.first_beat, 0.25);
         let pads: Vec<(usize, &str, Option<f64>)> = t
@@ -1269,11 +1270,12 @@ mod tests {
 
     #[test]
     fn keys_urls_and_days() {
-        assert_eq!(key_name(0.0).as_deref(), Some("Db"));
-        assert_eq!(key_name(1.0).as_deref(), Some("Bbm"));
-        assert_eq!(key_name(22.0).as_deref(), Some("C"));
-        assert_eq!(key_name(23.0).as_deref(), Some("Am"));
-        assert_eq!(key_name(11.0).as_deref(), Some("Ebm"));
+        assert_eq!(key_name(0.0).as_deref(), Some("C"));
+        assert_eq!(key_name(1.0).as_deref(), Some("Am"));
+        assert_eq!(key_name(8.0).as_deref(), Some("E"));
+        assert_eq!(key_name(15.0).as_deref(), Some("Em"));
+        assert_eq!(key_name(22.0).as_deref(), Some("B"));
+        assert_eq!(key_name(23.0).as_deref(), Some("Abm"));
         assert_eq!(key_name(24.0), None);
         assert_eq!(
             file_url("file:///C:/Music/a%C3%A9.mp3"),

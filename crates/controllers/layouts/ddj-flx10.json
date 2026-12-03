@@ -95,7 +95,7 @@
   {"id": "beat-l", "label": "BEAT ◀", "kind": "button", "round": false, "x": 921, "y": 432, "w": 32, "h": 22, "midi": ["94 4A", "SHIFT|94 66"]},
   {"id": "beat-r", "label": "BEAT ▶", "kind": "button", "round": false, "x": 961, "y": 432, "w": 32, "h": 22, "midi": ["94 4B", "SHIFT|94 6B"]},
   {"id": "fx-level", "label": "LEVEL/DEPTH", "kind": "knob", "round": true, "x": 931, "y": 476, "w": 52, "h": 52, "midi": ["B4 02", "B4 22"]},
-  {"id": "fx-on", "label": "BEAT FX ON/OFF", "kind": "button", "round": false, "x": 931, "y": 548, "w": 52, "h": 52, "midi": ["94 47", "SHIFT|94 43"]},
+  {"id": "fx-on", "label": "BEAT FX ON/OFF", "kind": "button", "round": false, "x": 931, "y": 548, "w": 52, "h": 52, "midi": ["94 47", "State|94 46", "SHIFT|94 43"]},
   {"id": "phones-mix", "label": "HEADPHONES MIX", "kind": "knob", "round": true, "x": 676, "y": 30, "w": 44, "h": 44, "midi": ["B6 0C", "B6 2C"]},
   {"id": "phones", "label": "HEADPHONES LEVEL", "kind": "knob", "round": true, "x": 1110, "y": 30, "w": 44, "h": 44, "midi": ["B6 0D", "B6 2D"]},
   {"id": "xfader", "label": "CROSSFADER", "kind": "fader", "round": false, "x": 870, "y": 790, "w": 160, "h": 40, "midi": ["B6 1F", "B6 3F", "Fader start, right|96 50", "Fader start, from right|96 52", "Fader start, left|96 51", "Fader start, from left|96 53"]},

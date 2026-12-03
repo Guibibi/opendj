@@ -428,10 +428,10 @@ export component ControlButton inherits Rectangle {
     in property <bool> outline-when-lit: false;
     // Show that outline without lighting the label.
     in property <bool> outline: false;
-    // The Tron look's switch pill: a dark pill, its word lilac (and a
-    // lilac edge) while on, grey while off. Takes over from the looks above.
+    // The lit button: filled lilac while on, plain grey while off. Takes
+    // over from the looks above.
     in property <bool> pill: false;
-    in property <length> radius: pill ? 7px : Theme.radius;
+    in property <length> radius: pill ? 6px : Theme.radius;
     // Draw a headphone icon instead of the text, for headphone cue (PFL).
     in property <bool> headphones: false;
     // Or a filled icon: SVG path commands in a 20 x 20 box. Glyphs like ❚❚
@@ -453,7 +453,7 @@ export component ControlButton inherits Rectangle {
     callback right-clicked();
     property <int> shift-index: shift-key == "" ? -1 : Controls.resolve(group, shift-key);
     property <bool> shift-held;
-    property <color> label-color: pill ? (lit ? Theme.lilac-text : touch.has-hover ? Theme.text : Theme.pill-off-text)
+    property <color> label-color: pill ? (lit ? Theme.on-selection : touch.has-hover ? Theme.text : Theme.text-dim)
         : lit ? (fill-when-lit ? Theme.f-ffffff : root.tint) : Theme.text;
     property <int> index: Controls.resolve(group, key);
     property <int> light-index: Controls.resolve(group, light-key);
@@ -462,19 +462,19 @@ export component ControlButton inherits Rectangle {
     preferred-width: 28px;
     preferred-height: 22px;
     border-radius: radius;
-    background: pill ? (touch.pressed ? Theme.control-pressed : lit ? Theme.accent.with-alpha(0.12) : touch.has-hover ? Theme.pill-hover : Theme.pill)
+    background: pill ? (lit ? (touch.has-hover ? Theme.accent.brighter(0.08) : Theme.accent) : touch.pressed ? Theme.control-pressed : touch.has-hover ? Theme.segment-pick : Theme.segment-on)
         : lit && fill-when-lit ? root.tint
         : touch.pressed ? Theme.control-pressed
         : lit && !outline-when-lit ? root.tint.with-alpha(0.14)
         : touch.has-hover ? Theme.n-1d1d20 : Theme.control;
-    border-width: pill ? 1px : (lit && outline-when-lit) || outline ? 2px : 1px;
-    border-color: pill ? (lit ? Theme.n-6e58a8 : touch.has-hover ? Theme.n-48484c : Theme.n-2c2c31)
+    border-width: pill ? 0px : (lit && outline-when-lit) || outline ? 2px : 1px;
+    border-color: pill ? transparent
         : lit || outline ? root.tint : Theme.border;
 
     if !headphones && icon == "": Text {
         text: root.text;
         font-size: root.font-size;
-        font-weight: pill ? 500 : 700;
+        font-weight: pill ? (lit ? 600 : 500) : 700;
         color: label-color;
         horizontal-alignment: center;
         vertical-alignment: center;

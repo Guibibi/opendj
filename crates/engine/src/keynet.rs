@@ -15,6 +15,7 @@ use rustfft::num_complex::Complex32;
 use rustfft::{Fft, FftPlanner};
 
 use crate::key::Key;
+use crate::track::KeyTimeline;
 
 /// Constant-Q bins per frame.
 pub const BINS: usize = 105;
@@ -178,6 +179,53 @@ impl Spectrogram {
     }
 }
 
+/// Spectrogram frames behind each step of [`timeline`] (three 2 x 2
+/// poolings).
+const TIME_STEP: usize = 8;
+
+/// The network's scores over time from one pass over the whole
+/// spectrogram: its last maps averaged over pitch only, before it averages
+/// over time too. Empty for audio too short for the network.
+pub fn timeline(frames: &[[f32; BINS]]) -> KeyTimeline {
+    if frames.len() < MIN_FRAMES {
+        return KeyTimeline::default();
+    }
+    let steps = network()
+        .time_scores(frames)
+        .into_iter()
+        .map(|s| {
+            let mut by_key = [0.0f32; 24];
+            for (c, v) in s.iter().enumerate() {
+                by_key[class_key(c).index() as usize] = *v;
+            }
+            by_key
+        })
+        .collect();
+    let step = TIME_STEP as f64 * FRAME_SECONDS;
+    KeyTimeline {
+        per_second: 1.0 / step,
+        // Frame t is centred t frame lengths in.
+        offset: (TIME_STEP as f64 - 1.0) * 0.5 * FRAME_SECONDS,
+        steps,
+    }
+}
+
+/// The key of the whole timeline: the one scoring best over all of it, as
+/// the network's own average over time picks.
+pub fn overall(t: &KeyTimeline) -> Option<Key> {
+    if t.steps.is_empty() {
+        return None;
+    }
+    let mut sum = [0.0f64; 24];
+    for s in &t.steps {
+        for (a, v) in sum.iter_mut().zip(s) {
+            *a += *v as f64;
+        }
+    }
+    let best = (0..24).fold(0, |b, i| if sum[i] > sum[b] { i } else { b });
+    Key::from_index(best as u8)
+}
+
 /// A convolution with its batch norm folded in, followed by an ELU.
 struct Conv {
     out: usize,
@@ -256,6 +304,32 @@ impl Network {
 
     /// The network's 24 scores for a spectrogram.
     fn scores(&self, frames: &[[f32; BINS]]) -> [f32; 24] {
+        let x = self.maps(frames);
+        let n = (x.h * x.w).max(1) as f32;
+        std::array::from_fn(|c| {
+            x.data[c * x.h * x.w..(c + 1) * x.h * x.w]
+                .iter()
+                .sum::<f32>()
+                / n
+        })
+    }
+
+    /// The 24 scores for each stretch of [`TIME_STEP`] frames: the network's
+    /// last maps averaged over pitch only, before it averages over time.
+    fn time_scores(&self, frames: &[[f32; BINS]]) -> Vec<[f32; 24]> {
+        let x = self.maps(frames);
+        (0..x.w)
+            .map(|t| {
+                std::array::from_fn(|c| {
+                    let plane = &x.data[c * x.h * x.w..(c + 1) * x.h * x.w];
+                    (0..x.h).map(|r| plane[r * x.w + t]).sum::<f32>() / x.h.max(1) as f32
+                })
+            })
+            .collect()
+    }
+
+    /// The last layer's 24 maps, one per class, pitch by time.
+    fn maps(&self, frames: &[[f32; BINS]]) -> Planes {
         let (h, w) = (BINS, frames.len());
         let mut data = vec![0.0; h * w];
         for (t, f) in frames.iter().enumerate() {
@@ -271,13 +345,7 @@ impl Network {
                 x = max_pool(&x);
             }
         }
-        let n = (x.h * x.w).max(1) as f32;
-        std::array::from_fn(|c| {
-            x.data[c * x.h * x.w..(c + 1) * x.h * x.w]
-                .iter()
-                .sum::<f32>()
-                / n
-        })
+        x
     }
 }
 

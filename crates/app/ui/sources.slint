@@ -3,6 +3,7 @@
 import { LineEdit } from "std-widgets.slint";
 import { ListView } from "scroll.slint";
 import { Theme, EdgeLine, CloseIcon } from "theme.slint";
+import { PlainButton } from "pills.slint";
 
 // A plugin source in the rail.
 export struct SourceTab {
@@ -210,16 +211,18 @@ component KindIcon inherits Path {
         : "M 7 2.5 A 4.5 4.5 0 1 1 6.99 2.5 Z M 10.3 10.3 L 14 14";
 }
 
-// A pill to pick one of a few.
+// A chip to pick one of a few: a soft lilac tint while picked, grey while
+// not. (Actions use PlainButton.)
 component Pill inherits Rectangle {
     in property <string> text;
     in property <bool> on;
     callback clicked();
     height: 24px;
     width: label.preferred-width + 20px;
-    border-radius: 12px;
-    background: on ? Theme.accent : (ta.has-hover ? Theme.n-333336 : Theme.n-2a2a2d);
-    label := Text { text: root.text; color: on ? Theme.on-selection : Theme.text-dim; font-size: 12px; font-weight: on ? 600 : 400; }
+    border-radius: 6px;
+    background: on ? (ta.has-hover ? Theme.accent.with-alpha(0.24) : Theme.accent.with-alpha(0.18))
+        : ta.has-hover ? Theme.segment-pick : Theme.segment-on;
+    label := Text { text: root.text; color: on ? Theme.lilac-text : Theme.text-dim; font-size: 12px; font-weight: 500; }
     ta := TouchArea { mouse-cursor: pointer; clicked => { root.clicked(); } }
 }
 
@@ -691,7 +694,7 @@ export component SourceResults inherits Rectangle {
                 spacing: 6px;
                 if SourceUi.grouped: VerticalLayout {
                     alignment: center;
-                    Pill { text: "Tick best of each"; clicked => { SourceUi.pick-best(); } }
+                    PlainButton { text: "Tick best of each"; clicked => { SourceUi.pick-best(); } }
                 }
                 if !SourceUi.grouped: HorizontalLayout {
                     spacing: 6px;
@@ -706,22 +709,22 @@ export component SourceResults inherits Rectangle {
                 }
                 VerticalLayout {
                     alignment: center;
-                    Pill { text: "Search again"; clicked => { SourceUi.search-again(SourceUi.current-search); } }
+                    PlainButton { text: "Search again"; clicked => { SourceUi.search-again(SourceUi.current-search); } }
                 }
             }
             if SourceUi.current-search == -1: HorizontalLayout {
                 spacing: 6px;
                 if SourceUi.failed-count > 0: VerticalLayout {
                     alignment: center;
-                    Pill { text: "Retry failed"; clicked => { SourceUi.retry-failed(); } }
+                    PlainButton { text: "Retry failed"; clicked => { SourceUi.retry-failed(); } }
                 }
                 if SourceUi.finished-count > 0: VerticalLayout {
                     alignment: center;
-                    Pill { text: "Clear finished"; clicked => { SourceUi.clear-finished(); } }
+                    PlainButton { text: "Clear finished"; clicked => { SourceUi.clear-finished(); } }
                 }
                 if SourceUi.active-count > 0: VerticalLayout {
                     alignment: center;
-                    Pill { text: "Cancel all"; clicked => { SourceUi.cancel-downloads(); } }
+                    PlainButton { text: "Cancel all"; clicked => { SourceUi.cancel-downloads(); } }
                 }
             }
         }
@@ -933,7 +936,7 @@ export component SourceResults inherits Rectangle {
                 Text { text: SourceUi.selected-summary; color: Theme.text-dim; font-size: 13px; vertical-alignment: center; horizontal-stretch: 1; }
                 if SourceUi.plays: VerticalLayout {
                     alignment: center;
-                    Pill { text: "Download"; clicked => { SourceUi.cache-selected(); } }
+                    PlainButton { text: "Download"; clicked => { SourceUi.cache-selected(); } }
                 }
                 VerticalLayout {
                     alignment: center;
@@ -948,7 +951,7 @@ export component SourceResults inherits Rectangle {
                 }
                 VerticalLayout {
                     alignment: center;
-                    Pill { text: "Clear"; clicked => { SourceUi.clear-selection(); } }
+                    PlainButton { text: "Clear"; clicked => { SourceUi.clear-selection(); } }
                 }
             }
         }

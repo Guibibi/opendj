@@ -7,7 +7,7 @@
 import { Theme, CloseIcon } from "theme.slint";
 import { Controls } from "controls.slint";
 import { DisplayView } from "plugin_display.slint";
-import { SwitchPill } from "pills.slint";
+import { SegmentBar } from "pills.slint";
 import { InstrumentsUi, JamColumn, JamHint } from "instruments.slint";
 import { SessionUi, SessionGrid } from "session.slint";
 import { PresetBox } from "preset_picker.slint";
@@ -21,7 +21,7 @@ component Chip inherits Rectangle {
     border-width: 1px;
     border-color: Theme.accent;
     background: Theme.accent.with-alpha(0.15);
-    chip-text := Text { text: root.text; color: Theme.accent; font-size: 9px; font-weight: 700; }
+    chip-text := Text { text: root.text; color: Theme.accent; font-size: 10px; font-weight: 700; }
 }
 
 // One parameter: its name, a bar to drag or click, and where it is.
@@ -177,10 +177,12 @@ export component PluginPanel inherits Rectangle {
                 Rectangle { horizontal-stretch: 1; }
                 if InstrumentsUi.has-display: VerticalLayout {
                     alignment: center;
-                    HorizontalLayout {
-                        spacing: 4px;
-                        SwitchPill { text: "DISPLAY"; font-size: 10px; on: root.show-display; clicked => { InstrumentsUi.panel-controls = false; } }
-                        SwitchPill { text: "CONTROLS"; font-size: 10px; on: !root.show-display; clicked => { InstrumentsUi.panel-controls = true; } }
+                    SegmentBar {
+                        height: 24px;
+                        font-size: 11px;
+                        choices: ["Display", "Controls"];
+                        chosen: root.show-display ? 0 : 1;
+                        picked(i) => { InstrumentsUi.panel-controls = i == 1; }
                     }
                 }
                 // Opens the plugin in its own window (lit while open).

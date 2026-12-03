@@ -20,7 +20,7 @@ use crate::beats::{BeatGrid, GridMarker};
 use crate::gridfit::GridMode;
 use crate::key::{Detector, Key};
 use crate::loudness::Loudness;
-use crate::track::{Chroma, OverviewSlice, Waveform, WaveformBin};
+use crate::track::{Chroma, KeyTimeline, OverviewSlice, Waveform, WaveformBin};
 
 /// Changes whenever the analysis or this format changes, so old entries are ignored.
 const MAGIC: &[u8; 8] = b"MXRSAN08";
@@ -451,6 +451,16 @@ fn encode(a: &Analysis) -> Vec<u8> {
             out.extend_from_slice(&(t as f32).to_le_bytes());
         }
     }
+    // The key over time after them, likewise.
+    let keys = &a.waveform.keys;
+    out.extend_from_slice(&keys.per_second.to_le_bytes());
+    out.extend_from_slice(&keys.offset.to_le_bytes());
+    out.extend_from_slice(&(keys.steps.len() as u64).to_le_bytes());
+    for s in &keys.steps {
+        for v in s {
+            out.extend_from_slice(&v.to_le_bytes());
+        }
+    }
     out
 }
 
@@ -497,7 +507,8 @@ fn decode(data: &[u8]) -> Option<Analysis> {
     let mut waveform = Waveform::from_finest(bins_per_second, finest);
     let (chroma, after) = decode_chroma(after).unwrap_or_default();
     waveform.chroma = chroma;
-    let (beats, downbeats) = decode_beats(after).unwrap_or_default();
+    let ((beats, downbeats), after) = decode_beats(after).unwrap_or_default();
+    waveform.keys = decode_keys(after).unwrap_or_default();
     Some(Analysis {
         waveform,
         key,
@@ -531,7 +542,7 @@ fn decode_chroma(data: &[u8]) -> Option<(Chroma, &[u8])> {
 
 /// The beats and downbeats stored after the chroma; None for entries from
 /// before.
-fn decode_beats(data: &[u8]) -> Option<(Vec<f64>, Vec<f64>)> {
+fn decode_beats(data: &[u8]) -> Option<(Beats, &[u8])> {
     let mut rest = data;
     let mut times = || -> Option<Vec<f64>> {
         let (len, r) = rest.split_first_chunk::<8>()?;
@@ -550,7 +561,32 @@ fn decode_beats(data: &[u8]) -> Option<(Vec<f64>, Vec<f64>)> {
     };
     let beats = times()?;
     let downbeats = times()?;
-    Some((beats, downbeats))
+    Some(((beats, downbeats), rest))
+}
+
+/// Beat This!'s beats and downbeats, in seconds.
+type Beats = (Vec<f64>, Vec<f64>);
+
+/// The key over time stored after the beats; None for entries from before.
+fn decode_keys(data: &[u8]) -> Option<KeyTimeline> {
+    let (rate, rest) = data.split_first_chunk::<8>()?;
+    let (offset, rest) = rest.split_first_chunk::<8>()?;
+    let (len, rest) = rest.split_first_chunk::<8>()?;
+    let len = u64::from_le_bytes(*len) as usize;
+    let bytes = len.checked_mul(24 * 4).filter(|&b| b <= rest.len())?;
+    let steps = rest[..bytes]
+        .as_chunks::<{ 24 * 4 }>()
+        .0
+        .iter()
+        .map(|c| {
+            std::array::from_fn(|k| f32::from_le_bytes(c[k * 4..k * 4 + 4].try_into().unwrap()))
+        })
+        .collect();
+    Some(KeyTimeline {
+        per_second: f64::from_le_bytes(*rate),
+        offset: f64::from_le_bytes(*offset),
+        steps,
+    })
 }
 
 #[cfg(test)]
@@ -636,6 +672,15 @@ mod tests {
         // Cut short inside the waveform: nothing; without the chroma (an
         // entry from before it was kept): the rest, without one. (Two empty
         // lists of beats follow it.)
+        assert!(!a.waveform.keys.steps.is_empty());
+        assert_eq!(b.waveform.keys, a.waveform.keys);
+        // Without the key over time (an entry from before it was kept): the
+        // rest, without it.
+        let key_bytes = 24 + 96 * a.waveform.keys.steps.len();
+        let no_keys = decode(&data[..data.len() - key_bytes]).unwrap();
+        assert!(no_keys.waveform.keys.steps.is_empty());
+        assert_eq!(no_keys.waveform.chroma, a.waveform.chroma);
+        let data = &data[..data.len() - key_bytes];
         let chroma_bytes = 16 + 12 * a.waveform.chroma.steps.len() + 16;
         assert!(decode(&data[..data.len() - chroma_bytes - 3]).is_none());
         let old = decode(&data[..data.len() - chroma_bytes]).unwrap();
@@ -652,7 +697,8 @@ mod tests {
         assert_eq!((&b.beats, &b.downbeats), (&a.beats, &a.downbeats));
         assert_eq!(b.grid_mode, a.grid_mode);
         assert_eq!(b.waveform.chroma, a.waveform.chroma);
-        let before_beats = decode(&data[..data.len() - 16 - 4 * 4]).unwrap();
+        let key_bytes = 24 + 96 * a.waveform.keys.steps.len();
+        let before_beats = decode(&data[..data.len() - key_bytes - 16 - 4 * 4]).unwrap();
         assert!(before_beats.beats.is_empty());
         assert_eq!(before_beats.waveform.chroma, a.waveform.chroma);
 

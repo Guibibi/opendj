@@ -1034,7 +1034,7 @@ impl Library {
             [source],
         )?;
         tx.execute(
-            "UPDATE tracks SET grid = NULL, grid_source = NULL WHERE grid_source = ?1",
+            "UPDATE tracks SET grid = NULL, grid_source = NULL, grid_locked = 0 WHERE grid_source = ?1",
             [source],
         )?;
         let tracks: Vec<(i64, String, bool)> = tx
@@ -2598,7 +2598,8 @@ fn import_tracks(
             0
         };
         if taken == 0 {
-            for m in &t.info.markers {
+            // Key changes are found again on load, never stored.
+            for m in t.info.markers.iter().filter(|m| m.kind != MarkerKind::Key) {
                 add_marker.execute(params![
                     id,
                     m.kind.name(),
@@ -3126,10 +3127,13 @@ mod tests {
     #[test]
     fn removes_an_import_and_keeps_the_djs_tracks() {
         let mut lib = Library::in_memory().unwrap();
+        let mut gridded = imported_track("/m/kept.mp3");
+        gridded.set_grid(BeatGrid::constant(128.0, 0.25));
+        gridded.info.fixed_grid = true;
         let read = || {
             Ok(ImportedLibrary {
                 tracks: vec![
-                    imported_track("/m/kept.mp3"),
+                    gridded.clone(),
                     imported_track("/m/listed.mp3"),
                     imported_track("/vdj/only.mp3"),
                 ],
@@ -3175,6 +3179,10 @@ mod tests {
         let tracks = lib.tracks(|_| true).unwrap();
         assert_eq!(tracks.len(), 2);
         assert!(tracks.iter().all(|t| t.info.hotcues.is_empty()));
+        // Its grids go, and so do their locks: analysis gives them new ones.
+        assert!(tracks
+            .iter()
+            .all(|t| t.grid.is_empty() && !t.info.grid_locked));
         // The import can come back in.
         assert!(lib.import("vdj", "VirtualDJ", "1", read).unwrap().is_some());
     }

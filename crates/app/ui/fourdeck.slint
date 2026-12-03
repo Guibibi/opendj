@@ -11,7 +11,7 @@ import { Theme } from "theme.slint";
 import { ControlButton, ControlFader, Controls, Crossfader, CueHeadphones, StereoMeter, SyncButton } from "controls.slint";
 import { DeckInfo, Header, LiveStrip, LoopStepper, Pads, PadsUi, PlayButton, TempoRangeRow } from "deck.slint";
 import { AudioSettings, Knob, ModeMenu, SideKnob } from "mixer.slint";
-import { PillCaret, SectionTitle, SwitchPill } from "pills.slint";
+import { PillCaret, SectionTitle, SegmentBar } from "pills.slint";
 
 // Which side of the crossfader a deck is on, as Mixxx's `orientation`:
 // 0 left, 1 thru (not faded), 2 right. Click to pick, as in djay.
@@ -24,13 +24,16 @@ component CrossfaderAssign inherits Rectangle {
     property <int> enabled-index: Controls.resolve("[Mixer]", "crossfader_enabled");
     width: 56px;
     opacity: Controls.value(enabled-index, Controls.tick) > 0 ? 1 : 0.35;
-    // A press steps Left, Thru, Right and round; lit while on a side.
-    SwitchPill {
+    // L | T | R: joined segments, the side picked filled grey.
+    SegmentBar {
         y: (parent.height - self.height) / 2;
         width: parent.width;
-        text: ["Left", "Thru", "Right"][side];
-        on: side != 1;
-        clicked => { Controls.set-value(index, Math.mod(side + 1, 3)); }
+        height: 22px;
+        font-size: 10.5px;
+        even: true;
+        choices: ["L", "T", "R"];
+        chosen: side;
+        picked(i) => { Controls.set-value(index, i); }
     }
 }
 

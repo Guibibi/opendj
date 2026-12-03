@@ -515,6 +515,13 @@ PioneerDDJFLX10.beatFxOnOffPressed = function(_channel, _control, value) {
     engine.setValue(PioneerDDJFLX10.beatFxSlot, "enabled", toggleEnabled);
 };
 
+// The FLX10 (like the DDJ-1000) keeps BEAT FX ON/OFF in the hardware: a
+// press sends the new state on 94 46 (7F on, 00 off) rather than 94 47,
+// and the app's state goes back on 94 46 to keep its light in step.
+PioneerDDJFLX10.beatFxStateChanged = function(_channel, _control, value) {
+    engine.setValue(PioneerDDJFLX10.beatFxSlot, "enabled", value > 0 ? 1 : 0);
+};
+
 PioneerDDJFLX10.beatFxOnOffShiftPressed = function(_channel, _control, value) {
     if (value === 0) { return; }
 

@@ -6,6 +6,7 @@
 // selected row is edited in the panel under the list; changing the original
 // mapping first makes the DJ's own copy of it.
 import { Theme } from "theme.slint";
+import { SegmentBar } from "pills.slint";
 import { MenuField } from "mixer.slint";
 import { SearchField, CloseButton, Switch } from "preferences.slint";
 import { ListView, ScrollView } from "scroll.slint";
@@ -315,31 +316,14 @@ component Chip inherits Rectangle {
     in property <string> text;
     in property <color> ink: Theme.text-dim;
     in property <color> fill: Theme.n-2a2a2e;
-    height: 18px;
-    border-radius: 4px;
+    // Badges are one size everywhere: 16 px tall, 10 px text.
+    height: 16px;
+    border-radius: 3px;
     background: fill;
     HorizontalLayout {
-        padding-left: 6px;
-        padding-right: 6px;
-        Text { text: root.text; color: ink; font-size: 11px; vertical-alignment: center; }
-    }
-}
-
-component Tab inherits Rectangle {
-    in property <string> text;
-    in property <bool> selected;
-    callback clicked();
-    height: 28px;
-    border-radius: 6px;
-    background: selected ? Theme.n-3a3a3d : ta.has-hover ? Theme.n-262629 : transparent;
-    HorizontalLayout {
-        padding-left: 12px;
-        padding-right: 12px;
-        Text { text: root.text; color: selected ? Theme.text : Theme.text-dim; font-size: 13px; font-weight: selected ? 600 : 400; vertical-alignment: center; }
-    }
-    ta := TouchArea {
-        mouse-cursor: pointer;
-        clicked => { root.clicked(); }
+        padding-left: 5px;
+        padding-right: 5px;
+        Text { text: root.text; color: ink; font-size: 10px; vertical-alignment: center; }
     }
 }
 
@@ -1421,9 +1405,17 @@ export component ControllerEditorOverlay inherits Rectangle {
                     spacing: 10px;
                     HorizontalLayout {
                         spacing: 4px;
-                        Tab { text: "Controls"; selected: ControllerEditor.tab == 0; clicked => { ControllerEditor.tab = 0; } }
-                        Tab { text: "Lights"; selected: ControllerEditor.tab == 1; clicked => { ControllerEditor.tab = 1; } }
-                        Tab { text: "Options"; selected: ControllerEditor.tab == 2; clicked => { ControllerEditor.tab = 2; } }
+                        VerticalLayout {
+                            alignment: center;
+                            SegmentBar {
+                                height: 28px;
+                                font-size: 13px;
+                                pad: 12px;
+                                choices: ["Controls", "Lights", "Options"];
+                                chosen: ControllerEditor.tab;
+                                picked(i) => { ControllerEditor.tab = i; }
+                            }
+                        }
                         Rectangle { horizontal-stretch: 1; }
                         Text { text: ControllerEditor.summary; color: Theme.text-dim; font-size: 11px; vertical-alignment: center; }
                     }

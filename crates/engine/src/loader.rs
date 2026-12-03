@@ -19,12 +19,13 @@ use crate::decode::{decode, Decoder};
 use crate::engine::{Command, EngineInput, Returned};
 use crate::gridfit::GridMode;
 use crate::key;
+use crate::key_changes;
 use crate::phrases;
 use crate::scan;
 use crate::separation;
 use crate::stems::{self, StemSource};
 use crate::synth;
-use crate::track::{Audio, LibraryInfo, Source, Track};
+use crate::track::{Audio, LibraryInfo, MarkerKind, Source, Track};
 use crate::{LoadedTracks, NUM_DECKS};
 
 /// How often a growing waveform is handed to the UI while analysing.
@@ -85,6 +86,7 @@ fn analysed(track: &Track, audio: Arc<Audio>, analysis: Analysis, detected: bool
     t.duration = audio.duration();
     t.waveform = Arc::new(analysis.waveform);
     t.audio = Some(audio);
+    key_changes::apply(&mut t, detected);
     t
 }
 
@@ -185,12 +187,15 @@ pub fn analyse_file(track: &Track, fresh: bool) -> Result<Track, String> {
     if t.duration <= 0.0 && analysis.waveform.bins_per_second > 0.0 && finest > 0 {
         t.duration = finest as f64 / analysis.waveform.bins_per_second;
     }
+    t.waveform = Arc::new(analysis.waveform);
     if !phrases::imported(&t) {
-        t.waveform = Arc::new(analysis.waveform);
         let found = phrases::to_markers(&phrases::detect(&t), t.duration);
         t.info.markers = phrases::with_phrases(&t.info.markers, found);
-        t.waveform = Arc::default();
     }
+    // The first key of a track that changes key is the one listed.
+    key_changes::apply(&mut t, detected);
+    t.info.markers.retain(|m| m.kind != MarkerKind::Key);
+    t.waveform = Arc::default();
     Ok(t)
 }
 
@@ -757,6 +762,14 @@ fn load(shared: &Arc<Shared>, deck: usize, generation: u64, base: &Track) -> Res
                 }
                 c
             }
+            // Analysed before the key over time was kept: found now.
+            (Some(mut c), _) if c.waveform.keys.steps.is_empty() => {
+                c.waveform.keys = crate::analysis::key_timeline(&audio);
+                if let Some(path) = path {
+                    cache::store(path, &c);
+                }
+                c
+            }
             (Some(c), _) => c,
             (None, Some(a)) => {
                 let analysis = a.finish(analysis_hint(base));
@@ -833,6 +846,7 @@ fn load(shared: &Arc<Shared>, deck: usize, generation: u64, base: &Track) -> Res
             ..base.clone()
         };
         with_grid(&mut t, &unfixed, analysis);
+        key_changes::apply(&mut t, detected);
         let t = Arc::new(t);
         if shared.update(deck, &t) {
             shared.send(Command::Analysed { deck, track: t });
