@@ -82,6 +82,7 @@ pub enum Stage {
     Analyzing,
 }
 
+const SPEC_SAMPLE_RATE: u32 = 44_100;
 const SPEC_FRAME_SIZE: usize = 2048;
 const SPEC_FPS: usize = 100;
 const SPEC_NUM_BANDS: usize = 12;
@@ -1291,7 +1292,12 @@ fn load_stems_for_allin1(
     let other = if files[2].is_file() {
         decode_mono(&files[2])?.0
     } else {
-        let (orig, _) = decode_mono(path)?;
+        let (orig_raw, orig_sr) = decode_mono(path)?;
+        let orig = if orig_sr != sr {
+            opendj_separation::resample(&orig_raw, orig_sr, sr)?
+        } else {
+            orig_raw
+        };
         let n = orig.len().min(drums.len()).min(bass.len()).min(vocals.len());
         (0..n)
             .map(|i| orig[i] - drums[i] - bass[i] - vocals[i])
@@ -1319,10 +1325,37 @@ pub fn analyze_stems(
     let ensemble = load_ensemble(report)?;
     report(Stage::Analyzing);
 
-    let fb = build_filterbank(sample_rate);
-    let specs_vec: Vec<Vec<f32>> = stems_bdov
+    // `allin1` was trained at 44.1 kHz (hop = 441 samples = 100 FPS, giving
+    // exactly 81 log-filterbank bands between 30 Hz and 17 kHz). Resample
+    // stems at other rates (e.g. 48 kHz / 96 kHz) to 44.1 kHz before STFT.
+    let resampled_storage: Option<Vec<Vec<f32>>> = if sample_rate != SPEC_SAMPLE_RATE {
+        let res: Result<Vec<Vec<f32>>, String> = stems_bdov
+            .par_iter()
+            .map(|s| opendj_separation::resample(s, sample_rate, SPEC_SAMPLE_RATE))
+            .collect();
+        let mut vecs = res?;
+        let min_len = vecs.iter().map(Vec::len).min().unwrap_or(0);
+        for v in &mut vecs {
+            v.truncate(min_len);
+        }
+        Some(vecs)
+    } else {
+        None
+    };
+    let stems_44k: [&[f32]; NUM_STEMS] = match &resampled_storage {
+        Some(v) => [&v[0], &v[1], &v[2], &v[3]],
+        None => [
+            &stems_bdov[0],
+            &stems_bdov[1],
+            &stems_bdov[2],
+            &stems_bdov[3],
+        ],
+    };
+
+    let fb = build_filterbank(SPEC_SAMPLE_RATE);
+    let specs_vec: Vec<Vec<f32>> = stems_44k
         .par_iter()
-        .map(|s| compute_log_spectrogram(s, sample_rate, &fb))
+        .map(|s| compute_log_spectrogram(s, SPEC_SAMPLE_RATE, &fb))
         .collect();
     let num_bands = fb.bands.len();
     if num_bands != 81 {
