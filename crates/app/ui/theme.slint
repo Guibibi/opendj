@@ -26,6 +26,12 @@ export global Theme {
     // The Player layout is showing: in Light it takes the calm look of
     // music apps, with no striped rows.
     in-out property <bool> player: false;
+    // Settings › Appearance › Buttons, set from Rust: Flat (the default),
+    // or Raised keys lit from above with a highlight line and a platter
+    // under the jog.
+    in-out property <bool> flat: true;
+    // How much the keys are lit from above: 1 Raised, 0 Flat.
+    out property <float> depth: root.flat ? 0 : 1;
     out property <color> background: root.light ? #e4e3ea : #0e0e10;
     out property <color> panel: root.light ? #f7f6fa : #1a1a1c;
     out property <color> panel-raised: root.light ? #ffffff : #232326;
@@ -204,6 +210,12 @@ export global Theme {
     out property <color> pad-fill-hover: root.light ? #f6f5fa : #242527;
     out property <color> pad-fill-lit: root.light ? #ebe7f7 : #2c2c32;
     out property <color> pad-fill-empty: root.light ? #f6f5f9 : #1a1b1d;
+    // The deck's keys (pads, the side column, the bar): a soft top-lit
+    // gradient and a 1px highlight on a darker bed, like the knobs.
+    out property <color> key-bed: root.light ? #d6d5dc : #111113;
+    out property <color> key-hi: root.flat ? transparent : root.light ? #ffffffb0 : #ffffff10;
+    out property <color> platter-top: root.flat ? transparent : root.light ? #f4f3f8 : #232327;
+    out property <color> platter-bottom: root.flat ? transparent : root.light ? #e2e1e8 : #131315;
     out property <color> pad-line-empty: root.light ? #dedce6 : #26272a;
     out property <color> pad-text: root.light ? #5d5b69 : #9a9aa0;
     out property <color> tab-strip: root.light ? #ebeaf0 : #111113;
