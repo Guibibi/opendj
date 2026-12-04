@@ -1674,11 +1674,14 @@ export component AppWindow inherits Window {
     preferred-height: 1050px;
     min-width: 1280px;
     min-height: 720px;
-    // Map mode's table column: beside everything else when the window
-    // is wide enough for both, so nothing it maps is covered.
+    // Map mode's table column: always beside everything else, so nothing
+    // it maps is covered.
     property <length> map-column-width: 420px;
-    property <bool> map-docked: MapMode.active && MapMode.column-open
-        && root.width - map-column-width >= 1280px;
+    property <bool> map-docked: MapMode.active && MapMode.column-open;
+    // Below the narrowest the app lays out at, the rest of the app is
+    // drawn smaller beside the column.
+    property <float> map-scale: map-docked && root.width - map-column-width < 1280px
+        ? (root.width - map-column-width) / 1280px : 1.0;
     background: Theme.n-000000;
     default-font-family: Theme.font-family;
 
@@ -2303,434 +2306,445 @@ export component AppWindow inherits Window {
             }
             reject
         }
-        main-layout := VerticalLayout {
+        // Map mode's column takes the right side; the rest of the app
+        // lays out beside it, scaled down to fit when the window is too
+        // narrow for both, so the column never covers any of it.
+        Rectangle {
             x: 0px;
-            width: map-docked ? parent.width - map-column-width : parent.width;
-            // The window's black shows between the panels as thin lines:
-            // one line under each panel that shows, so the panels folded to
-            // nothing add no gaps.
-            spacing: 0px;
-
-            // Top bar: pill-shaped groups on a dark strip, app name in the middle.
-            Rectangle {
-                // A tall bar; on macOS the title bar is made the same
-                // height (TOP_BAR_HEIGHT in main.rs) so the traffic lights
-                // sit in the middle.
-                height: 52px;
-                // The top bar moves the window, as a title bar would: on macOS
-                // the real one is hidden.
-                TouchArea {
-                    pointer-event(e) => {
-                        if e.button == PointerEventButton.left && e.kind == PointerEventKind.down {
-                            drag-window();
-                        }
-                    }
-                    double-clicked => { zoom-window(); }
-                }
-                // The logo and name, centred on the window whatever the pills'
-                // widths; in Player, the search box takes their place.
-                // The full logo (mark and wordmark); Light gets the
-                // darker inks.
-                if !player: Image {
-                    source: Theme.light ? @image-url("icons/opendj-logo-light.svg") : @image-url("icons/opendj-logo.svg");
-                    height: 24px;
-                    width: self.height * 1601 / 294.4;
-                    x: (parent.width - self.width) / 2;
-                    y: (parent.height - self.height) / 2;
-                }
-                HorizontalLayout {
-                    padding-left: 4px + traffic-light-inset;
-                    padding-right: 4px;
-                    spacing: 10px;
-                    // File and Edit, on Windows and Linux (macOS has its
-                    // menu bar).
-                    if AppMenu.shown: AppMenuButton { }
-                    LayoutPill { layout <=> root.layout; changed-to(l) => { layout-changed(l); } }
-                    // Prep always shows its waveform and never the FX bar,
-                    // so neither button is offered there.
-                    // One view pill: waveforms, FX bar, grid editor, then
-                    // pads and jogs where the layout has them.
-                    if !player && layout != 3: SegmentPill {
-                        WaveformsButton { on <=> root.waveforms-visible; fits: wave-fits; changed-to(on) => { waveforms-visible-changed(on); } }
-                        SegmentLine { }
-                        FxButton { on <=> root.fx-bar-visible; folded: fx-folded; unfold => { fx-unfold = true; } changed-to(on) => { fx-bar-visible-changed(on); } }
-                        SegmentLine { }
-                        SlotButton { grid-only: layout == 2; }
-                        if layout == 2 || layout == 4: SegmentLine { }
-                        if layout == 2 || layout == 4: PadsButton { on <=> root.pads-visible; folded: pads-folded; unfold => { pads-unfold = true; } changed-to(on) => { pads-visible-changed(on); } }
-                        if layout == 4: SegmentLine { }
-                        if layout == 4: JogsButton { on <=> root.jogs-visible; changed-to(on) => { jogs-visible-changed(on); } }
-                    }
-                    if !player: Rectangle { horizontal-stretch: 1; }
-                    // Between the pills, centred on the window (as the
-                    // Player bar below is) while there is room, else
-                    // pushed aside by the wider group of pills.
-                    if player: HomeButton { }
-                    if player: search-area := Rectangle {
-                        horizontal-stretch: 1;
-                        property <length> room: self.width - 20px;
-                        TopSearch {
-                            width: min(560px, room);
-                            x: 10px + clamp(root.width / 2 - search-area.absolute-position.x - 10px - self.width / 2, 0px, room - self.width);
-                        }
-                    }
-                    // Only for DJs who broadcast; on air from a controller
-                    // shows it too.
-                    if BroadcastState.shown || Controls.value(Controls.resolve("[Shoutcast]", "enabled"), Controls.tick) > 0: OnAirButton { }
-                    // One status pill of grey icons, each in its colour
-                    // only while live: the remote, the mic and recording.
-                    // Player keeps the top bar for search: no mic, and
-                    // recording (File › Record Mix) only while on. openDJ
-                    // Lite has no remote or mic (the sandbox allows neither
-                    // a server nor audio input), so only recording.
-                    SegmentPill {
-                        if !Edition.lite: RemoteButton { }
-                        if !Edition.lite && (!player || recording): SegmentLine { }
-                        if !Edition.lite && !player: MicButton { }
-                        if !Edition.lite && !player: SegmentLine { }
-                        if !player || recording: RecordButton { }
-                    }
-                    if !player: MasterPill { }
-                    if !player: ClockPill { clock: clock; }
-                }
-            }
-
-            // Under the top bar: a lighter grey line when the decks come
-            // next (the waveforms draw their own).
-            Rectangle { height: 1px; background: waveforms.visible ? transparent : Theme.border; }
-
-            // Scrolling waveforms, deck A above deck B; in 4-Deck all four,
-            // in the strips' order 3, 1, 2, 4.
-            waveforms := Rectangle {
-                // Not rounded or clipped: that renders into a cached layer, which
-                // would freeze the GPU-updated waveform images. Folded away while
-                // the library is expanded or the top bar button hides them
-                // (Prep has no such button: its waveform always shows).
-                height: library-expanded || !(waveforms-visible || prep) || player ? 0px : wave-grip.dragging ? wave-grip.drag-height : WaveHeight.sliding ? slide-height : strip-heights[wave-level - 1];
-                visible: !library-expanded && (waveforms-visible || prep) && !player;
-                background: Theme.well;
-                // Thin grey lines above, between and below the waveforms.
-                if prep: VerticalLayout {
-                    spacing: 0px;
-                    Rectangle { height: 1px; background: Theme.border; }
-                    Waveform { source: waveform-1; group: "[Channel1]"; info: decks[0]; vertical-stretch: 1; lyrics-deck: 0; drag-grid: true; first: true; }
-                    Rectangle { height: 1px; background: Theme.border; }
-                }
-                if !four && !prep: VerticalLayout {
-                    spacing: 0px;
-                    Rectangle { height: 1px; background: Theme.border; }
-                    Waveform { source: waveform-1; group: "[Channel1]"; info: decks[0]; deck: 0; vertical-stretch: 1; first: true; }
-                    Rectangle { height: 1px; background: Theme.border; }
-                    Waveform { source: waveform-2; group: "[Channel2]"; info: decks[1]; deck: 1; vertical-stretch: 1; }
-                    Rectangle { height: 1px; background: Theme.border; }
-                }
-                if four: VerticalLayout {
-                    spacing: 0px;
-                    Rectangle { height: 1px; background: Theme.border; }
-                    Waveform { source: waveform-3; group: "[Channel3]"; info: decks[2]; vertical-stretch: 1; lyrics-deck: 2; first: true; }
-                    Rectangle { height: 1px; background: Theme.border; }
-                    Waveform { source: waveform-1; group: "[Channel1]"; info: decks[0]; vertical-stretch: 1; lyrics-deck: 0; }
-                    Rectangle { height: 1px; background: Theme.border; }
-                    Waveform { source: waveform-2; group: "[Channel2]"; info: decks[1]; vertical-stretch: 1; lyrics-deck: 1; }
-                    Rectangle { height: 1px; background: Theme.border; }
-                    Waveform { source: waveform-4; group: "[Channel4]"; info: decks[3]; vertical-stretch: 1; lyrics-deck: 3; }
-                    Rectangle { height: 1px; background: Theme.border; }
-                }
-                // The zoom's bar, down the left edge of all the waveforms at
-                // once, while the pointer is over any of them or on the bar.
-                ZoomBar {
-                    x: 0;
-                    y: 0;
-                    height: parent.height;
-                    shown: WaveZoom.hovered != "";
-                }
-            }
-
-            Rectangle { height: waveforms.visible ? 1px : 0px; }
-
-            // The deck area: whichever of the rows below the layout shows.
-            // Grouped, so the rows folded to nothing add no gaps.
-            VerticalLayout {
+            y: 0px;
+            width: map-docked ? (parent.width - map-column-width) / map-scale : parent.width;
+            height: parent.height / map-scale;
+            transform-origin: { x: 0px, y: 0px };
+            transform-scale: map-scale;
+            main-layout := VerticalLayout {
+                x: 0px;
+                width: parent.width;
+                height: parent.height;
+                // The window's black shows between the panels as thin lines:
+                // one line under each panel that shows, so the panels folded to
+                // nothing add no gaps.
                 spacing: 0px;
-                // Decks and mixer
-                // Split by thin black lines.
-                // In Player, folded away (rather than removed, so the overview
-                // sizes the renderer reads stay valid) for the compact row below.
-                HorizontalLayout {
-                    spacing: 1px;
-                    // As tall as 2-Deck Basic with its pad bar, so switching between
-                    // them leaves the library where it is.
-                    height: library-expanded || layout != 0 ? 0px : LiteUi.deck-height + 1px + LiteUi.bar-height;
-                    visible: !library-expanded && layout == 0;
-                    // The decks share the room equally whatever they show: sized by
-                    // their contents, a changing time or title would nudge the
-                    // mixer sideways every frame.
-                    deck-a := Deck { shown: !library-expanded && layout == 0; beat-strip: true; deck: 0; info: decks[0]; spin: spin-1; overview: overview-1; horizontal-stretch: 1; min-width: 400px; preferred-width: 400px; }
-                    if !external-mixer: Mixer { }
-                    if external-mixer: ExternalMixer { }
-                    deck-b := Deck { shown: !library-expanded && layout == 0; beat-strip: true; deck: 1; info: decks[1]; spin: spin-2; overview: overview-2; mirrored: true; horizontal-stretch: 1; min-width: 400px; preferred-width: 400px; }
-                }
 
-                // 2-Deck Basic: the lighter decks either side of the slim mixer, each
-                // with its half of the pad bar (with PADS) under it. The mixer
-                // runs the full height of both, using the room between the pads.
-                // A deck with a Groove Box or an instrument shows the full deck,
-                // and then the deck row and mixer are 2-Deck's.
-                HorizontalLayout {
-                    spacing: 1px;
-                    height: lite ? lite-row + (PadsUi.visible ? 1px + LiteUi.bar-height : 0px) : 0px;
-                    visible: lite;
-                    VerticalLayout {
-                        spacing: 1px;
-                        horizontal-stretch: 1;
-                        min-width: 400px;
-                        preferred-width: 400px;
-                        Rectangle {
-                            height: lite-row;
-                            lite-a := LiteDeck { width: parent.width; height: parent.height; visible: !lite-full-a; deck: 0; info: decks[0]; overview: overview-1; spin: spin-1; }
-                            if lite-full-a: Deck { shown: lite; width: parent.width; height: parent.height; deck: 0; info: decks[0]; spin: spin-1; overview: overview-1; }
-                        }
-                        if PadsUi.visible: PadBarHalf { height: LiteUi.bar-height; deck: 0; info: decks[0]; }
-                    }
-                    // With the pad bar the row is 2-Deck Pro's height, so it
-                    // takes the same full mixer: GAIN knobs, cues under the faders.
-                    if !external-mixer && !(lite-full-a || lite-full-b) && !PadsUi.visible: LiteMixer { }
-                    if !external-mixer && !(lite-full-a || lite-full-b) && PadsUi.visible: Mixer { }
-                    if !external-mixer && (lite-full-a || lite-full-b): VerticalLayout {
-                        Mixer { height: 272px; }
-                        Rectangle { background: Theme.panel; vertical-stretch: 1; }
-                    }
-                    if external-mixer: VerticalLayout {
-                        ExternalMixer { height: lite-row; }
-                        Rectangle { background: Theme.panel; vertical-stretch: 1; }
-                    }
-                    VerticalLayout {
-                        spacing: 1px;
-                        horizontal-stretch: 1;
-                        min-width: 400px;
-                        preferred-width: 400px;
-                        Rectangle {
-                            height: lite-row;
-                            LiteDeck { width: parent.width; height: parent.height; visible: !lite-full-b; deck: 1; info: decks[1]; overview: overview-2; mirrored: true; spin: spin-2; }
-                            if lite-full-b: Deck { shown: lite; width: parent.width; height: parent.height; deck: 1; info: decks[1]; spin: spin-2; overview: overview-2; mirrored: true; }
-                        }
-                        if PadsUi.visible: PadBarHalf { height: LiteUi.bar-height; deck: 1; info: decks[1]; mirrored: true; }
-                    }
-                }
-
-                // 4-Deck: four strips, decks 3, 1, 2 and 4, then the bar with the
-                // crossfader. Folded away, like the 2-Deck Basic row, in the other
-                // layouts.
-                HorizontalLayout {
-                    spacing: 1px;
-                    height: four ? (four-pads ? 330px : 247px) : 0px;
-                    visible: four;
-                    DeckStrip { deck: 2; info: decks[2]; overview: overview-3; pads-shown: four-pads; horizontal-stretch: 1; min-width: 270px; preferred-width: 270px; }
-                    strip-1 := DeckStrip { deck: 0; info: decks[0]; overview: overview-1; pads-shown: four-pads; horizontal-stretch: 1; min-width: 270px; preferred-width: 270px; }
-                    DeckStrip { deck: 1; info: decks[1]; overview: overview-2; pads-shown: four-pads; horizontal-stretch: 1; min-width: 270px; preferred-width: 270px; }
-                    DeckStrip { deck: 3; info: decks[3]; overview: overview-4; pads-shown: four-pads; horizontal-stretch: 1; min-width: 270px; preferred-width: 270px; }
-                }
-
-                // Over the expanded library: the deck headers either side of
-                // the basics, in one short row.
-                HorizontalLayout {
-                    spacing: 1px;
-                    height: compact ? 108px : 0px;
-                    visible: compact;
-                    player-a := PlayerDeck { deck: 0; info: decks[0]; overview: overview-1; horizontal-stretch: 1; min-width: 330px; }
-                    PlayerMixer { decks: decks; spin-1: spin-1; spin-2: spin-2; }
-                    PlayerDeck { deck: 1; info: decks[1]; overview: overview-2; mirrored: true; horizontal-stretch: 1; min-width: 330px; }
-                }
-
-                // Prep: deck 1's header over the grid tools, transport and hot
-                // cue pads.
-                prep-deck := PrepDeck {
-                    info: decks[0];
-                    overview: overview-1;
-                    height: prep ? self.preferred-height : 0px;
-                    visible: prep;
-                }
-
-                Rectangle { height: four ? 1px : 0px; }
-                FourDeckBar {
-                    decks: decks;
-                    height: four ? 48px : 0px;
-                    visible: four;
-                }
-            }
-
-            Rectangle { height: !player ? 1px : 0px; }
-
-            // The FX bar under the decks: deck effects either side of the
-            // Beat FX. Folded away while the library is expanded or the top
-            // bar hides it.
-            FxBar {
-                four: four;
-                height: library-expanded || !fx-bar-shown || player ? 0px : fx-bar-height;
-                visible: !library-expanded && fx-bar-shown && !player;
-            }
-            Rectangle { height: !library-expanded && fx-bar-shown && !player ? 1px : 0px; }
-
-            // Under the FX bar, one or the other: the grid editor, or the
-            // Stems bar (2-Deck).
-            GridEditorBar {
-                decks: root.decks;
-                one: four;
-                height: slot-shown && GridEditorUi.shown ? slot-height : 0px;
-                visible: slot-shown && GridEditorUi.shown;
-            }
-            StemsBar {
-                decks: root.decks;
-                height: slot-shown && !GridEditorUi.shown ? slot-height : 0px;
-                visible: slot-shown && !GridEditorUi.shown;
-            }
-            Rectangle { height: slot-shown ? 1px : 0px; }
-
-            browser := Browser {
-                layout: root.layout;
-                side-wanted => { side-panel-visible = true; }
-                side-offered: !(player && NowPlayingUi.open);
-                vertical-stretch: 1;
-                folders: folders;
-                current-folder: current-folder;
-                folders-focused <=> folders-focused;
-                folder-name: folder-name;
-                folder-duration: folder-duration;
-                spotify-connected: spotify-connected;
-                spotify-user: spotify-user;
-                spotify-status: spotify-status;
-                spotify-client-id <=> spotify-client-id;
-                list-notice: list-notice;
-                select-source(s) => { select-source(s); }
-                sources-shown <=> sources-shown;
-                source-shown-changed(s, on) => { source-shown-changed(s, on); }
-                spotify-connect(id) => { spotify-connect(id); }
-                spotify-disconnect => { spotify-disconnect(); }
-                spotify-copy => { spotify-copy(); }
-                spotify-refresh => { spotify-refresh(); }
-                rows: tracks;
-                sort-column: sort-column;
-                ascending: sort-ascending;
-                side-rows: side-rows;
-                side-total: side-total;
-                list-clicked => { BrowserFocus.pane = BrowserPane.content; }
-                select-folder(i) => { select-folder(i); }
-                toggle-folder(i) => { toggle-folder(i); }
-                navigate-folders(d) => { root.navigate-folders(d); }
-                sort(c) => { sort(c); }
-                search(t) => { search(t); }
-                activate(r) => { activate-track(r); }
-                side-activate(r) => { side-activate(r); }
-                side-remove(first, last) => { side-remove(first, last); }
-                automix-on: automix-on;
-                automix-status: automix-status;
-                automix-length: automix-length;
-                automix-style: automix-style;
-                automix-toggle => { automix-toggle(); }
-                automix-mix-now => { automix-mix-now(); }
-                automix-skip => { automix-skip(); }
-                automix-order(i) => { automix-order(i); }
-                automix-order-undo => { automix-order-undo(); }
-                automix-order-note <=> automix-order-note;
-                automix-set-length(i) => { automix-set-length(i); }
-                automix-set-style(i) => { automix-set-style(i); }
-                automix-repeat: automix-repeat;
-                automix-set-repeat(on) => { automix-set-repeat(on); }
-                // Player's karaoke takes the whole width.
-                side-visible: side-panel-visible && !(player && NowPlayingUi.open);
-                now-playing: player && NowPlayingUi.open;
-            }
-
-            // Footer: on the left, expand the library, leaving just the
-            // Player row above it; on the right, show or hide the side panel.
-            // Player has its bar instead, so only while background work runs.
-            Rectangle { height: !player || TasksUi.shown ? 1px : 0px; }
-            Rectangle {
-                height: !player || TasksUi.shown ? 36px : 0px;
-                visible: !player || TasksUi.shown;
-                background: Theme.panel;
-                HorizontalLayout {
-                    padding-left: 8px;
-                    padding-right: 8px;
-                    alignment: space-between;
-                    // On the left: show or hide the lists in the corner, then
-                    // expand the browser.
-                    HorizontalLayout {
-                        spacing: 6px;
-                        // In the corner, show or hide the lists panel (this layout's).
-                        if !player: FooterButton {
-                            y: 5px;
-                            lit: !BrowserPanels.lists-hidden[root.layout];
-                            tip: self.lit ? "Hide Lists" : "Show Lists";
-                            // A window with its left panel.
-                            icon: "M 2 4 L 18 4 L 18 16 L 2 16 Z M 7.5 4 L 7.5 16 M 3.8 7 L 5.8 7 M 3.8 9.5 L 5.8 9.5 M 3.8 12 L 5.8 12";
-                            clicked => {
-                                BrowserPanels.lists-hidden[root.layout] = !BrowserPanels.lists-hidden[root.layout];
-                                BrowserPanels.changed();
+                // Top bar: pill-shaped groups on a dark strip, app name in the middle.
+                Rectangle {
+                    // A tall bar; on macOS the title bar is made the same
+                    // height (TOP_BAR_HEIGHT in main.rs) so the traffic lights
+                    // sit in the middle.
+                    height: 52px;
+                    // The top bar moves the window, as a title bar would: on macOS
+                    // the real one is hidden.
+                    TouchArea {
+                        pointer-event(e) => {
+                            if e.button == PointerEventButton.left && e.kind == PointerEventKind.down {
+                                drag-window();
                             }
                         }
-                        FooterButton {
-                            y: 5px;
-                            lit: library-expanded;
-                            tip: library-expanded ? "Shrink Browser" : "Expand Browser";
-                            tip-body: "Also from a controller or key: expand_browser";
-                            // A screen with an arrow pointing up, or down to fold back.
-                            icon: "M 2 4 L 18 4 L 18 16 L 2 16 Z M 10 13 L 10 7 M 7 10 L 10 7 L 13 10";
-                            lit-icon: "M 2 4 L 18 4 L 18 16 L 2 16 Z M 10 7 L 10 13 M 7 10 L 10 13 L 13 10";
-                            clicked => { library-expanded = !library-expanded; }
+                        double-clicked => { zoom-window(); }
+                    }
+                    // The logo and name, centred on the window whatever the pills'
+                    // widths; in Player, the search box takes their place.
+                    // The full logo (mark and wordmark); Light gets the
+                    // darker inks.
+                    if !player: Image {
+                        source: Theme.light ? @image-url("icons/opendj-logo-light.svg") : @image-url("icons/opendj-logo.svg");
+                        height: 24px;
+                        width: self.height * 1601 / 294.4;
+                        x: (parent.width - self.width) / 2;
+                        y: (parent.height - self.height) / 2;
+                    }
+                    HorizontalLayout {
+                        padding-left: 4px + traffic-light-inset;
+                        padding-right: 4px;
+                        spacing: 10px;
+                        // File and Edit, on Windows and Linux (macOS has its
+                        // menu bar).
+                        if AppMenu.shown: AppMenuButton { }
+                        LayoutPill { layout <=> root.layout; changed-to(l) => { layout-changed(l); } }
+                        // Prep always shows its waveform and never the FX bar,
+                        // so neither button is offered there.
+                        // One view pill: waveforms, FX bar, grid editor, then
+                        // pads and jogs where the layout has them.
+                        if !player && layout != 3: SegmentPill {
+                            WaveformsButton { on <=> root.waveforms-visible; fits: wave-fits; changed-to(on) => { waveforms-visible-changed(on); } }
+                            SegmentLine { }
+                            FxButton { on <=> root.fx-bar-visible; folded: fx-folded; unfold => { fx-unfold = true; } changed-to(on) => { fx-bar-visible-changed(on); } }
+                            SegmentLine { }
+                            SlotButton { grid-only: layout == 2; }
+                            if layout == 2 || layout == 4: SegmentLine { }
+                            if layout == 2 || layout == 4: PadsButton { on <=> root.pads-visible; folded: pads-folded; unfold => { pads-unfold = true; } changed-to(on) => { pads-visible-changed(on); } }
+                            if layout == 4: SegmentLine { }
+                            if layout == 4: JogsButton { on <=> root.jogs-visible; changed-to(on) => { jogs-visible-changed(on); } }
+                        }
+                        if !player: Rectangle { horizontal-stretch: 1; }
+                        // Between the pills, centred on the window (as the
+                        // Player bar below is) while there is room, else
+                        // pushed aside by the wider group of pills.
+                        if player: HomeButton { }
+                        if player: search-area := Rectangle {
+                            horizontal-stretch: 1;
+                            property <length> room: self.width - 20px;
+                            TopSearch {
+                                width: min(560px, room);
+                                x: 10px + clamp(root.width / 2 - search-area.absolute-position.x - 10px - self.width / 2, 0px, room - self.width);
+                            }
+                        }
+                        // Only for DJs who broadcast; on air from a controller
+                        // shows it too.
+                        if BroadcastState.shown || Controls.value(Controls.resolve("[Shoutcast]", "enabled"), Controls.tick) > 0: OnAirButton { }
+                        // One status pill of grey icons, each in its colour
+                        // only while live: the remote, the mic and recording.
+                        // Player keeps the top bar for search: no mic, and
+                        // recording (File › Record Mix) only while on. openDJ
+                        // Lite has no remote or mic (the sandbox allows neither
+                        // a server nor audio input), so only recording.
+                        SegmentPill {
+                            if !Edition.lite: RemoteButton { }
+                            if !Edition.lite && (!player || recording): SegmentLine { }
+                            if !Edition.lite && !player: MicButton { }
+                            if !Edition.lite && !player: SegmentLine { }
+                            if !player || recording: RecordButton { }
+                        }
+                        if !player: MasterPill { }
+                        if !player: ClockPill { clock: clock; }
+                    }
+                }
+
+                // Under the top bar: a lighter grey line when the decks come
+                // next (the waveforms draw their own).
+                Rectangle { height: 1px; background: waveforms.visible ? transparent : Theme.border; }
+
+                // Scrolling waveforms, deck A above deck B; in 4-Deck all four,
+                // in the strips' order 3, 1, 2, 4.
+                waveforms := Rectangle {
+                    // Not rounded or clipped: that renders into a cached layer, which
+                    // would freeze the GPU-updated waveform images. Folded away while
+                    // the library is expanded or the top bar button hides them
+                    // (Prep has no such button: its waveform always shows).
+                    height: library-expanded || !(waveforms-visible || prep) || player ? 0px : wave-grip.dragging ? wave-grip.drag-height : WaveHeight.sliding ? slide-height : strip-heights[wave-level - 1];
+                    visible: !library-expanded && (waveforms-visible || prep) && !player;
+                    background: Theme.well;
+                    // Thin grey lines above, between and below the waveforms.
+                    if prep: VerticalLayout {
+                        spacing: 0px;
+                        Rectangle { height: 1px; background: Theme.border; }
+                        Waveform { source: waveform-1; group: "[Channel1]"; info: decks[0]; vertical-stretch: 1; lyrics-deck: 0; drag-grid: true; first: true; }
+                        Rectangle { height: 1px; background: Theme.border; }
+                    }
+                    if !four && !prep: VerticalLayout {
+                        spacing: 0px;
+                        Rectangle { height: 1px; background: Theme.border; }
+                        Waveform { source: waveform-1; group: "[Channel1]"; info: decks[0]; deck: 0; vertical-stretch: 1; first: true; }
+                        Rectangle { height: 1px; background: Theme.border; }
+                        Waveform { source: waveform-2; group: "[Channel2]"; info: decks[1]; deck: 1; vertical-stretch: 1; }
+                        Rectangle { height: 1px; background: Theme.border; }
+                    }
+                    if four: VerticalLayout {
+                        spacing: 0px;
+                        Rectangle { height: 1px; background: Theme.border; }
+                        Waveform { source: waveform-3; group: "[Channel3]"; info: decks[2]; vertical-stretch: 1; lyrics-deck: 2; first: true; }
+                        Rectangle { height: 1px; background: Theme.border; }
+                        Waveform { source: waveform-1; group: "[Channel1]"; info: decks[0]; vertical-stretch: 1; lyrics-deck: 0; }
+                        Rectangle { height: 1px; background: Theme.border; }
+                        Waveform { source: waveform-2; group: "[Channel2]"; info: decks[1]; vertical-stretch: 1; lyrics-deck: 1; }
+                        Rectangle { height: 1px; background: Theme.border; }
+                        Waveform { source: waveform-4; group: "[Channel4]"; info: decks[3]; vertical-stretch: 1; lyrics-deck: 3; }
+                        Rectangle { height: 1px; background: Theme.border; }
+                    }
+                    // The zoom's bar, down the left edge of all the waveforms at
+                    // once, while the pointer is over any of them or on the bar.
+                    ZoomBar {
+                        x: 0;
+                        y: 0;
+                        height: parent.height;
+                        shown: WaveZoom.hovered != "";
+                    }
+                }
+
+                Rectangle { height: waveforms.visible ? 1px : 0px; }
+
+                // The deck area: whichever of the rows below the layout shows.
+                // Grouped, so the rows folded to nothing add no gaps.
+                VerticalLayout {
+                    spacing: 0px;
+                    // Decks and mixer
+                    // Split by thin black lines.
+                    // In Player, folded away (rather than removed, so the overview
+                    // sizes the renderer reads stay valid) for the compact row below.
+                    HorizontalLayout {
+                        spacing: 1px;
+                        // As tall as 2-Deck Basic with its pad bar, so switching between
+                        // them leaves the library where it is.
+                        height: library-expanded || layout != 0 ? 0px : LiteUi.deck-height + 1px + LiteUi.bar-height;
+                        visible: !library-expanded && layout == 0;
+                        // The decks share the room equally whatever they show: sized by
+                        // their contents, a changing time or title would nudge the
+                        // mixer sideways every frame.
+                        deck-a := Deck { shown: !library-expanded && layout == 0; beat-strip: true; deck: 0; info: decks[0]; spin: spin-1; overview: overview-1; horizontal-stretch: 1; min-width: 400px; preferred-width: 400px; }
+                        if !external-mixer: Mixer { }
+                        if external-mixer: ExternalMixer { }
+                        deck-b := Deck { shown: !library-expanded && layout == 0; beat-strip: true; deck: 1; info: decks[1]; spin: spin-2; overview: overview-2; mirrored: true; horizontal-stretch: 1; min-width: 400px; preferred-width: 400px; }
+                    }
+
+                    // 2-Deck Basic: the lighter decks either side of the slim mixer, each
+                    // with its half of the pad bar (with PADS) under it. The mixer
+                    // runs the full height of both, using the room between the pads.
+                    // A deck with a Groove Box or an instrument shows the full deck,
+                    // and then the deck row and mixer are 2-Deck's.
+                    HorizontalLayout {
+                        spacing: 1px;
+                        height: lite ? lite-row + (PadsUi.visible ? 1px + LiteUi.bar-height : 0px) : 0px;
+                        visible: lite;
+                        VerticalLayout {
+                            spacing: 1px;
+                            horizontal-stretch: 1;
+                            min-width: 400px;
+                            preferred-width: 400px;
+                            Rectangle {
+                                height: lite-row;
+                                lite-a := LiteDeck { width: parent.width; height: parent.height; visible: !lite-full-a; deck: 0; info: decks[0]; overview: overview-1; spin: spin-1; }
+                                if lite-full-a: Deck { shown: lite; width: parent.width; height: parent.height; deck: 0; info: decks[0]; spin: spin-1; overview: overview-1; }
+                            }
+                            if PadsUi.visible: PadBarHalf { height: LiteUi.bar-height; deck: 0; info: decks[0]; }
+                        }
+                        // With the pad bar the row is 2-Deck Pro's height, so it
+                        // takes the same full mixer: GAIN knobs, cues under the faders.
+                        if !external-mixer && !(lite-full-a || lite-full-b) && !PadsUi.visible: LiteMixer { }
+                        if !external-mixer && !(lite-full-a || lite-full-b) && PadsUi.visible: Mixer { }
+                        if !external-mixer && (lite-full-a || lite-full-b): VerticalLayout {
+                            Mixer { height: 272px; }
+                            Rectangle { background: Theme.panel; vertical-stretch: 1; }
+                        }
+                        if external-mixer: VerticalLayout {
+                            ExternalMixer { height: lite-row; }
+                            Rectangle { background: Theme.panel; vertical-stretch: 1; }
+                        }
+                        VerticalLayout {
+                            spacing: 1px;
+                            horizontal-stretch: 1;
+                            min-width: 400px;
+                            preferred-width: 400px;
+                            Rectangle {
+                                height: lite-row;
+                                LiteDeck { width: parent.width; height: parent.height; visible: !lite-full-b; deck: 1; info: decks[1]; overview: overview-2; mirrored: true; spin: spin-2; }
+                                if lite-full-b: Deck { shown: lite; width: parent.width; height: parent.height; deck: 1; info: decks[1]; spin: spin-2; overview: overview-2; mirrored: true; }
+                            }
+                            if PadsUi.visible: PadBarHalf { height: LiteUi.bar-height; deck: 1; info: decks[1]; mirrored: true; }
                         }
                     }
-                    // On the right: background work (a ring that opens the
-                    // Background panel), then the side panel's button.
+
+                    // 4-Deck: four strips, decks 3, 1, 2 and 4, then the bar with the
+                    // crossfader. Folded away, like the 2-Deck Basic row, in the other
+                    // layouts.
                     HorizontalLayout {
-                        spacing: 6px;
-                        if TasksUi.shown: TasksRing { y: 5px; }
-                        FooterButton {
-                            y: 5px;
-                            lit: side-panel-visible;
-                            // A list.
-                            icon: "M 6 5 L 18 5 M 6 10 L 18 10 M 6 15 L 18 15 M 2 5 L 3 5 M 2 10 L 3 10 M 2 15 L 3 15";
-                            clicked => { side-panel-visible = !side-panel-visible; }
+                        spacing: 1px;
+                        height: four ? (four-pads ? 330px : 247px) : 0px;
+                        visible: four;
+                        DeckStrip { deck: 2; info: decks[2]; overview: overview-3; pads-shown: four-pads; horizontal-stretch: 1; min-width: 270px; preferred-width: 270px; }
+                        strip-1 := DeckStrip { deck: 0; info: decks[0]; overview: overview-1; pads-shown: four-pads; horizontal-stretch: 1; min-width: 270px; preferred-width: 270px; }
+                        DeckStrip { deck: 1; info: decks[1]; overview: overview-2; pads-shown: four-pads; horizontal-stretch: 1; min-width: 270px; preferred-width: 270px; }
+                        DeckStrip { deck: 3; info: decks[3]; overview: overview-4; pads-shown: four-pads; horizontal-stretch: 1; min-width: 270px; preferred-width: 270px; }
+                    }
+
+                    // Over the expanded library: the deck headers either side of
+                    // the basics, in one short row.
+                    HorizontalLayout {
+                        spacing: 1px;
+                        height: compact ? 108px : 0px;
+                        visible: compact;
+                        player-a := PlayerDeck { deck: 0; info: decks[0]; overview: overview-1; horizontal-stretch: 1; min-width: 330px; }
+                        PlayerMixer { decks: decks; spin-1: spin-1; spin-2: spin-2; }
+                        PlayerDeck { deck: 1; info: decks[1]; overview: overview-2; mirrored: true; horizontal-stretch: 1; min-width: 330px; }
+                    }
+
+                    // Prep: deck 1's header over the grid tools, transport and hot
+                    // cue pads.
+                    prep-deck := PrepDeck {
+                        info: decks[0];
+                        overview: overview-1;
+                        height: prep ? self.preferred-height : 0px;
+                        visible: prep;
+                    }
+
+                    Rectangle { height: four ? 1px : 0px; }
+                    FourDeckBar {
+                        decks: decks;
+                        height: four ? 48px : 0px;
+                        visible: four;
+                    }
+                }
+
+                Rectangle { height: !player ? 1px : 0px; }
+
+                // The FX bar under the decks: deck effects either side of the
+                // Beat FX. Folded away while the library is expanded or the top
+                // bar hides it.
+                FxBar {
+                    four: four;
+                    height: library-expanded || !fx-bar-shown || player ? 0px : fx-bar-height;
+                    visible: !library-expanded && fx-bar-shown && !player;
+                }
+                Rectangle { height: !library-expanded && fx-bar-shown && !player ? 1px : 0px; }
+
+                // Under the FX bar, one or the other: the grid editor, or the
+                // Stems bar (2-Deck).
+                GridEditorBar {
+                    decks: root.decks;
+                    one: four;
+                    height: slot-shown && GridEditorUi.shown ? slot-height : 0px;
+                    visible: slot-shown && GridEditorUi.shown;
+                }
+                StemsBar {
+                    decks: root.decks;
+                    height: slot-shown && !GridEditorUi.shown ? slot-height : 0px;
+                    visible: slot-shown && !GridEditorUi.shown;
+                }
+                Rectangle { height: slot-shown ? 1px : 0px; }
+
+                browser := Browser {
+                    layout: root.layout;
+                    side-wanted => { side-panel-visible = true; }
+                    side-offered: !(player && NowPlayingUi.open);
+                    vertical-stretch: 1;
+                    folders: folders;
+                    current-folder: current-folder;
+                    folders-focused <=> folders-focused;
+                    folder-name: folder-name;
+                    folder-duration: folder-duration;
+                    spotify-connected: spotify-connected;
+                    spotify-user: spotify-user;
+                    spotify-status: spotify-status;
+                    spotify-client-id <=> spotify-client-id;
+                    list-notice: list-notice;
+                    select-source(s) => { select-source(s); }
+                    sources-shown <=> sources-shown;
+                    source-shown-changed(s, on) => { source-shown-changed(s, on); }
+                    spotify-connect(id) => { spotify-connect(id); }
+                    spotify-disconnect => { spotify-disconnect(); }
+                    spotify-copy => { spotify-copy(); }
+                    spotify-refresh => { spotify-refresh(); }
+                    rows: tracks;
+                    sort-column: sort-column;
+                    ascending: sort-ascending;
+                    side-rows: side-rows;
+                    side-total: side-total;
+                    list-clicked => { BrowserFocus.pane = BrowserPane.content; }
+                    select-folder(i) => { select-folder(i); }
+                    toggle-folder(i) => { toggle-folder(i); }
+                    navigate-folders(d) => { root.navigate-folders(d); }
+                    sort(c) => { sort(c); }
+                    search(t) => { search(t); }
+                    activate(r) => { activate-track(r); }
+                    side-activate(r) => { side-activate(r); }
+                    side-remove(first, last) => { side-remove(first, last); }
+                    automix-on: automix-on;
+                    automix-status: automix-status;
+                    automix-length: automix-length;
+                    automix-style: automix-style;
+                    automix-toggle => { automix-toggle(); }
+                    automix-mix-now => { automix-mix-now(); }
+                    automix-skip => { automix-skip(); }
+                    automix-order(i) => { automix-order(i); }
+                    automix-order-undo => { automix-order-undo(); }
+                    automix-order-note <=> automix-order-note;
+                    automix-set-length(i) => { automix-set-length(i); }
+                    automix-set-style(i) => { automix-set-style(i); }
+                    automix-repeat: automix-repeat;
+                    automix-set-repeat(on) => { automix-set-repeat(on); }
+                    // Player's karaoke takes the whole width.
+                    side-visible: side-panel-visible && !(player && NowPlayingUi.open);
+                    now-playing: player && NowPlayingUi.open;
+                }
+
+                // Footer: on the left, expand the library, leaving just the
+                // Player row above it; on the right, show or hide the side panel.
+                // Player has its bar instead, so only while background work runs.
+                Rectangle { height: !player || TasksUi.shown ? 1px : 0px; }
+                Rectangle {
+                    height: !player || TasksUi.shown ? 36px : 0px;
+                    visible: !player || TasksUi.shown;
+                    background: Theme.panel;
+                    HorizontalLayout {
+                        padding-left: 8px;
+                        padding-right: 8px;
+                        alignment: space-between;
+                        // On the left: show or hide the lists in the corner, then
+                        // expand the browser.
+                        HorizontalLayout {
+                            spacing: 6px;
+                            // In the corner, show or hide the lists panel (this layout's).
+                            if !player: FooterButton {
+                                y: 5px;
+                                lit: !BrowserPanels.lists-hidden[root.layout];
+                                tip: self.lit ? "Hide Lists" : "Show Lists";
+                                // A window with its left panel.
+                                icon: "M 2 4 L 18 4 L 18 16 L 2 16 Z M 7.5 4 L 7.5 16 M 3.8 7 L 5.8 7 M 3.8 9.5 L 5.8 9.5 M 3.8 12 L 5.8 12";
+                                clicked => {
+                                    BrowserPanels.lists-hidden[root.layout] = !BrowserPanels.lists-hidden[root.layout];
+                                    BrowserPanels.changed();
+                                }
+                            }
+                            FooterButton {
+                                y: 5px;
+                                lit: library-expanded;
+                                tip: library-expanded ? "Shrink Browser" : "Expand Browser";
+                                tip-body: "Also from a controller or key: expand_browser";
+                                // A screen with an arrow pointing up, or down to fold back.
+                                icon: "M 2 4 L 18 4 L 18 16 L 2 16 Z M 10 13 L 10 7 M 7 10 L 10 7 L 13 10";
+                                lit-icon: "M 2 4 L 18 4 L 18 16 L 2 16 Z M 10 7 L 10 13 M 7 10 L 10 13 L 13 10";
+                                clicked => { library-expanded = !library-expanded; }
+                            }
+                        }
+                        // On the right: background work (a ring that opens the
+                        // Background panel), then the side panel's button.
+                        HorizontalLayout {
+                            spacing: 6px;
+                            if TasksUi.shown: TasksRing { y: 5px; }
+                            FooterButton {
+                                y: 5px;
+                                lit: side-panel-visible;
+                                // A list.
+                                icon: "M 6 5 L 18 5 M 6 10 L 18 10 M 6 15 L 18 15 M 2 5 L 3 5 M 2 10 L 3 10 M 2 15 L 3 15";
+                                clicked => { side-panel-visible = !side-panel-visible; }
+                            }
                         }
                     }
                 }
-            }
 
-            // Player: one bar along the bottom, as in music players: what is
-            // playing, the transport and the queue button.
-            Rectangle { height: player ? 1px : 0px; }
-            player-bar := PlayerBar {
-                height: player ? 104px : 0px;
-                visible: player;
-                decks: decks;
-                live: player-deck;
-                mini-player => { mini-player(); }
-                mixing-into: automix-into;
-                automix-on: automix-on;
-                automix-status: automix-status;
-                automix-next: automix-next;
-                automix-next-in: automix-next-in;
-                queue-has-tracks: automix-queued > 0;
-                queue-shown: side-panel-visible && side-tab == 0 && !NowPlayingUi.open;
-                automix-toggle => { automix-toggle(); }
-                automix-cut-now => { automix-cut-now(); }
-                toggle-queue => {
-                    // Up Next over karaoke: back to the library beside it.
-                    if NowPlayingUi.open {
-                        NowPlayingUi.close();
-                        side-panel-visible = true;
-                        side-tab = 0;
-                    } else if side-panel-visible && side-tab != 0 {
-                        side-tab = 0;
-                    } else {
-                        side-panel-visible = !side-panel-visible;
-                        side-tab = 0;
+                // Player: one bar along the bottom, as in music players: what is
+                // playing, the transport and the queue button.
+                Rectangle { height: player ? 1px : 0px; }
+                player-bar := PlayerBar {
+                    height: player ? 104px : 0px;
+                    visible: player;
+                    decks: decks;
+                    live: player-deck;
+                    mini-player => { mini-player(); }
+                    mixing-into: automix-into;
+                    automix-on: automix-on;
+                    automix-status: automix-status;
+                    automix-next: automix-next;
+                    automix-next-in: automix-next-in;
+                    queue-has-tracks: automix-queued > 0;
+                    queue-shown: side-panel-visible && side-tab == 0 && !NowPlayingUi.open;
+                    automix-toggle => { automix-toggle(); }
+                    automix-cut-now => { automix-cut-now(); }
+                    toggle-queue => {
+                        // Up Next over karaoke: back to the library beside it.
+                        if NowPlayingUi.open {
+                            NowPlayingUi.close();
+                            side-panel-visible = true;
+                            side-tab = 0;
+                        } else if side-panel-visible && side-tab != 0 {
+                            side-tab = 0;
+                        } else {
+                            side-panel-visible = !side-panel-visible;
+                            side-tab = 0;
+                        }
                     }
                 }
             }
         }
-        // Map mode's table, beside the window when there is room for it,
-        // over its right side otherwise.
+        // Map mode's table, beside the rest of the app.
         if map-docked: MapColumn {
             x: parent.width - map-column-width;
             y: 0px;
@@ -2742,7 +2756,7 @@ export component AppWindow inherits Window {
         // or shorter; over everything, so it can be grabbed from just
         // below the line too. While dragging, the waveforms take its height.
         wave-grip := WaveHeightGrip {
-            visible: waveforms.visible;
+            visible: waveforms.visible && map-scale == 1.0;
             x: waveforms.absolute-position.x - keys.absolute-position.x;
             y: 0;
             width: waveforms.width;
@@ -2863,12 +2877,6 @@ export component AppWindow inherits Window {
         if MapMode.active: Rectangle {
             border-width: 3px;
             border-color: Theme.lilac;
-        }
-        if MapMode.active && MapMode.column-open && !map-docked: MapColumn {
-            x: root.width - map-column-width;
-            y: 52px;
-            width: map-column-width;
-            height: root.height - 52px;
         }
         if MapMode.active && !MapMode.column-open: MapColumnTab {
             x: root.width - self.width + 1px;
