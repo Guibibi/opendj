@@ -33,7 +33,9 @@ export struct PrefItem {
     // is typed), 17 a source on Settings › Sources: a fold arrow in
     // `action` (none when there's nothing to open; the row presses id +
     // "#fold"), a status dot (`chosen` 0 grey, 1 green, 2 orange), the
-    // name, what it's doing in `detail`, and a switch putting it in the rail (`on`), 21
+    // name, what it's doing in `detail`, and a switch putting it in the rail (`on`),
+    // or with `value` "star" a star (an instrument on Settings ›
+    // Instruments: a Jam list favorite), 21
     // a list of folders by name (`choices`, their whole paths in `paths`)
     // with + and − under it and `detail` in an ⓘ beside the title; `on`
     // holds one folder only (+ replaces it), `action` "fixed" can't be changed. It presses
@@ -77,8 +79,10 @@ export global Preferences {
     in property <[string]> tabs;
     in-out property <int> tab;
     in property <[PrefItem]> items;
-    // The page list, filled by the app (PAGE_NAMES in prefs.rs).
+    // The page list, filled by the app (PAGE_NAMES in prefs.rs), and the
+    // order it shows in, by page number (PAGE_ORDER).
     in-out property <[string]> pages;
+    in property <[int]> order;
     // Pages opened from elsewhere, by their number in `pages`.
     in property <int> audio-page;
     in property <int> plugins-page;
@@ -193,7 +197,7 @@ component PageIcon inherits Path {
     // a platter. Mixer: three faders. Sources: stacked discs, as in the
     // rail. Plugins: a rack unit with a knob. Broadcast: a mast. Keyboard:
     // keys. Layouts: a window split in panes. Help: a speech bubble. Privacy:
-    // a shield with a tick.
+    // a shield with a tick. Instruments: a synth with keys and knobs.
     commands: kind == 0 ? "M 3 9 L 7 9 L 12 5 L 12 19 L 7 15 L 3 15 Z M 15.5 9 Q 17.5 12 15.5 15 M 18 6.5 Q 21.5 12 18 17.5"
         : kind == 1 ? "M 2 7 L 22 7 L 22 17 L 2 17 Z M 4.5 12 A 2.5 2.5 0 1 0 9.5 12 A 2.5 2.5 0 1 0 4.5 12 M 14.5 12 A 2.5 2.5 0 1 0 19.5 12 A 2.5 2.5 0 1 0 14.5 12 M 12 9.5 L 12 14.5"
         : kind == 2 ? "M 3 5 L 15 5 M 3 10 L 15 10 M 3 15 L 10 15 M 18 18 L 18 7 L 22 8.5 M 18 18 A 2 2 0 1 1 17.99 18"
@@ -205,6 +209,7 @@ component PageIcon inherits Path {
         : kind == 9 ? "M 2 6 L 22 6 L 22 18 L 2 18 Z M 6 10 L 6.5 10 M 10 10 L 10.5 10 M 14 10 L 14.5 10 M 18 10 L 18.5 10 M 7 14 L 17 14"
         : kind == 10 ? "M 3 4 L 21 4 L 21 20 L 3 20 Z M 3 9 L 21 9 M 12 9 L 12 14 M 3 14 L 21 14"
         : kind == 11 ? "M 4 5 L 20 5 L 20 16 L 11 16 L 6 20 L 6 16 L 4 16 Z M 8 9 L 16 9 M 8 12 L 13 12"
+        : kind == 13 ? "M 3 6 L 21 6 L 21 18 L 3 18 Z M 3 12 L 21 12 M 8 12 L 8 18 M 13 12 L 13 18 M 6.5 9 L 7 9 M 10.5 9 L 11 9 M 14.5 9 L 18 9"
         : kind == 12 ? "M 12 3 L 20 6 L 20 12 Q 20 18 12 21 Q 4 18 4 12 L 4 6 Z M 8.5 12 L 11 14.5 L 15.5 9.5"
         : "M 6 3 L 6 12 M 6 16 L 6 21 M 12 3 L 12 6 M 12 10 L 12 21 M 18 3 L 18 9 M 18 13 L 18 21 M 4 12 L 8 12 L 8 16 L 4 16 Z M 10 6 L 14 6 L 14 10 L 10 10 Z M 16 9 L 20 9 L 20 13 L 16 13 Z";
 }
@@ -1045,9 +1050,25 @@ export component PrefRow inherits Rectangle {
                 overflow: elide;
                 horizontal-stretch: 1;
             }
-            VerticalLayout {
+            // An instrument (Settings › Instruments) has a star for the
+            // Jam list's Favorites instead of the switch.
+            if item.value != "star": VerticalLayout {
                 alignment: center;
                 Switch { on: item.on; toggled(on) => { Preferences.toggled(item.id, on); } }
+            }
+            if item.value == "star": Rectangle {
+                width: 24px;
+                Text {
+                    text: item.on ? "★" : "☆";
+                    color: item.on || star-ta.has-hover ? Theme.lilac-text : Theme.text-dim;
+                    font-size: 15px;
+                    vertical-alignment: center;
+                    horizontal-alignment: center;
+                }
+                star-ta := TouchArea {
+                    mouse-cursor: pointer;
+                    clicked => { Preferences.toggled(item.id, !item.on); }
+                }
             }
         }
         if item.kind == 21: FolderList { item: item; bright: bright; }
@@ -1537,7 +1558,8 @@ export component PreferencesOverlay inherits Rectangle {
                     }
                     Rectangle { height: 10px; }
                     // A page this build doesn't have has no name and takes no room.
-                    for name[i] in Preferences.pages: Rectangle {
+                    for i in Preferences.order: Rectangle {
+                        property <string> name: Preferences.pages[i];
                         property <bool> selected: !searching && i == Preferences.page;
                         visible: name != "";
                         height: name == "" ? 0px : 36px;

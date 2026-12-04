@@ -8,6 +8,7 @@
 
 mod backups;
 mod broadcasting;
+mod instruments;
 mod karaoke;
 mod keyboard;
 mod plugins;
@@ -110,8 +111,12 @@ const BROADCAST: i32 = 11;
 const BROADCAST_TABS: [&str; 2] = ["Stations", "Now playing"];
 /// The update check and usage stats.
 const PRIVACY: i32 = 12;
+/// Settings › Instruments: hardware synths and other MIDI instruments.
+const INSTRUMENTS: i32 = 13;
+/// Settings › Instruments, for opening it from elsewhere.
+pub const INSTRUMENTS_PAGE: i32 = INSTRUMENTS;
 /// The page list's names, by page number.
-const PAGE_NAMES: [&str; 13] = [
+const PAGE_NAMES: [&str; 14] = [
     "Audio",
     "Mixer",
     "Decks",
@@ -125,6 +130,26 @@ const PAGE_NAMES: [&str; 13] = [
     "Plugins",
     "Broadcast",
     "Privacy",
+    "Instruments",
+];
+
+/// The order the page list shows the pages in, by page number: a page
+/// added later sits where it belongs without renumbering the others.
+const PAGE_ORDER: [i32; 14] = [
+    AUDIO,
+    MIXER,
+    DECKS,
+    LAYOUTS,
+    CONTROLLERS,
+    INSTRUMENTS,
+    KEYBOARD,
+    LIBRARY,
+    ANALYSIS,
+    SOURCES,
+    PLAYER,
+    AUDIO_PLUGINS,
+    BROADCAST,
+    PRIVACY,
 ];
 
 /// Whether this build has Settings page `p`: openDJ Lite has no Sources,
@@ -175,6 +200,10 @@ const FILTER_BAR: i32 = 16;
 /// grey, 1 green, 2 orange), what it's doing, and its In rail switch
 /// (`on`). `action` is its fold arrow, empty when there's nothing to open.
 const SOURCE_ROW: i32 = 17;
+/// A + at the end of a row, pressing its id.
+const ADD_ROW: i32 = 14;
+/// A menu of `choices` to pick from and × (id + "#remove").
+const PICK_ROW: i32 = 15;
 /// A tag group on Settings › Library › Tags: its name in `title`, how
 /// much it's used in `detail`, a text field to rename it (`value`; typing
 /// sends id), Several/One per track (`chosen`; picks send id) and ×
@@ -638,6 +667,15 @@ pub struct Prefs {
     behind_services: Vec<&'static str>,
     /// The source open on Settings › Sources, by its place in the rail.
     open_source: Option<i32>,
+    /// The instrument open on Settings › Instruments, by its id; + was
+    /// pressed and the pick row shows; the instrument whose Remove was
+    /// pressed, waiting for a second press.
+    open_instrument: Option<String>,
+    adding_instrument: bool,
+    removing_instrument: Option<String>,
+    /// The MIDI ports as last shown there (see
+    /// [`crate::hardware_synths::ports_generation`]).
+    instrument_ports: u64,
     /// What the last Clear or Sign out on Settings › Sources did.
     sources_note: String,
     /// The rail's sources by name, in its order (see
@@ -740,6 +778,7 @@ impl Prefs {
             .collect();
         let g = app.global::<Preferences>();
         g.set_pages(strings(&page_names()));
+        g.set_order(ModelRc::new(VecModel::from(PAGE_ORDER.to_vec())));
         g.set_audio_page(AUDIO);
         g.set_plugins_page(AUDIO_PLUGINS);
         g.set_broadcast_page(BROADCAST);
@@ -770,6 +809,10 @@ impl Prefs {
             plugin_plays,
             behind_services,
             open_source: None,
+            open_instrument: None,
+            adding_instrument: false,
+            removing_instrument: None,
+            instrument_ports: 0,
             sources_note: String::new(),
             rail_names: crate::browser::all_source_names(),
             plugin_changed,
@@ -861,6 +904,18 @@ impl Prefs {
 
     /// Called every frame: picks up chosen paths and plugged-in devices.
     pub fn poll(&mut self) {
+        // Synths plugged in or out show on Settings › Instruments.
+        let ports = crate::hardware_synths::ports_generation();
+        if ports != self.instrument_ports {
+            self.instrument_ports = ports;
+            let shown = self.app.upgrade().is_some_and(|app| {
+                let g = app.global::<Preferences>();
+                g.get_open() && g.get_page() == INSTRUMENTS
+            });
+            if shown {
+                self.refresh();
+            }
+        }
         let mut tested = crate::storage::take_fresh() | crate::lastfm::take_fresh();
         while let Ok((id, note)) = self.tested_rx.try_recv() {
             self.station_notes.insert(id, note);
@@ -1716,6 +1771,7 @@ impl Prefs {
             }
             MIXER => self.mixer_general(),
             SOURCES => self.sources_page(tab.is_none()),
+            INSTRUMENTS => self.instruments_page(tab.is_none()),
             AUDIO_PLUGINS => self.audio_plugin_page(tab),
             BROADCAST => {
                 let mut items = Vec::new();
@@ -3050,6 +3106,9 @@ impl Prefs {
     }
 
     fn toggled(&mut self, id: &str, on: bool) {
+        if self.instruments_toggled(id, on) {
+            return;
+        }
         if crate::midi_clock::toggled(&self.registry, id, on) {
             self.refresh();
             return;
@@ -3193,6 +3252,9 @@ impl Prefs {
     }
 
     fn picked(&mut self, id: &str, index: usize) {
+        if self.instruments_picked(id, index) {
+            return;
+        }
         if karaoke::picked(id, index) {
             self.refresh();
             return;
@@ -3630,6 +3692,9 @@ impl Prefs {
     /// The DJ typed in a plugin's text field. The page isn't filled again,
     /// so the field keeps its place while typing.
     fn typed(&mut self, id: &str, text: &str) {
+        if self.instruments_typed(id, text) {
+            return;
+        }
         if let Some(i) = id
             .strip_prefix("prep_line:")
             .and_then(|i| i.parse::<usize>().ok())
@@ -3746,6 +3811,9 @@ impl Prefs {
     }
 
     fn pressed(&mut self, id: &str) {
+        if self.instruments_pressed(id) {
+            return;
+        }
         if crate::midi_clock::pressed(id) {
             self.refresh();
             return;

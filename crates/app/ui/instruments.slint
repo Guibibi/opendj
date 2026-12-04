@@ -8,7 +8,7 @@ import { BrowserFocus, BrowserPane } from "browser_focus.slint";
 
 import { Theme } from "theme.slint";
 import { SessionHint } from "session.slint";
-import { Controls } from "controls.slint";
+import { Controls, TipWatch } from "controls.slint";
 import { ScrollView } from "scroll.slint";
 import { SwitchPill } from "pills.slint";
 
@@ -312,6 +312,11 @@ export global InstrumentsUi {
     callback set-view(view: int);
     callback search(text: string);
     callback toggle-starred-only();
+    // Puts Favorites back to Groove Box, Looper and the added instruments.
+    callback reset-favorites();
+    // The line under the Instruments list that opens Settings ›
+    // Instruments, "" for none.
+    in property <string> add-synth-text;
     // Opens menu `facet` (closing the open one), or closes it.
     callback toggle-facet(facet: int);
     // Picks `value` in menu `facet`, or takes it off.
@@ -334,6 +339,7 @@ export global InstrumentsUi {
     // Settings' Audio and Plugins pages, set by the app.
     in property <int> audio-page;
     in property <int> plugins-page;
+    in property <int> instruments-page;
     // The MIDI keyboard that played the instrument last, set by the app;
     // empty before any has.
     in property <string> playing-from;
@@ -951,6 +957,8 @@ export component JamColumn inherits Rectangle {
     }
     property <string> query;
     changed query => { InstrumentsUi.search(query); }
+    // Reset favorites waits for a yes.
+    property <bool> asking;
 
     background: Theme.browser;
     width: 250px;
@@ -978,7 +986,75 @@ export component JamColumn inherits Rectangle {
     VerticalLayout {
         padding: 8px;
         spacing: 6px;
-        // Search and the star.
+        // Favorites | All, as in the effect picker: a dark track with the
+        // picked half lighter, and a reset arrow while Favorites shows.
+        if !asking: HorizontalLayout {
+            height: 28px;
+            spacing: 4px;
+            Rectangle {
+                horizontal-stretch: 1;
+                border-radius: 8px;
+                background: Theme.segment-track;
+                HorizontalLayout {
+                    padding: 2px;
+                    for name[i] in ["Favorites", "All"]: Rectangle {
+                        property <bool> picked: (i == 0) == InstrumentsUi.starred-only;
+                        border-radius: 6px;
+                        background: picked ? Theme.segment-pick : transparent;
+                        Text {
+                            text: name;
+                            color: picked ? Theme.text : Theme.n-8e8e93;
+                            font-size: 12px;
+                            vertical-alignment: center;
+                            horizontal-alignment: center;
+                        }
+                        TouchArea {
+                            mouse-cursor: pointer;
+                            clicked => {
+                                if !parent.picked { InstrumentsUi.toggle-starred-only(); }
+                            }
+                        }
+                    }
+                }
+            }
+            if InstrumentsUi.starred-only: Rectangle {
+                width: 24px;
+                border-radius: 6px;
+                background: reset-ta.has-hover ? Theme.n-38373d : transparent;
+                Path {
+                    width: 14px;
+                    height: 14px;
+                    viewbox-width: 16;
+                    viewbox-height: 16;
+                    commands: "M2.5 8A5.5 5.5 0 1 0 4.2 4M2 1.5V4.5H5";
+                    stroke: reset-ta.has-hover ? Theme.text : Theme.n-8e8e93;
+                    stroke-width: 1.4px;
+                    stroke-line-cap: round;
+                    stroke-line-join: round;
+                    fill: transparent;
+                }
+                reset-ta := TouchArea {
+                    mouse-cursor: pointer;
+                    clicked => { root.asking = true; }
+                }
+                TipWatch { hovered: reset-ta.has-hover; title: "Reset favorites"; }
+            }
+        }
+        if asking: HorizontalLayout {
+            height: 28px;
+            spacing: 6px;
+            padding-left: 4px;
+            Text {
+                text: "Reset favorites?";
+                color: Theme.text-dim;
+                font-size: 12px;
+                vertical-alignment: center;
+                horizontal-stretch: 1;
+            }
+            SwitchPill { height: 22px; font-size: 11px; text: "Cancel"; on: false; clicked => { root.asking = false; } }
+            SwitchPill { height: 22px; font-size: 11px; text: "Reset"; on: true; clicked => { InstrumentsUi.reset-favorites(); root.asking = false; } }
+        }
+        // Search.
         HorizontalLayout {
             height: 28px;
             spacing: 6px;
@@ -1010,22 +1086,6 @@ export component JamColumn inherits Rectangle {
                     color: Theme.text-dim;
                     font-size: 12px;
                     vertical-alignment: center;
-                }
-            }
-            Rectangle {
-                width: 28px;
-                border-radius: Theme.radius;
-                background: InstrumentsUi.starred-only ? Theme.accent : star-ta.has-hover ? Theme.n-232326 : Theme.panel;
-                border-width: 1px;
-                border-color: InstrumentsUi.starred-only ? Theme.accent : Theme.border;
-                Text {
-                    text: InstrumentsUi.starred-only ? "★" : "☆";
-                    color: InstrumentsUi.starred-only ? Theme.on-selection : Theme.lilac-text;
-                    font-size: 13px;
-                }
-                star-ta := TouchArea {
-                    mouse-cursor: pointer;
-                    clicked => { InstrumentsUi.toggle-starred-only(); }
                 }
             }
         }
@@ -1183,6 +1243,21 @@ export component JamColumn inherits Rectangle {
                     if InstrumentsUi.empty-page >= 0: TouchArea {
                         mouse-cursor: pointer;
                         clicked => { InstrumentsUi.open-settings(InstrumentsUi.empty-page, InstrumentsUi.empty-tab); }
+                    }
+                }
+                // Hardware synths are added in Settings › Instruments.
+                if InstrumentsUi.add-synth-text != "": Rectangle {
+                    height: 30px;
+                    Text {
+                        x: 8px;
+                        text: InstrumentsUi.add-synth-text;
+                        color: add-ta.has-hover ? Theme.text : Theme.lilac-text;
+                        font-size: 12px;
+                        vertical-alignment: center;
+                    }
+                    add-ta := TouchArea {
+                        mouse-cursor: pointer;
+                        clicked => { InstrumentsUi.open-settings(InstrumentsUi.instruments-page, 0); }
                     }
                 }
             }

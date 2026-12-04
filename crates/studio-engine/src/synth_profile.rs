@@ -14,10 +14,11 @@ use serde::{Deserialize, Serialize};
 use opendj_engine::hardware_synth::HardwareConfig;
 
 /// The bundled profiles' files, in the order they are listed.
-const BUNDLED: [&str; 3] = [
+const BUNDLED: [&str; 4] = [
     include_str!("../synths/arturia-microfreak.json"),
     include_str!("../synths/arturia-minifreak.json"),
     include_str!("../synths/moog-messenger.json"),
+    include_str!("../synths/m-vave-fm-1-felucca.json"),
 ];
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -46,6 +47,10 @@ pub struct SynthProfile {
     pub presets: Presets,
     #[serde(default)]
     pub transport: SynthTransport,
+    /// Written from a published chart but not yet tried on the synth: the
+    /// app marks it Beta.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub beta: bool,
 }
 
 fn mono() -> String {
@@ -125,6 +130,39 @@ pub struct SynthPreset {
 }
 
 impl SynthProfile {
+    /// A MIDI instrument with no profile of its own (an Other MIDI
+    /// instrument): `id` and `name` as the user gave them, no knobs, 128
+    /// programs in one bank, mono or stereo.
+    pub fn generic(id: &str, name: &str, stereo: bool) -> Self {
+        Self {
+            id: id.to_string(),
+            name: name.to_string(),
+            maker: String::new(),
+            source: String::new(),
+            port: String::new(),
+            channel: 0,
+            audio: if stereo { "stereo" } else { "mono" }.into(),
+            controls: Vec::new(),
+            macros: Vec::new(),
+            presets: Presets {
+                bank_select: "none".into(),
+                banks: vec![Bank {
+                    name: "Program".into(),
+                    msb: 0,
+                    count: 128,
+                    names: Vec::new(),
+                }],
+                categories: Vec::new(),
+                names_from: String::new(),
+            },
+            transport: SynthTransport {
+                clock: true,
+                start_stop: true,
+            },
+            beta: false,
+        }
+    }
+
     /// Reads a profile from its JSON.
     pub fn from_json(text: &str) -> Result<Self, String> {
         let p: SynthProfile = serde_json::from_str(text).map_err(|e| e.to_string())?;
@@ -378,11 +416,35 @@ mod tests {
     use super::*;
 
     #[test]
+    fn the_fm_1_profile_is_beta_with_its_port_picked_by_hand() {
+        let p = find("m-vave-fm-1-felucca").unwrap();
+        assert!(p.beta);
+        assert!(p.port.is_empty());
+        assert_eq!(p.audio, "stereo");
+        assert!(!find("arturia-microfreak").unwrap().beta);
+    }
+
+    #[test]
+    fn a_generic_instrument_plays_programs_with_no_knobs() {
+        let p = SynthProfile::generic("other-1", "Juno-106", true);
+        assert!(p.check().is_ok());
+        assert_eq!(p.audio, "stereo");
+        assert!(p.macros.is_empty());
+        let presets = p.preset_list();
+        assert_eq!(presets.len(), 128);
+        assert_eq!(presets[2].name, "Program 3");
+        assert_eq!(presets[2].bank_msb, None);
+        assert!(p.preset_groups().is_empty());
+    }
+
+    #[test]
     fn the_bundled_profiles_read_and_fill_their_macro_pages() {
         let all = bundled();
-        assert_eq!(all.len(), 3);
+        assert_eq!(all.len(), 4);
         for p in &all {
-            assert!((17..=24).contains(&p.macros.len()), "{}", p.id);
+            // Every control on a knob, up to two pages and more.
+            let fill = 17.min(p.controls.len() - 1);
+            assert!((fill..=24).contains(&p.macros.len()), "{}", p.id);
             for cc in &p.macros {
                 assert!(p.control(*cc).is_some(), "{}: macro CC {cc}", p.id);
             }

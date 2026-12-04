@@ -1,0 +1,35 @@
+{
+ "id": "m-vave-fm-1-felucca",
+ "name": "FM-1 · Felucca/SLOOP",
+ "maker": "M-VAVE",
+ "source": "https://github.com/hugelton/Felucca (README MIDI section) and https://github.com/isod89/sloop-fm1 (README: the Felucca 1.1.5 standard map). Not tried on the hardware; the USB port's name isn't documented, so it is picked in Settings.",
+ "port": "",
+ "channel": 0,
+ "audio": "stereo",
+ "beta": true,
+ "controls": [
+  {"group": "Filter", "name": "Filter", "cc": 74, "bipolar": true},
+  {"group": "Filter", "name": "Resonance", "cc": 71},
+  {"group": "Envelope", "name": "Attack", "cc": 73},
+  {"group": "Envelope", "name": "Decay", "cc": 75},
+  {"group": "Envelope", "name": "Release", "cc": 72},
+  {"group": "Track", "name": "Glide", "cc": 5},
+  {"group": "Track", "name": "Level", "cc": 7},
+  {"group": "Track", "name": "Pan", "cc": 10, "bipolar": true},
+  {"group": "FX", "name": "Reverb", "cc": 91},
+  {"group": "FX", "name": "Chorus", "cc": 93},
+  {"group": "FX", "name": "Delay", "cc": 94},
+  {"group": "Performance", "name": "Sustain", "cc": 64}
+ ],
+ "macros": [74, 71, 73, 75, 72, 5, 91, 94, 93, 7, 10],
+ "presets": {
+  "bank_select": "none",
+  "banks": [
+   {"name": "Sound", "msb": 0, "count": 128}
+  ]
+ },
+ "transport": {
+  "clock": true,
+  "start_stop": true
+ }
+}
