@@ -8,7 +8,7 @@ import { BrowserFocus, BrowserPane } from "browser_focus.slint";
 
 import { Theme } from "theme.slint";
 import { Controls, TipWatch } from "controls.slint";
-import { ScrollView } from "scroll.slint";
+import { ListView, ScrollView } from "scroll.slint";
 import { SwitchPill } from "pills.slint";
 
 // One thing to drag onto a deck: a row of the list.
@@ -1211,54 +1211,55 @@ export component JamColumn inherits Rectangle {
                 TouchArea { mouse-cursor: pointer; clicked => { InstrumentsUi.clear-filters(); } }
             }
         }
-        rows-scroll := ScrollView {
+        // The list says why it is empty, above where the rows would be.
+        if InstrumentsUi.empty-text != "": Rectangle {
+            height: 64px;
+            Text {
+                width: parent.width - 16px;
+                text: InstrumentsUi.empty-text;
+                color: InstrumentsUi.empty-page >= 0 ? Theme.lilac-text : Theme.text-dim;
+                font-size: 12px;
+                wrap: word-wrap;
+                horizontal-alignment: center;
+            }
+            if InstrumentsUi.empty-page >= 0: TouchArea {
+                mouse-cursor: pointer;
+                clicked => { InstrumentsUi.open-settings(InstrumentsUi.empty-page, InstrumentsUi.empty-tab); }
+            }
+        }
+        // A ListView makes only the rows on screen: a library of thousands
+        // of presets would otherwise build every row each time Jam opens,
+        // freezing the window while it does.
+        rows-scroll := ListView {
             vertical-stretch: 1;
-            VerticalLayout {
-                alignment: start;
-                for it[i] in InstrumentsUi.rows: JamRow {
-                    item: it;
-                    line: i;
-                    selected: i == current;
-                    focused: column-keys.has-focus;
-                    select => { column-keys.focus(); current = i; }
-                    load => {
-                        column-keys.focus();
-                        current = i;
-                        if InstrumentsUi.free-deck(decks) >= 0 {
-                            InstrumentsUi.drop(InstrumentsUi.free-deck(decks), it.kind * 1000 + it.index);
-                        }
+            for it[i] in InstrumentsUi.rows: JamRow {
+                item: it;
+                line: i;
+                selected: i == current;
+                focused: column-keys.has-focus;
+                select => { column-keys.focus(); current = i; }
+                load => {
+                    column-keys.focus();
+                    current = i;
+                    if InstrumentsUi.free-deck(decks) >= 0 {
+                        InstrumentsUi.drop(InstrumentsUi.free-deck(decks), it.kind * 1000 + it.index);
                     }
                 }
-                if InstrumentsUi.empty-text != "": Rectangle {
-                    height: 64px;
-                    Text {
-                        width: parent.width - 16px;
-                        text: InstrumentsUi.empty-text;
-                        color: InstrumentsUi.empty-page >= 0 ? Theme.lilac-text : Theme.text-dim;
-                        font-size: 12px;
-                        wrap: word-wrap;
-                        horizontal-alignment: center;
-                    }
-                    if InstrumentsUi.empty-page >= 0: TouchArea {
-                        mouse-cursor: pointer;
-                        clicked => { InstrumentsUi.open-settings(InstrumentsUi.empty-page, InstrumentsUi.empty-tab); }
-                    }
-                }
-                // Hardware synths are added in Settings › Instruments.
-                if InstrumentsUi.add-synth-text != "": Rectangle {
-                    height: 30px;
-                    Text {
-                        x: 8px;
-                        text: InstrumentsUi.add-synth-text;
-                        color: add-ta.has-hover ? Theme.text : Theme.lilac-text;
-                        font-size: 12px;
-                        vertical-alignment: center;
-                    }
-                    add-ta := TouchArea {
-                        mouse-cursor: pointer;
-                        clicked => { InstrumentsUi.open-settings(InstrumentsUi.instruments-page, 3); }
-                    }
-                }
+            }
+        }
+        // Hardware synths are added in Settings › Instruments.
+        if InstrumentsUi.add-synth-text != "": Rectangle {
+            height: 30px;
+            Text {
+                x: 8px;
+                text: InstrumentsUi.add-synth-text;
+                color: add-ta.has-hover ? Theme.text : Theme.lilac-text;
+                font-size: 12px;
+                vertical-alignment: center;
+            }
+            add-ta := TouchArea {
+                mouse-cursor: pointer;
+                clicked => { InstrumentsUi.open-settings(InstrumentsUi.instruments-page, 3); }
             }
         }
     }
