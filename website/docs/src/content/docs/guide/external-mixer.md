@@ -13,7 +13,7 @@ interface.
 
 ## Set it up
 
-1. Open **Settings › Mixer** and set **Mixer** to **External**.
+1. Open **Settings › Audio** and set **Mixer** to **External**.
 2. The outputs change to a row for each deck, the headphones and the sampler.
    Pick the interface for **Deck 1** and **Deck 2** (and Deck 3 and 4 for a
    four-channel mixer), each on its own channels, for example Deck 1 on
@@ -44,4 +44,4 @@ interface.
 - Master and booth are not used, so their channels are free for the decks.
 - Recording and going on air take the **Recording input** (see step 4).
 
-Set **Mixer** back to **openDJ** to mix on screen again.
+Set **Mixer** back to **Internal** to mix on screen again.

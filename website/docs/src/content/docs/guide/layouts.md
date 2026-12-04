@@ -79,7 +79,7 @@ The menu at the top left of the window switches layouts:
   macOS, the media overlay on Windows, the desktop's media controls on
   Linux) work Player as its buttons do, and show the track with its art.
   The DJ layouts leave them alone unless **Media keys in every layout** is
-  on in **Settings › Player**, so a headphone button can't stop a deck
+  on in **Settings › Controllers › Keyboard**, so a headphone button can't stop a deck
   in the middle of a set.
   The top bar keeps to search. The search box (**⌘F**) is Player's only
   search box: it filters the track list and shows the best matches as you
@@ -140,7 +140,7 @@ called 2-Deck. Your layouts carry over.
 
 ## Appearance
 
-**Settings › Appearance › Decks** picks **Dark**, **Light** or **Match
+**Settings › Appearance › Theme** picks **Dark**, **Light** or **Match
 system**, and so does the row at the foot of the layout menu (**Auto**
 there is Match system). Dark is the default. Light is easier to read in daylight and at
 outdoor gigs: panels, the library, buttons and Settings turn light, while
@@ -152,7 +152,7 @@ openDJ is open. The mini player and the karaoke screen stay dark.
 
 ### Accent color
 
-**Settings › Appearance › Decks › Accent color** changes openDJ's lilac to
+**Settings › Appearance › Theme › Accent color** changes openDJ's lilac to
 another color: lit buttons and switches, selected rows, tabs, key marks
 and other highlights all follow it, in Dark and in Light. Click a dot to
 pick **Lilac**, **Blue**, **Cyan**, **Mint**, **Lime**, **Amber**,

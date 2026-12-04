@@ -1,4 +1,4 @@
-//! The large waveforms' zoom: twenty steps of 5%, shared by every large scrolling
+//! The large waveforms' zoom: twenty-eight steps, shared by every large scrolling
 //! waveform in every layout, Prep's included, so beats sit the same
 //! distance apart on every deck and the zoom stays put when the layout
 //! changes. Deck overviews and mini waveforms keep showing the whole track.
@@ -26,15 +26,17 @@ use slint::ComponentHandle;
 
 use crate::{settings, AppWindow, WaveZoom, NUM_DECKS};
 
-/// The steps, 1 (widest) to `LEVELS` (tightest), shown as 5% to 100%.
-pub const LEVELS: i32 = 20;
-/// The step it starts on, and goes back to on reset: 40%.
-pub const DEFAULT_LEVEL: i32 = 8;
+/// The steps, 1 (widest) to `LEVELS` (tightest), shown as a percentage of
+/// the tightest.
+pub const LEVELS: i32 = 28;
+/// The step it starts on, and goes back to on reset.
+pub const DEFAULT_LEVEL: i32 = 11;
 /// Track seconds across a large waveform at [`DEFAULT_LEVEL`].
 pub const DEFAULT_SECONDS: f64 = 10.0;
 /// How much wider each step out is (the square root of 1.5, so two steps
-/// are the 1.5 of the first version's ten): about 34 s across at step 1,
-/// under a second at step 20, tight enough to set a grid on a kick by eye.
+/// are the 1.5 of the first version's ten): about 75 s across at step 1 (a
+/// long blend's worth), about a third of a second at step 28, where each
+/// cycle of a kick's bass shows.
 const STEP: f64 = 1.224_744_871_391_589;
 /// How long the waveforms take to stretch to a new step.
 const GLIDE: Duration = Duration::from_millis(150);
@@ -44,8 +46,13 @@ const FOLLOW: Duration = Duration::from_millis(90);
 /// How long the wheel, trackpad or a drag must rest before the zoom settles
 /// on the nearest step.
 const SETTLE: Duration = Duration::from_millis(180);
-const SETTING: &str = "waveform_zoom_steps";
-/// The first version's ten steps, each two of these.
+const SETTING: &str = "waveform_zoom_level";
+/// The twenty-step version's step: three steps fewer out, so its 1 is this
+/// one's 4.
+const STEPS_SETTING: &str = "waveform_zoom_steps";
+/// How many steps were added out past the twenty-step version's widest.
+const ADDED_OUT: i32 = 3;
+/// The first version's ten steps, each two of the twenty-step version's.
 const OLD_SETTING: &str = "waveform_zoom";
 
 /// Track seconds across a large waveform at `level`, at normal speed;
@@ -251,15 +258,19 @@ fn clamp(level: i32) -> i32 {
     level.clamp(1, LEVELS)
 }
 
-/// The saved step: the twenty-step one, else the first version's ten-step
-/// one doubled (its 40% is this one's 40%).
+/// The saved step, at the width it had: this version's, else the
+/// twenty-step one moved past the steps added out, else the first
+/// version's ten-step one doubled and moved too.
 fn saved(settings: &serde_json::Value) -> i32 {
     if let Some(n) = settings[SETTING].as_f64() {
         return n.round() as i32;
     }
+    if let Some(n) = settings[STEPS_SETTING].as_f64() {
+        return n.round() as i32 + ADDED_OUT;
+    }
     settings[OLD_SETTING]
         .as_f64()
-        .map_or(DEFAULT_LEVEL, |n| n.round() as i32 * 2)
+        .map_or(DEFAULT_LEVEL, |n| n.round() as i32 * 2 + ADDED_OUT)
 }
 
 fn level() -> i32 {
@@ -353,11 +364,20 @@ mod tests {
     }
 
     #[test]
-    fn the_first_versions_zoom_keeps_its_width() {
-        assert_eq!(saved(&serde_json::json!({ "waveform_zoom": 6 })), 12);
+    fn earlier_versions_zoom_keeps_its_width() {
+        // The twenty-step default (8, ten seconds) is this one's default.
+        assert_eq!(
+            saved(&serde_json::json!({ "waveform_zoom_steps": 8 })),
+            DEFAULT_LEVEL
+        );
+        assert_eq!(saved(&serde_json::json!({ "waveform_zoom": 6 })), 15);
         assert_eq!(
             saved(&serde_json::json!({ "waveform_zoom": 6, "waveform_zoom_steps": 9 })),
-            9
+            12
+        );
+        assert_eq!(
+            saved(&serde_json::json!({ "waveform_zoom_steps": 9, "waveform_zoom_level": 20 })),
+            20
         );
         assert_eq!(saved(&serde_json::Value::Null), DEFAULT_LEVEL);
     }
@@ -381,8 +401,8 @@ mod tests {
             let ratio = seconds(l as f64) / seconds(l as f64 + 1.0);
             assert!((ratio - STEP).abs() < 1e-9);
         }
-        assert!(seconds(1.0) > 30.0);
-        assert!(seconds(LEVELS as f64) < 1.0);
+        assert!(seconds(1.0) > 70.0);
+        assert!(seconds(LEVELS as f64) < 0.33);
     }
 
     #[test]

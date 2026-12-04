@@ -2,8 +2,8 @@
 //! finding them, remembering what was found, and which ones the DJ wants
 //! in the FX lists.
 //!
-//! Nothing is scanned at start-up. Scan, in Settings › Plugins,
-//! looks through the plugin folders and checks each new or changed file in
+//! Nothing is scanned at start-up unless "Scan when openDJ starts" is on.
+//! Scan, in Settings › Instruments & plugins › Setup, looks through the plugin folders and checks each new or changed file in
 //! a throwaway helper process, so a plugin that crashes or hangs while it is
 //! looked at only fails its own row. What was found is kept in
 //! `audio-plugins.json` beside the settings, by file size and date, so the
@@ -21,6 +21,9 @@ use serde_json::{json, Value};
 use slint::{ComponentHandle, Model, ModelRc, SharedString, VecModel};
 
 use crate::settings;
+
+/// Setting: scan the plugin folders each time openDJ starts.
+pub const SCAN_ON_START: &str = "plugin_scan_on_start";
 use crate::{AppWindow, EffectList, FxGroup, FxRow, FxTag};
 
 /// Settings keys: the folders looked through, and the effects shown.
@@ -323,6 +326,14 @@ impl AudioPlugins {
         }
         p.publish();
         p
+    }
+
+    /// Scans in the background at start-up when the DJ turned that on.
+    pub fn scan_on_start(&mut self) {
+        let on = settings::load()[SCAN_ON_START].as_bool().unwrap_or(false);
+        if on && self.available() {
+            self.start_scan();
+        }
     }
 
     /// Whether the plugin helper came with this copy of openDJ.

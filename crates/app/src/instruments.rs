@@ -106,7 +106,7 @@ fn recent_key(s: &State, kind: i32, index: i32) -> Option<String> {
         LOOPER => Some("looper".into()),
         REMIX => Some("remix".into()),
         PLUGIN => s.plugins.get(i).map(|p| format!("plugin:{}", p.key)),
-        HARDWARE => s.synths.get(i).map(|h| format!("hardware:{}", h.id)),
+        HARDWARE => s.synths.get(i).map(|h| hardware_key(&h.id)),
         PRESET => s
             .presets
             .get(i)
@@ -138,10 +138,7 @@ struct Plugin {
 
 thread_local! {
     static STATE: RefCell<State> = RefCell::new(State {
-        starred: crate::settings::load()[STARRED]
-            .as_array()
-            .map(|a| a.iter().filter_map(|k| k.as_str().map(String::from)).collect())
-            .unwrap_or_default(),
+        starred: initial_starred(),
         formats: crate::settings::load()[ROW_FORMATS]
             .as_object()
             .map(|m| {
@@ -265,6 +262,9 @@ pub fn install(app: &AppWindow) {
     let ui = app.global::<InstrumentsUi>();
     ui.set_audio_page(crate::prefs::AUDIO_PAGE);
     ui.set_plugins_page(crate::prefs::PLUGINS_PAGE);
+    ui.set_instruments_page(crate::prefs::INSTRUMENTS_PAGE);
+    // Favorites opens first once anything is starred.
+    STATE.with_borrow_mut(|s| s.starred_only = !s.starred.is_empty());
     ui.on_payload(|kind, index| DataTransfer::from(SharedString::from(payload(kind, index))));
     ui.on_item(|data| data.plain_text().ok().and_then(|t| parse(&t)).unwrap_or(-1));
     let weak = app.as_weak();
@@ -299,6 +299,13 @@ pub fn install(app: &AppWindow) {
     });
     let weak = app.as_weak();
     ui.on_toggle_starred_only(move || update(&weak, |s| s.starred_only = !s.starred_only));
+    let weak = app.as_weak();
+    ui.on_reset_favorites(move || {
+        update(&weak, |s| {
+            s.starred = default_starred();
+            keep_starred(s);
+        })
+    });
     let weak = app.as_weak();
     ui.on_toggle_facet(move |facet| {
         update(&weak, |s| {
@@ -347,9 +354,7 @@ pub fn install(app: &AppWindow) {
                 if !s.starred.remove(&key) {
                     s.starred.insert(key);
                 }
-                let mut keys: Vec<&String> = s.starred.iter().collect();
-                keys.sort();
-                crate::settings::set(STARRED, serde_json::json!(keys));
+                keep_starred(s);
             }
         })
     });
@@ -387,6 +392,70 @@ pub fn install(app: &AppWindow) {
         }
     });
     refresh(app);
+}
+
+/// Favorites as they start, and after a reset: Groove Box, Looper and
+/// every instrument added in Settings › Instruments & plugins › Hardware synths.
+fn default_starred() -> HashSet<String> {
+    ["groove".to_string(), "looper".to_string()]
+        .into_iter()
+        .chain(
+            crate::hardware_synths::added_ids()
+                .into_iter()
+                .map(|id| hardware_key(&id)),
+        )
+        .collect()
+}
+
+/// The starred items kept in settings, or the default Favorites before
+/// anything was starred.
+fn initial_starred() -> HashSet<String> {
+    match crate::settings::load()[STARRED].as_array() {
+        Some(a) => a
+            .iter()
+            .filter_map(|k| k.as_str().map(String::from))
+            .collect(),
+        None => default_starred(),
+    }
+}
+
+fn keep_starred(s: &State) {
+    let mut keys: Vec<&String> = s.starred.iter().collect();
+    keys.sort();
+    crate::settings::set(STARRED, serde_json::json!(keys));
+}
+
+/// A hardware synth's key in Favorites and Recently played.
+fn hardware_key(id: &str) -> String {
+    format!("hardware:{id}")
+}
+
+/// Whether instrument `id` (Settings › Instruments & plugins › Hardware synths) is a favorite.
+pub fn hardware_starred(id: &str) -> bool {
+    STATE.with_borrow(|s| s.starred.contains(&hardware_key(id)))
+}
+
+/// Stars instrument `id`, or takes its star off.
+pub fn set_hardware_starred(app: &AppWindow, id: &str, on: bool) {
+    STATE.with_borrow_mut(|s| {
+        if on {
+            s.starred.insert(hardware_key(id));
+        } else {
+            s.starred.remove(&hardware_key(id));
+        }
+        keep_starred(s);
+    });
+    refresh(app);
+}
+
+/// Stars instrument `id` as it is added (the Jam list follows when the
+/// synths are listed again).
+pub fn star_hardware(id: &str) {
+    STATE.with_borrow_mut(|s| {
+        if s.starred.insert(hardware_key(id)) {
+            keep_starred(s);
+        }
+    });
 }
 
 /// Lists the hardware synths in the Jam column.
@@ -1009,9 +1078,9 @@ pub(crate) fn refresh(app: &AppWindow) {
             ("Nothing starred yet. Click ☆ on a row.", -1, 0)
         } else if s.view == PRESETS {
             (
-                "No presets yet. Save one from an instrument deck, or tick instruments in Settings › Plugins…",
-                7,
-                1,
+                "No presets yet. Save one from an instrument deck, or tick instruments in Settings › Instruments & plugins…",
+                crate::prefs::PLUGINS_PAGE,
+                crate::prefs::PLUGIN_INSTRUMENTS_TAB,
             )
         } else {
             ("", -1, 0)
@@ -1074,6 +1143,9 @@ pub(crate) fn refresh(app: &AppWindow) {
         ui.set_empty_text(empty.into());
         ui.set_empty_page(page);
         ui.set_empty_tab(tab);
+        // Hardware synths are added in Settings, from under the list.
+        let add_synth = s.view == INSTRUMENTS && !s.starred_only && s.search.trim().is_empty();
+        ui.set_add_synth_text(if add_synth { "+ Add a hardware synth" } else { "" }.into());
     });
 }
 

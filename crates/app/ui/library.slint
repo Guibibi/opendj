@@ -14,9 +14,10 @@ import { CueList } from "cues.slint";
 import { LyricsPanel } from "lyrics.slint";
 import { NowPlayingView } from "nowplaying.slint";
 import { PageView, PageUi } from "pages.slint";
-import { FilterBar, FilterUi, SuggestionList } from "filters.slint";
+import { FilterBar, FilterUi, LeavePrompt, SaveListPopup, SuggestionList } from "filters.slint";
 import { CrateIcon, CrateColors } from "crate_icon.slint";
 import { TourMark } from "tourmark.slint";
+import { SourceIcon } from "source_icon.slint";
 import { ListRow, PillCaret, PowerButton, StepperPill, SwitchPill, TitledList, ValuePill } from "pills.slint";
 
 export struct Folder {
@@ -387,13 +388,13 @@ export global SidelistUi {
     callback show-list(data: data-transfer);
 }
 
-// The lists panel's and the side panel's widths and whether the DJ folded
-// the lists panel, per layout (0 to 4); kept in settings.json under
+// The lists panel's and the side panel's widths and whether the DJ hid
+// the lists panel (the footer's button), per layout (0 to 4); kept in settings.json under
 // `browser_panels` (browser/panels.rs), saved after each change.
 export global BrowserPanels {
     in-out property <[length]> lists-widths: [270px, 270px, 270px, 270px, 270px];
     in-out property <[length]> side-widths: [340px, 340px, 340px, 340px, 340px];
-    in-out property <[bool]> lists-folded: [false, false, false, false, false];
+    in-out property <[bool]> lists-hidden: [false, false, false, false, false];
     callback changed();
 }
 
@@ -604,6 +605,9 @@ export global LibraryEdit {
     // shows with the filter bar, and Save turns the filters into the list.
     callback start-smart-list();
     in-out property <bool> making-smart;
+    // Copies the smart list at a tree row: another smart list, or a
+    // playlist of its tracks now (fixed); returns the copy's row.
+    callback copy-smart-list(index: int, fixed: bool) -> int;
     pure callback rule-at(index: int) -> string;
     callback set-rule(index: int, text: string);
     // The stage folders are set up, so tracks can move between stages.
@@ -2479,8 +2483,9 @@ component FolderIcon inherits Rectangle {
     }
     if kind != 1 && kind != 2 && kind != 6 && kind != 7 && kind != 9 && kind != 11 && kind != 12 && kind != 21 && kind != 14 && kind != 15 && kind != 16 && kind != 17 && kind != 18 && kind != 20 && kind != 24: Text {
         text: kind == 0 || kind == 19 ? "♫" : kind == 3 ? "✦" : kind == 4 ? "♥" : kind == 5 ? "◷" : kind == 8 ? "★" : kind == 10 ? "↓" : kind == 12 ? "✚" : kind == 13 ? "◦" : "≡";
-        // The collection's stages in their own colors.
-        color: Theme.stage-tint(kind);
+        // The collection's stages in their own colors; a smart list that
+        // follows the playing deck in green.
+        color: kind == 3 && tint >= 0 ? CrateColors.colors[tint] : Theme.stage-tint(kind);
         font-size: kind == 2 ? 18px : 14px;
         font-weight: 700;
     }
@@ -2501,66 +2506,6 @@ component Placeholder inherits Rectangle {
 
 // Icon for a music source in the rail: the collection,
 // files, and the streaming services.
-component SourceIcon inherits Rectangle {
-    // 0 = collection, 1 = files, 2 = Spotify, 3 = TIDAL, 4 = Apple Music,
-    // 5 = Bandcamp, 6 = Beatport, 7 = OneLibrary, 8 = SoundCloud,
-    // 9 = albums, 10 = mixed sets, 11 = Mixcloud, 12 = instruments
-    in property <int> kind;
-    // Every icon fills the same 30 px; openDJ's own sit on a tile tinted
-    // with their colour.
-    width: 30px;
-    height: 30px;
-    border-radius: 7px;
-    clip: kind == 2 || kind == 3 || kind == 4 || kind == 6 || kind == 8;
-    background: kind == 0 ? transparent
-        : kind == 1 ? Theme.f-b59aff1f
-        : kind == 9 ? Theme.f-f3bd671f
-        : kind == 10 ? Theme.f-ff686f1f
-        : kind == 12 ? Theme.f-62d6cd1f
-        : kind == 11 ? Theme.f-314359
-        : kind == 2 ? Theme.n-000000
-        : kind == 3 ? Theme.n-000000
-        : kind == 5 || kind == 6 ? transparent
-        : kind == 7 ? Theme.n-000000
-        : kind == 8 ? Theme.f-ff5500
-        : @linear-gradient(180deg, Theme.f-fc5c7d 0%, Theme.f-fa2d48 100%);
-    border-width: kind == 2 || kind == 3 || kind == 7 ? 1px : 0px;
-    border-color: Theme.border;
-    // Collection: openDJ's own logo.
-    if kind == 0: Image { width: 30px; height: 30px; source: @image-url("icons/opendj.svg"); }
-    // Files: an open folder, in lilac.
-    if kind == 1: Image { width: 22px; height: 22px; source: @image-url("icons/rail-files.svg"); }
-    // Spotify: its own logo, unaltered as its brand rules ask.
-    if kind == 2: Image { width: 30px; height: 30px; source: @image-url("icons/spotify.png"); }
-    // TIDAL: its own logo.
-    if kind == 3: Image { width: 30px; height: 30px; source: @image-url("icons/tidal.png"); }
-    // Apple Music: its own logo, cropped to the button.
-    if kind == 4: Image { width: 30px; height: 30px; source: @image-url("icons/applemusic.png"); }
-    // Bandcamp: its logo.
-    if kind == 5: Image { width: 30px; height: 30px; source: @image-url("icons/bandcamp.png"); }
-    // Beatport: its own logo.
-    if kind == 6: Image { width: 30px; height: 30px; source: @image-url("icons/beatport.png"); }
-    // OneLibrary: its white logo on black.
-    if kind == 7: Image { width: 22px; height: 22px; source: @image-url("icons/onelibrary.svg"); }
-    // SoundCloud: its own logo.
-    if kind == 8: Image { width: 30px; height: 30px; source: @image-url("icons/soundcloud.png"); }
-    // Albums: a record, in amber.
-    if kind == 9: Image { width: 22px; height: 22px; source: @image-url("icons/rail-albums.svg"); }
-    // Mixcloud: a cloud on its navy.
-    if kind == 11: Path {
-        width: 30px;
-        height: 30px;
-        viewbox-width: 30;
-        viewbox-height: 30;
-        fill: Theme.n-ffffff;
-        commands: "M 9.5 20 A 3.5 3.5 0 0 1 9.2 13 A 6 6 0 0 1 20.6 11.8 A 4.1 4.1 0 0 1 21 20 Z";
-    }
-    // Mixed sets, where recordings go too: a record button, in red.
-    if kind == 10: Image { width: 22px; height: 22px; source: @image-url("icons/rail-recordings.svg"); }
-    // Jam: a grid of pads, in teal.
-    if kind == 12: Image { width: 22px; height: 22px; source: @image-url("icons/rail-instruments.svg"); }
-}
-
 // Library Health in the rail: a first-aid cross, in pink.
 component HealthIcon inherits Rectangle {
     width: 30px;
@@ -2889,7 +2834,8 @@ component SourceDragList inherits Rectangle {
             Text { text: name-of(i); color: Theme.text; font-size: 15px; vertical-alignment: center; horizontal-stretch: 1; }
             VerticalLayout {
                 alignment: center;
-                Switch {
+                // The Library always shows: it has no switch.
+                if i != 0: Switch {
                     on: i == -1 ? HealthUi.rail-shown : shown[i];
                     toggled => { root.toggled(i); }
                 }
@@ -3649,6 +3595,13 @@ component FolderTree inherits Rectangle {
                     folder-menu.close();
                 }
             }
+            if menu-editable && (menu-kind == 1 || menu-kind == 17): MenuLine {
+                text: "New Smart Playlist";
+                clicked => {
+                    name-in-place(LibraryEdit.create(4, menu-index));
+                    folder-menu.close();
+                }
+            }
             if menu-editable && menu-kind == 1: MenuLine {
                 text: "New Folder";
                 clicked => {
@@ -3745,7 +3698,21 @@ component FolderTree inherits Rectangle {
                 }
             }
             if menu-editable && menu-kind == 3: MenuLine {
-                text: "Edit search…";
+                text: "Duplicate";
+                clicked => {
+                    name-in-place(LibraryEdit.copy-smart-list(menu-index, false));
+                    folder-menu.close();
+                }
+            }
+            if menu-editable && menu-kind == 3: MenuLine {
+                text: "Make a Playlist";
+                clicked => {
+                    name-in-place(LibraryEdit.copy-smart-list(menu-index, true));
+                    folder-menu.close();
+                }
+            }
+            if menu-editable && menu-kind == 3: MenuLine {
+                text: "Edit as Search Text…";
                 clicked => {
                     rename-index = menu-index;
                     rename-text = LibraryEdit.rule-at(menu-index);
@@ -5872,15 +5839,9 @@ component TrackList inherits Rectangle {
                         font-size: 14px;
                         vertical-alignment: center;
                     }
-                    // A smart list's search, so it's clear why these tracks are here.
-                    Text {
-                        text: LibraryEdit.rule != "" && empty-title == "" ? "· " + LibraryEdit.rule : "";
-                        color: Theme.lilac-text;
-                        font-size: 13px;
-                        vertical-alignment: center;
-                        horizontal-stretch: 1;
-                        overflow: elide;
-                    }
+                    // Spare room goes past the title (a smart list's rules show
+                    // on the filter bar, not here).
+                    Rectangle { horizontal-stretch: 1; }
                     if LibraryEdit.making-smart && search-text == "" && !FilterUi.any-active: Text {
                         text: "Add filters for the smart playlist, then Save";
                         color: Theme.lilac-text;
@@ -5975,7 +5936,7 @@ component TrackList inherits Rectangle {
                 width: max(self.preferred-width, parent.width - search-x - search-w - 10px);
                 alignment: end;
                 spacing: 10px;
-                if (search-text != "" || FilterUi.any-active) && LibraryEdit.can-save-search: Rectangle {
+                if (search-text != "" || FilterUi.any-active) && LibraryEdit.can-save-search && !FilterUi.rules-mode: Rectangle {
                     width: LibraryEdit.making-smart ? 136px : 44px;
                     Text {
                         text: LibraryEdit.making-smart ? "Save Smart Playlist" : "Save";
@@ -5988,10 +5949,17 @@ component TrackList inherits Rectangle {
                     sta := TouchArea {
                         mouse-cursor: pointer;
                         clicked => {
-                            LibraryEdit.making-smart = false;
-                            LibraryEdit.name-row = LibraryEdit.save-search(search-text);
-                            search-text = "";
-                            search("");
+                            FilterUi.prepare-save();
+                            header-save.show();
+                        }
+                    }
+                    // Asks the new smart list's name and folder first.
+                    header-save := PopupWindow {
+                        x: parent.width - 300px;
+                        y: parent.height + 6px;
+                        close-policy: close-on-click-outside;
+                        SaveListPopup {
+                            done => { header-save.close(); }
                         }
                     }
                 }
@@ -6562,6 +6530,12 @@ component TrackList inherits Rectangle {
         y: search-row.y + search-row.height + 4px;
         width: max(search-row.search-w, 420px);
         max-list-height: root.height - self.y - 60px;
+    }
+
+    // A smart list left with changes: keep them or let them go.
+    if FilterUi.leave-open: LeavePrompt {
+        x: root.width - self.width - 16px;
+        y: search-row.y + search-row.height + 8px;
     }
 
     // A key shift as the library marks it: "+1", "−2".
@@ -7968,35 +7942,13 @@ component PanelEdge inherits Rectangle {
 }
 
 export component Browser inherits HorizontalLayout {
-    // A window under 1440 wide: the lists panel folds into the rail and
-    // the side panel opens over the track list, so the list keeps its
-    // columns.
-    in property <bool> narrow;
-    // The layout showing, for the panels' widths and fold (BrowserPanels).
+    // The layout showing, for the panels' widths (BrowserPanels).
     in property <int> layout;
-    // The DJ folded the lists panel (a second click on the open source).
-    property <bool> lists-folded: BrowserPanels.lists-folded[layout];
     property <length> lists-width: BrowserPanels.lists-widths[layout];
     property <length> side-width: BrowserPanels.side-widths[layout];
-    property <bool> lists-docked: !narrow && !lists-folded;
-    // The folded lists panel, slid out over the track list.
-    in-out property <bool> lists-out;
-    // The source whose lists the panel shows, to tell a second click.
-    property <int> lists-for: source;
-    // A click in the track list while the side panel is over it.
-    callback side-dismissed();
-    // On a narrow window the lists panel and the side panel both lie over
-    // the track list: only one is out at a time.
-    changed lists-out => {
-        if lists-out && narrow && side-visible {
-            side-dismissed();
-        }
-    }
-    changed side-visible => {
-        if side-visible && narrow {
-            lists-out = false;
-        }
-    }
+    // The lists panel stays beside the track list at every window width;
+    // only the footer's button hides it.
+    property <bool> lists-docked: !BrowserPanels.lists-hidden[layout];
     // A track dragged to the right edge while the side panel is closed:
     // open it, so the drop lands on Automix or the Sidelist.
     callback side-wanted();
@@ -8004,8 +7956,8 @@ export component Browser inherits HorizontalLayout {
     in property <bool> side-offered: true;
     property <bool> folders-available: !now-playing && !plugin-source &&
         (instruments-source || (listing && (library-tab == 0 || folders.length > 0)))
-        // Folded on a narrow window, the lists take the keys only while out.
-        && (instruments-source || lists-docked || lists-out);
+        // Hidden, the lists (or the Jam tree) don't take the keys.
+        && lists-docked;
     property <bool> content-available: !now-playing &&
         (instruments-source || (list.visible && !AlbumsUi.grid));
     changed folders-available => { BrowserFocus.folders-available = folders-available; }
@@ -8104,16 +8056,6 @@ export component Browser inherits HorizontalLayout {
         source <=> source;
         shown <=> sources-shown;
         picked(s) => {
-            // A second click on the open source folds or unfolds the lists;
-            // folded, a click slides them out over the track list.
-            if s == lists-for && !narrow {
-                BrowserPanels.lists-folded[layout] = !lists-folded;
-                BrowserPanels.changed();
-                lists-out = false;
-            } else if !lists-docked {
-                lists-out = s == lists-for ? !lists-out : true;
-            }
-            lists-for = s;
             // History lives under the collection: other sources open on
             // their lists.
             if s != 0 && library-tab == 1 {
@@ -8153,14 +8095,14 @@ export component Browser inherits HorizontalLayout {
     // place, while asked for and an instrument plays on a deck.
     property <bool> plugin-panel: instruments-source && !now-playing && InstrumentsUi.panel-open && InstrumentsUi.instrument-deck() >= 0;
     changed plugin-panel => { InstrumentsUi.panel-shown = plugin-panel; }
-    // A Live set's clips, likewise in the side panel's place.
-    property <bool> session-shown: instruments-source && !now-playing && !plugin-panel && SessionUi.open;
+    // The Session deck (clips and mixer), likewise in the side panel's place:
+    // the Jam source always shows it.
+    property <bool> session-shown: instruments-source && !now-playing && !plugin-panel;
     // Asked for from a deck: the Jam source comes up.
     property <int> panel-request: InstrumentsUi.panel-request;
     changed panel-request => {
         if source != 12 {
             source = 12;
-            lists-for = 12;
             select-source(12);
         }
     }
@@ -8169,27 +8111,19 @@ export component Browser inherits HorizontalLayout {
     changed session-request => {
         if source != 12 {
             source = 12;
-            lists-for = 12;
             select-source(12);
         }
     }
-    // Folded, the panel takes no width and slides out over the track
-    // list (raised above it with z).
-    if !plugin-source && !instruments-source && !now-playing: Rectangle {
-        width: lists-docked ? lists-width : 0px;
+    if !plugin-source && !instruments-source && !now-playing && lists-docked: Rectangle {
+        width: lists-width;
         z: 2;
         Rectangle {
             x: 0;
             width: lists-width;
             height: parent.height;
             clip: true;
-            visible: lists-docked || lists-out;
-            // A dark edge where it lies over the track list.
-            if !lists-docked: Rectangle { x: parent.width - 1px; width: 1px; background: Theme.n-000000; z: 1; }
             FolderTree {
                 panel-width: lists-width;
-                x: lists-docked || lists-out ? 0px : -lists-width;
-                animate x { duration: 150ms; easing: ease-out; }
                 height: parent.height;
                 folders: folders;
                 current: current-folder;
@@ -8203,7 +8137,6 @@ export component Browser inherits HorizontalLayout {
                 select(i) => {
                     folders-focused = true;
                     select-folder(i);
-                    lists-out = false;
                 }
                 toggle(i) => { toggle-folder(i); }
                 navigate(d) => { root.navigate-folders(d); }
@@ -8214,7 +8147,7 @@ export component Browser inherits HorizontalLayout {
             }
         }
         // Its right edge drags it 200 to 360 px wide.
-        if lists-docked: PanelEdge {
+        PanelEdge {
             x: parent.width - 3px;
             dragged(dx) => { BrowserPanels.lists-widths[layout] = clamp(lists-width + dx, 200px, 360px); }
             released => { BrowserPanels.changed(); }
@@ -8256,10 +8189,6 @@ export component Browser inherits HorizontalLayout {
             took-focus => {
                 folders-focused = false;
                 list-clicked();
-                lists-out = false;
-                if narrow {
-                    side-dismissed();
-                }
             }
         }
         if health-page: HealthPanel {
@@ -8327,6 +8256,7 @@ export component Browser inherits HorizontalLayout {
             height: 100%;
             decks: LibraryEdit.decks;
             plugin: plugin-panel;
+            tree: lists-docked;
         }
         if now-playing: NowPlayingView {
             width: 100%;
@@ -8338,15 +8268,12 @@ export component Browser inherits HorizontalLayout {
         }
     }
     // Shown and hidden from the footer's right-hand button.
-    // On a narrow window the panel takes no width and lies over the
-    // track list's right side instead (raised above it with z).
     if side-visible && !plugin-panel && !session-shown: Rectangle {
-        width: narrow ? 0px : side.width;
+        width: side.width;
         z: 2;
-        if narrow: Rectangle { x: -side.width - 1px; width: 1px; background: Theme.n-000000; }
         side := SidePanel {
             panel-width: side-width;
-            x: narrow ? -self.width : 0px;
+            x: 0px;
             height: parent.height;
             rows: side-rows;
             total: side-total;
@@ -8370,7 +8297,7 @@ export component Browser inherits HorizontalLayout {
         }
         // Its left edge drags it 280 to 480 px wide.
         PanelEdge {
-            x: (narrow ? -side.width : 0px) - 3px;
+            x: -3px;
             dragged(dx) => { BrowserPanels.side-widths[layout] = clamp(side-width - dx, 280px, 480px); }
             released => { BrowserPanels.changed(); }
         }

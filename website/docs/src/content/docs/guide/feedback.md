@@ -24,6 +24,6 @@ computer, and it never sends while a deck plays. The totals help decide
 what to fix and build next, and anyone can see them at
 [opendj.app/stats](https://opendj.app/stats/).
 
-**Settings › Privacy** has the switch, **Share usage stats**, and **See
+**Settings › Help & Privacy** has the switch, **Share usage stats**, and **See
 what's sent** shows the exact text of the next send. The
 [privacy page](https://opendj.app/privacy/) lists everything in detail.

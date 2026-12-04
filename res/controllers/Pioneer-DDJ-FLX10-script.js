@@ -1027,7 +1027,7 @@ PioneerDDJFLX10.padModeNotes = [0x00, 0x10, 0x20, 0x30, 0x40, 0x50, 0x60, 0x70];
 // openDJ: the pad notes that play each pad panel (numbers as for the deck's
 // `pad_panel`): its own pad mode's, or for loop rolls notes of their own
 // (see the LOOP ROLL controls). Stems share KEYBOARD's notes (keyboardStems).
-PioneerDDJFLX10.panelNotes = [0x00, 0x10, 0x20, 0x30, 0x40, 0x60, 0x50, 0x40, 0x70, 0x78];
+PioneerDDJFLX10.panelNotes = [0x00, 0x10, 0x20, 0x30, 0x40, 0x60, 0x50, 0x40, 0x70, 0x78, 0x08, 0x18];
 
 // openDJ: the pads follow the screen. Each pad mode's pads play the panel in
 // its tab (the deck's `pad_slot_N`), with that panel's lights, whatever it

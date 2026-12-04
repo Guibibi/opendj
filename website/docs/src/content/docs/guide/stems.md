@@ -104,7 +104,7 @@ Click it to prepare them. The top-right stems pad says the same in words:
 
 ## Settings
 
-**Settings › Analysis › Stems** has:
+**Settings › Library › Analysis › Stems** has:
 
 - **Stems on load**: turn it off to save CPU on an older computer. Tracks then
   only get stems you prepare with Prepare High Quality Stems (or from an NI

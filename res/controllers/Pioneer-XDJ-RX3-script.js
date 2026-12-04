@@ -539,6 +539,8 @@ PioneerXDJRX3.panelNotes = {
     7: [0x40, 0x48], // keyboard
     8: [0x60, 0x68], // key shift
     9: [0x20, 0x20], // loop roll
+    10: [0x58, 0x58], // slicer
+    11: [0x70, 0x70], // freeze
 };
 
 PioneerXDJRX3.padMode = {"[Channel1]": 0x22, "[Channel2]": 0x22, "[Channel3]": 0x22, "[Channel4]": 0x22};

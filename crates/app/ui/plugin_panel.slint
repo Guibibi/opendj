@@ -8,8 +8,8 @@ import { Theme, CloseIcon } from "theme.slint";
 import { Controls } from "controls.slint";
 import { DisplayView } from "plugin_display.slint";
 import { SegmentBar } from "pills.slint";
-import { InstrumentsUi, JamColumn, JamHint } from "instruments.slint";
-import { SessionUi, SessionGrid } from "session.slint";
+import { InstrumentsUi, JamColumn } from "instruments.slint";
+import { SessionUi, SessionGrid, SessionEmpty } from "session.slint";
 import { PresetBox } from "preset_picker.slint";
 
 // The plugin's format, as on the instrument deck's title.
@@ -223,15 +223,48 @@ export component PluginPanel inherits Rectangle {
     }
 }
 
-// The Jam source's page: the column, and beside it the instrument's
-// plugin panel with `plugin` on, else the Session's clips while a Live set
-// is open, or a hint.
+// The Jam source's page: the column, and beside it the Session deck, always
+// there: a SESSION tab with the Session's clips and mixer (or a way to
+// open a Live set), and an INSTRUMENT tab with the instrument's plugin
+// panel while a deck plays one. `plugin` picks the INSTRUMENT tab.
 export component InstrumentsPanel inherits HorizontalLayout {
     in property <int> decks: 2;
     in property <bool> plugin;
-    JamColumn { decks: decks; }
-    Rectangle { width: 1px; background: Theme.separator; }
-    if !plugin && !SessionUi.open: JamHint { horizontal-stretch: 1; }
-    if !plugin && SessionUi.open: SessionGrid { horizontal-stretch: 1; }
-    if plugin: PluginPanel { deck: InstrumentsUi.instrument-deck(); horizontal-stretch: 1; }
+    // The Jam tree shows (the footer's Hide Lists button hides it).
+    in property <bool> tree: true;
+    property <bool> has-instrument: InstrumentsUi.instrument-deck() >= 0;
+    if tree: JamColumn { decks: decks; }
+    if tree: Rectangle { width: 1px; background: Theme.separator; }
+    VerticalLayout {
+        horizontal-stretch: 1;
+        Rectangle {
+            height: 34px;
+            background: Theme.browser;
+            HorizontalLayout {
+                padding-left: 8px;
+                padding-right: 8px;
+                alignment: start;
+                VerticalLayout {
+                    alignment: center;
+                    SegmentBar {
+                        height: 24px;
+                        font-size: 11px;
+                        choices: has-instrument ? ["Session", "Instrument · Deck " + (InstrumentsUi.instrument-deck() + 1)] : ["Session"];
+                        chosen: plugin ? 1 : 0;
+                        picked(i) => {
+                            if i == 1 {
+                                InstrumentsUi.open-panel();
+                            } else {
+                                InstrumentsUi.panel-open = false;
+                            }
+                        }
+                    }
+                }
+            }
+            Rectangle { y: parent.height - 1px; height: 1px; background: Theme.separator; }
+        }
+        if !plugin && !SessionUi.open: SessionEmpty { vertical-stretch: 1; }
+        if !plugin && SessionUi.open: SessionGrid { vertical-stretch: 1; }
+        if plugin: PluginPanel { deck: InstrumentsUi.instrument-deck(); vertical-stretch: 1; }
+    }
 }

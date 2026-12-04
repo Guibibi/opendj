@@ -31,6 +31,8 @@ to `~/.zshrc` to type `opendj` alone.
 | `opendj lists` | Your lists, crates, smart lists and folders with their ids. `--history` adds history sessions. |
 | `opendj list Friday` | The tracks in a list, by name or id. |
 | `opendj list create "Friday warm-up"` | Makes a list. `--crate` makes a crate, `--in 12` puts it in a folder. |
+| `opendj list create "Fresh house" --smart "genre:house added:<30d"` | Makes a [smart list](filtering.md#smart-lists) from a search. `--keep 50 --by most_played` keeps only that many (`least_played`, `newest`, `highest_rated`, `last_played`, `random`). |
+| `opendj list edit "Fresh house" --smart "genre:house added:<14d"` | Changes a smart list's search; `--keep` and `--by` change its limit (`--keep 0` keeps all). |
 | `opendj list add Friday 1234 1240` | Adds tracks at the end of a list. |
 | `opendj rate 5 1234 1240` | Sets star ratings. |
 | `opendj tag add Mood Peak 1234` | Adds a tag in a tag group; `tag remove` takes it off. |

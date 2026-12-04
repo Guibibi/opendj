@@ -1,0 +1,63 @@
+// A source's icon, as in the rail and on Settings › Sources.
+
+import { Theme } from "theme.slint";
+
+export component SourceIcon inherits Rectangle {
+    // 0 = collection, 1 = files, 2 = Spotify, 3 = TIDAL, 4 = Apple Music,
+    // 5 = Bandcamp, 6 = Beatport, 7 = OneLibrary, 8 = SoundCloud,
+    // 9 = albums, 10 = mixed sets, 11 = Mixcloud, 12 = instruments
+    in property <int> kind;
+    // Every icon fills the same 30 px; openDJ's own sit on a tile tinted
+    // with their colour.
+    width: 30px;
+    height: 30px;
+    border-radius: 7px;
+    clip: kind == 2 || kind == 3 || kind == 4 || kind == 6 || kind == 8;
+    background: kind == 0 ? transparent
+        : kind == 1 ? Theme.f-b59aff1f
+        : kind == 9 ? Theme.f-f3bd671f
+        : kind == 10 ? Theme.f-ff686f1f
+        : kind == 12 ? Theme.f-62d6cd1f
+        : kind == 11 ? Theme.f-314359
+        : kind == 2 ? Theme.n-000000
+        : kind == 3 ? Theme.n-000000
+        : kind == 5 || kind == 6 ? transparent
+        : kind == 7 ? Theme.n-000000
+        : kind == 8 ? Theme.f-ff5500
+        : @linear-gradient(180deg, Theme.f-fc5c7d 0%, Theme.f-fa2d48 100%);
+    border-width: kind == 2 || kind == 3 || kind == 7 ? 1px : 0px;
+    border-color: Theme.border;
+    // Collection: openDJ's own logo.
+    if kind == 0: Image { width: 30px; height: 30px; source: @image-url("icons/opendj.svg"); }
+    // Files: an open folder, in lilac.
+    if kind == 1: Image { width: 22px; height: 22px; source: @image-url("icons/rail-files.svg"); }
+    // Spotify: its own logo, unaltered as its brand rules ask.
+    if kind == 2: Image { width: 30px; height: 30px; source: @image-url("icons/spotify.png"); }
+    // TIDAL: its own logo.
+    if kind == 3: Image { width: 30px; height: 30px; source: @image-url("icons/tidal.png"); }
+    // Apple Music: its own logo, cropped to the button.
+    if kind == 4: Image { width: 30px; height: 30px; source: @image-url("icons/applemusic.png"); }
+    // Bandcamp: its logo.
+    if kind == 5: Image { width: 30px; height: 30px; source: @image-url("icons/bandcamp.png"); }
+    // Beatport: its own logo.
+    if kind == 6: Image { width: 30px; height: 30px; source: @image-url("icons/beatport.png"); }
+    // OneLibrary: its white logo on black.
+    if kind == 7: Image { width: 22px; height: 22px; source: @image-url("icons/onelibrary.svg"); }
+    // SoundCloud: its own logo.
+    if kind == 8: Image { width: 30px; height: 30px; source: @image-url("icons/soundcloud.png"); }
+    // Albums: a record, in amber.
+    if kind == 9: Image { width: 22px; height: 22px; source: @image-url("icons/rail-albums.svg"); }
+    // Mixcloud: a cloud on its navy.
+    if kind == 11: Path {
+        width: 30px;
+        height: 30px;
+        viewbox-width: 30;
+        viewbox-height: 30;
+        fill: Theme.n-ffffff;
+        commands: "M 9.5 20 A 3.5 3.5 0 0 1 9.2 13 A 6 6 0 0 1 20.6 11.8 A 4.1 4.1 0 0 1 21 20 Z";
+    }
+    // Mixed sets, where recordings go too: a record button, in red.
+    if kind == 10: Image { width: 22px; height: 22px; source: @image-url("icons/rail-recordings.svg"); }
+    // Jam: a grid of pads, in teal.
+    if kind == 12: Image { width: 22px; height: 22px; source: @image-url("icons/rail-instruments.svg"); }
+}

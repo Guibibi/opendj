@@ -116,6 +116,9 @@ fn short_device(name: &str) -> &str {
 /// The MIDI output `wanted` names: exactly, else one holding it (any case),
 /// as the engine opens it.
 fn port_index(ports: &[String], wanted: &str) -> Option<usize> {
+    if wanted.is_empty() {
+        return None;
+    }
     ports.iter().position(|p| p == wanted).or_else(|| {
         let w = wanted.to_lowercase();
         ports.iter().position(|p| p.to_lowercase().contains(&w))
@@ -218,9 +221,14 @@ struct Reading {
 
 /// What the module keeps between callbacks.
 struct State {
+    /// Every bundled profile, and the instruments added in Settings ›
+    /// Instruments as profiles (an Other MIDI instrument as a generic one),
+    /// in the Jam list's order.
+    bundled: Vec<SynthProfile>,
     profiles: Vec<SynthProfile>,
-    /// The loaded synth's place in `profiles`, its presets and setup.
-    loaded: Option<usize>,
+    /// The synth on the deck (kept while it plays even if it is removed
+    /// from the list), its presets and setup.
+    current: Option<SynthProfile>,
     presets: Vec<SynthPreset>,
     setup: Setup,
     /// The lists the setup panel shows now.
@@ -245,9 +253,11 @@ pub struct Watcher {
 }
 
 pub fn install(app: &AppWindow, engine: Rc<AudioEngine>, reg: Arc<ControlRegistry>) -> Watcher {
+    let bundled = synth_profile::bundled();
     let state = Rc::new(RefCell::new(State {
-        profiles: synth_profile::bundled(),
-        loaded: None,
+        profiles: added_profiles(&bundled),
+        bundled,
+        current: None,
         presets: Vec::new(),
         setup: Setup::default(),
         ports: Vec::new(),
@@ -273,7 +283,7 @@ pub fn install(app: &AppWindow, engine: Rc<AudioEngine>, reg: Arc<ControlRegistr
     let (weak, st, e) = (app.as_weak(), state.clone(), engine.clone());
     ui.on_step_preset(move |delta| {
         let mut s = st.borrow_mut();
-        let Some(profile) = s.loaded.and_then(|i| s.profiles.get(i)) else {
+        let Some(profile) = s.current.as_ref() else {
             return;
         };
         // Through the picked bank or category only.
@@ -397,33 +407,25 @@ pub fn install(app: &AppWindow, engine: Rc<AudioEngine>, reg: Arc<ControlRegistr
     });
 
     // The Jam column's rows, and which synths are plugged in, kept current.
+    relist(app, &state.borrow());
+    SHARED.with_borrow_mut(|sh| {
+        *sh = Some(Shared {
+            app: app.as_weak(),
+            engine: engine.clone(),
+            state: state.clone(),
+        })
+    });
     let (weak, st) = (app.as_weak(), state.clone());
-    let list = move || {
-        let Some(app) = weak.upgrade() else {
-            return;
-        };
-        let ports = opendj_engine::hardware_synth::HardwareSynth::ports();
-        let s = st.borrow();
-        let synths = s
-            .profiles
-            .iter()
-            .map(|p| Synth {
-                id: p.id.clone(),
-                name: p.name.clone(),
-                maker: p.maker.clone(),
-                plugged_in: port_index(&ports, &p.port).is_some(),
-            })
-            .collect();
-        instruments::show_synths(&app, synths);
-    };
-    list();
     let timer = slint::Timer::default();
     let mut last: Vec<String> = Vec::new();
     timer.start(slint::TimerMode::Repeated, WATCH, move || {
         let ports = opendj_engine::hardware_synth::HardwareSynth::ports();
         if ports != last {
             last = ports;
-            list();
+            PORTS_GENERATION.fetch_add(1, Ordering::Relaxed);
+            if let Some(app) = weak.upgrade() {
+                relist(&app, &st.borrow());
+            }
         }
     });
     // A background read of preset names: its progress, then its answers.
@@ -449,7 +451,7 @@ pub fn install(app: &AppWindow, engine: Rc<AudioEngine>, reg: Arc<ControlRegistr
         match answers {
             Some(answers) => {
                 keep_names(&id, &answers);
-                let profile = s.loaded.and_then(|i| s.profiles.get(i)).cloned();
+                let profile = s.current.clone();
                 if let Some(profile) = profile.filter(|p| p.id == id) {
                     let mut presets = profile.preset_list();
                     profile.apply_names(&mut presets, &answers);
@@ -472,7 +474,7 @@ pub fn install(app: &AppWindow, engine: Rc<AudioEngine>, reg: Arc<ControlRegistr
 
 /// The loaded synth's knobs now (0 to 1), as many as its profile has.
 fn knob_values(s: &State) -> Vec<f64> {
-    let Some(profile) = s.loaded.and_then(|i| s.profiles.get(i)) else {
+    let Some(profile) = s.current.as_ref() else {
         return Vec::new();
     };
     let n = profile
@@ -517,7 +519,7 @@ fn track_knobs(s: &mut State) {
         .reg
         .get(opendj_engine::hardware_synth::GROUP, "hardware")
         .is_some_and(|c| c.get() > 0.5);
-    if s.loaded.is_none() || !playing || s.snapshot.is_empty() {
+    if s.current.is_none() || !playing || s.snapshot.is_empty() {
         return;
     }
     let now = knob_values(s);
@@ -534,7 +536,7 @@ fn track_knobs(s: &mut State) {
 /// Asks the loaded synth for its preset names and categories in the
 /// background, if it can tell them and isn't being asked already.
 fn read_names(app: &AppWindow, engine: &AudioEngine, s: &State) {
-    let Some(profile) = s.loaded.and_then(|i| s.profiles.get(i)).cloned() else {
+    let Some(profile) = s.current.clone() else {
         return;
     };
     let from = profile.presets.names_from.clone();
@@ -593,7 +595,7 @@ fn load(app: &AppWindow, engine: &AudioEngine, reg: &ControlRegistry, s: &mut St
         preset: -1,
         ..Setup::default()
     });
-    s.loaded = Some(index);
+    s.current = Some(profile.clone());
     s.presets = profile.preset_list();
     let kept = kept_names(&profile.id);
     if let Some(names) = &kept {
@@ -713,7 +715,7 @@ fn restore_sound(engine: &AudioEngine, s: &mut State) {
 /// Fills the picker's right column: the group's presets, or every one
 /// whose name matches the search.
 fn show_list(app: &AppWindow, s: &mut State) {
-    let Some(profile) = s.loaded.and_then(|i| s.profiles.get(i)) else {
+    let Some(profile) = s.current.as_ref() else {
         return;
     };
     s.shown = listed(profile, &s.presets, s.group, &s.search);
@@ -747,7 +749,7 @@ fn show_list(app: &AppWindow, s: &mut State) {
 
 /// Plays the loaded synth's setup on the engine: its port, channel and knobs.
 fn apply(engine: &AudioEngine, s: &State) {
-    let Some(profile) = s.loaded.and_then(|i| s.profiles.get(i)) else {
+    let Some(profile) = s.current.as_ref() else {
         return;
     };
     engine.hardware_synth().set(Some(
@@ -757,7 +759,7 @@ fn apply(engine: &AudioEngine, s: &State) {
 
 /// Routes the synth's audio input as the instrument's, or none.
 fn route_input(app: &AppWindow, engine: &AudioEngine, s: &State) {
-    let Some(profile) = s.loaded.and_then(|i| s.profiles.get(i)) else {
+    let Some(profile) = s.current.as_ref() else {
         return;
     };
     let mut setup = settings::audio_setup();
@@ -791,7 +793,7 @@ fn pick(app: &AppWindow, engine: &AudioEngine, s: &mut State, at: i32) {
 
 fn show_preset(app: &AppWindow, s: &State) {
     let ui = app.global::<HardwareUi>();
-    let profile = s.loaded.and_then(|i| s.profiles.get(i));
+    let profile = s.current.as_ref();
     let shown = profile.zip(s.presets.get(s.setup.preset.max(0) as usize));
     match shown.filter(|_| s.setup.preset >= 0) {
         Some((profile, p)) => {
@@ -810,7 +812,7 @@ fn show_preset(app: &AppWindow, s: &State) {
 
 /// Fills the setup panel's lists and picks.
 fn show_setup(app: &AppWindow, s: &mut State) {
-    let Some(profile) = s.loaded.and_then(|i| s.profiles.get(i)) else {
+    let Some(profile) = s.current.as_ref() else {
         return;
     };
     s.ports = opendj_engine::hardware_synth::HardwareSynth::ports();
@@ -820,10 +822,12 @@ fn show_setup(app: &AppWindow, s: &mut State) {
         s.setup.port.clone()
     };
     let port = port_index(&s.ports, &wanted);
-    // A port picked before that is gone still shows, to see what is missing.
+    // A port picked before that is gone still shows, to see what is missing;
+    // a synth with no port named yet shows none picked.
     let mut ports = s.ports.clone();
     let port = match port {
         Some(i) => i as i32,
+        None if wanted.is_empty() => -1,
         None => {
             ports.push(format!("{wanted} (not found)"));
             s.ports.push(wanted);
@@ -877,7 +881,7 @@ fn show_setup(app: &AppWindow, s: &mut State) {
 }
 
 fn save(s: &State) {
-    let Some(profile) = s.loaded.and_then(|i| s.profiles.get(i)) else {
+    let Some(profile) = s.current.as_ref() else {
         return;
     };
     let mut all = settings::load()[KEY].clone();
@@ -888,9 +892,619 @@ fn save(s: &State) {
     settings::set(KEY, all);
 }
 
+// ---------------------------------------------------------------------
+// The instruments added in Settings › Instruments & plugins › Hardware synths.
+
+/// Settings: the instruments added, in order: `{"id": <profile id>}` for
+/// a bundled synth, `{"id": "other-N", "name": ..., "stereo": ...}` for
+/// an Other MIDI instrument.
+const ADDED: &str = "instruments_added";
+
+/// An Other MIDI instrument's id starts with this.
+const OTHER: &str = "other-";
+
+/// The name a new Other MIDI instrument gets until it is renamed.
+const OTHER_NAME: &str = "MIDI instrument";
+
+/// One added instrument as kept in settings.
+#[derive(Clone, Debug, PartialEq)]
+struct Added {
+    id: String,
+    /// An Other MIDI instrument's own name and whether its sound is a
+    /// stereo pair; empty for a bundled synth.
+    name: String,
+    stereo: bool,
+}
+
+impl Added {
+    fn other(&self) -> bool {
+        self.id.starts_with(OTHER)
+    }
+}
+
+/// The added instruments from `all` settings. Before anything was added
+/// (no list yet), the synths set up on the deck count as added.
+fn read_added(all: &Value, bundled: &[SynthProfile]) -> Vec<Added> {
+    match all[ADDED].as_array() {
+        Some(list) => list
+            .iter()
+            .filter_map(|v| {
+                let id = v["id"].as_str()?.to_string();
+                let other = id.starts_with(OTHER);
+                (other || bundled.iter().any(|p| p.id == id)).then(|| Added {
+                    name: if other {
+                        v["name"].as_str().unwrap_or(OTHER_NAME).to_string()
+                    } else {
+                        String::new()
+                    },
+                    stereo: v["stereo"].as_bool().unwrap_or(false),
+                    id,
+                })
+            })
+            .collect(),
+        None => bundled
+            .iter()
+            .filter(|p| all[KEY].get(&p.id).is_some())
+            .map(|p| Added {
+                id: p.id.clone(),
+                name: String::new(),
+                stereo: false,
+            })
+            .collect(),
+    }
+}
+
+fn write_added(list: &[Added]) -> Value {
+    Value::Array(
+        list.iter()
+            .map(|a| {
+                if a.other() {
+                    json!({"id": a.id, "name": a.name, "stereo": a.stereo})
+                } else {
+                    json!({"id": a.id})
+                }
+            })
+            .collect(),
+    )
+}
+
+fn added() -> Vec<Added> {
+    read_added(&settings::load(), &synth_profile::bundled())
+}
+
+fn keep_added(list: &[Added]) {
+    settings::set(ADDED, write_added(list));
+}
+
+/// What instrument `a` plays as: its bundled profile, or a generic one.
+fn profile_of(a: &Added, bundled: &[SynthProfile]) -> Option<SynthProfile> {
+    if a.other() {
+        Some(SynthProfile::generic(&a.id, &a.name, a.stereo))
+    } else {
+        bundled.iter().find(|p| p.id == a.id).cloned()
+    }
+}
+
+fn added_profiles(bundled: &[SynthProfile]) -> Vec<SynthProfile> {
+    read_added(&settings::load(), bundled)
+        .iter()
+        .filter_map(|a| profile_of(a, bundled))
+        .collect()
+}
+
+/// A free id for a new Other MIDI instrument.
+fn next_other_id(list: &[Added]) -> String {
+    let n = list
+        .iter()
+        .filter_map(|a| a.id.strip_prefix(OTHER)?.parse::<u32>().ok())
+        .max()
+        .unwrap_or(0);
+    format!("{OTHER}{}", n + 1)
+}
+
+/// The MIDI output `profile` plays on as set up: the port picked, else
+/// the profile's own name for it; empty for none.
+fn wanted_port(profile: &SynthProfile, setup: Option<&Setup>) -> String {
+    match setup.map(|s| s.port.as_str()).filter(|p| !p.is_empty()) {
+        Some(p) => p.to_string(),
+        None => profile.port.clone(),
+    }
+}
+
+/// Whether `profile`'s MIDI output is there now.
+fn plugged_in(ports: &[String], profile: &SynthProfile, setup: Option<&Setup>) -> bool {
+    let wanted = wanted_port(profile, setup);
+    !wanted.is_empty() && port_index(ports, &wanted).is_some()
+}
+
+/// The setup kept for `profile`, if any.
+fn kept_setup(profile: &SynthProfile) -> Option<Setup> {
+    Setup::read(&settings::load()[KEY], profile)
+}
+
+/// Counts changes to the MIDI ports, for Settings › Instruments & plugins › Hardware synths.
+static PORTS_GENERATION: AtomicUsize = AtomicUsize::new(0);
+
+/// Goes up each time a MIDI port comes or goes.
+pub fn ports_generation() -> u64 {
+    PORTS_GENERATION.load(Ordering::Relaxed) as u64
+}
+
+/// The module's state, for Settings › Instruments & plugins › Hardware synths.
+struct Shared {
+    app: slint::Weak<AppWindow>,
+    engine: Rc<AudioEngine>,
+    state: Rc<RefCell<State>>,
+}
+
+thread_local! {
+    static SHARED: RefCell<Option<Shared>> = const { RefCell::new(None) };
+}
+
+/// Runs `f` on the module's app, engine and state, once installed.
+fn with_shared<R>(f: impl FnOnce(&AppWindow, &Rc<AudioEngine>, &mut State) -> R) -> Option<R> {
+    let (app, engine, state) = SHARED.with_borrow(|sh| {
+        let sh = sh.as_ref()?;
+        Some((sh.app.upgrade()?, sh.engine.clone(), sh.state.clone()))
+    })?;
+    let mut s = state.borrow_mut();
+    Some(f(&app, &engine, &mut s))
+}
+
+/// Lists the added instruments in the Jam column, with which are plugged
+/// in, and marks the one on the deck.
+fn relist(app: &AppWindow, s: &State) {
+    let ports = opendj_engine::hardware_synth::HardwareSynth::ports();
+    let synths = s
+        .profiles
+        .iter()
+        .map(|p| Synth {
+            id: p.id.clone(),
+            name: p.name.clone(),
+            maker: if p.maker.is_empty() {
+                "MIDI".into()
+            } else {
+                p.maker.clone()
+            },
+            plugged_in: plugged_in(&ports, p, kept_setup(p).as_ref()),
+        })
+        .collect();
+    let loaded = s
+        .current
+        .as_ref()
+        .and_then(|c| s.profiles.iter().position(|p| p.id == c.id))
+        .map_or(-1, |i| i as i32);
+    app.global::<HardwareUi>().set_loaded(loaded);
+    instruments::show_synths(app, synths);
+}
+
+/// The added list changed: lists it again.
+fn added_changed(app: &AppWindow, s: &mut State) {
+    s.profiles = added_profiles(&s.bundled);
+    relist(app, s);
+}
+
+/// An instrument on Settings › Instruments & plugins › Hardware synths.
+pub struct Listed {
+    pub id: String,
+    pub name: String,
+    /// Its maker, empty for an Other MIDI instrument.
+    pub maker: String,
+    pub plugged_in: bool,
+    /// Its audio input ("M4 · In 4"), empty for none.
+    pub input: String,
+    pub other: bool,
+    pub beta: bool,
+}
+
+/// The added instruments, in order.
+pub fn added_list() -> Vec<Listed> {
+    let ports = opendj_engine::hardware_synth::HardwareSynth::ports();
+    let bundled = synth_profile::bundled();
+    added()
+        .iter()
+        .filter_map(|a| {
+            let p = profile_of(a, &bundled)?;
+            let setup = kept_setup(&p);
+            let input = setup
+                .as_ref()
+                .filter(|s| !s.device.is_empty())
+                .map(|s| inputs_label(&s.device, s.input, p.audio == "stereo"))
+                .unwrap_or_default();
+            Some(Listed {
+                plugged_in: plugged_in(&ports, &p, setup.as_ref()),
+                id: p.id,
+                name: p.name,
+                maker: p.maker,
+                input,
+                other: a.other(),
+                beta: p.beta,
+            })
+        })
+        .collect()
+}
+
+/// An input as listed: "M4 · In 4", or "M4 · In 1+2" for a stereo pair.
+fn inputs_label(device: &str, channel: u16, stereo: bool) -> String {
+    if stereo {
+        format!(
+            "{} · In {}+{}",
+            short_device(device),
+            channel + 1,
+            channel + 2
+        )
+    } else {
+        input_label(device, channel)
+    }
+}
+
+/// The ids of the added instruments, in order.
+pub fn added_ids() -> Vec<String> {
+    added().into_iter().map(|a| a.id).collect()
+}
+
+/// The bundled synths not added yet: id, "Maker Name", and Beta.
+pub fn addable() -> Vec<(String, String, bool)> {
+    let added = added();
+    synth_profile::bundled()
+        .into_iter()
+        .filter(|p| !added.iter().any(|a| a.id == p.id))
+        .map(|p| (p.id, format!("{} {}", p.maker, p.name), p.beta))
+        .collect()
+}
+
+/// The bundled synths plugged in now but not added: id and name.
+pub fn found() -> Vec<(String, String)> {
+    let ports = opendj_engine::hardware_synth::HardwareSynth::ports();
+    let added = added();
+    synth_profile::bundled()
+        .into_iter()
+        .filter(|p| !added.iter().any(|a| a.id == p.id) && plugged_in(&ports, p, None))
+        .map(|p| (p.id, p.name))
+        .collect()
+}
+
+/// Adds bundled synth `id`, or an Other MIDI instrument for `None`, and
+/// stars it in the Jam list; its id.
+pub fn add(id: Option<&str>) -> Option<String> {
+    let mut list = added();
+    let new = match id {
+        Some(id) if list.iter().any(|a| a.id == id) => return Some(id.to_string()),
+        Some(id) => {
+            synth_profile::find(id)?;
+            Added {
+                id: id.to_string(),
+                name: String::new(),
+                stereo: false,
+            }
+        }
+        None => Added {
+            id: next_other_id(&list),
+            name: OTHER_NAME.into(),
+            stereo: false,
+        },
+    };
+    let id = new.id.clone();
+    list.push(new);
+    keep_added(&list);
+    instruments::star_hardware(&id);
+    with_shared(|app, _, s| added_changed(app, s));
+    Some(id)
+}
+
+/// Takes instrument `id` off the list, with its setup. One playing on the
+/// deck plays on until something else loads.
+pub fn remove(id: &str) {
+    let mut list = added();
+    list.retain(|a| a.id != id);
+    keep_added(&list);
+    let mut all = settings::load()[KEY].clone();
+    if let Some(m) = all.as_object_mut() {
+        m.remove(id);
+        settings::set(KEY, all);
+    }
+    with_shared(|app, _, s| added_changed(app, s));
+}
+
+/// What Settings › Instruments & plugins › Hardware synths shows of an instrument's setup.
+pub struct SetupView {
+    /// The MIDI outputs to pick from as shown, the names they stand for,
+    /// and the one picked (-1 none).
+    pub ports: Vec<String>,
+    pub port_names: Vec<String>,
+    pub port: i32,
+    /// 0 to 15.
+    pub channel: u8,
+    /// "None", then the audio interfaces with inputs; the devices they
+    /// stand for ("" for None) and the one picked.
+    pub devices: Vec<String>,
+    pub device_names: Vec<String>,
+    pub device: i32,
+    /// The inputs of the interface picked ("In 4", "In 1+2"), and the one
+    /// picked (-1 none).
+    pub inputs: Vec<String>,
+    pub input: i32,
+    /// The input gain (dB), the limiter, the latency (ms) and clock.
+    pub gain_db: f64,
+    pub limit: bool,
+    pub latency: f64,
+    pub clock: bool,
+    /// An Other MIDI instrument: its name and whether it is stereo.
+    pub other: bool,
+    pub name: String,
+    pub stereo: bool,
+}
+
+/// The setup of added instrument `id`: the deck's own while it plays it.
+fn setup_of(id: &str) -> Option<(SynthProfile, Setup)> {
+    let a = added().into_iter().find(|a| a.id == id)?;
+    let profile = profile_of(&a, &synth_profile::bundled())?;
+    let on_deck = with_shared(|_, _, s| {
+        s.current
+            .as_ref()
+            .filter(|c| c.id == id)
+            .map(|_| s.setup.clone())
+    })
+    .flatten();
+    let setup = on_deck.or_else(|| kept_setup(&profile)).unwrap_or(Setup {
+        channel: profile.channel,
+        preset: -1,
+        ..Setup::default()
+    });
+    Some((profile, setup))
+}
+
+pub fn setup_view(id: &str) -> Option<SetupView> {
+    let (profile, setup) = setup_of(id)?;
+    let stereo = profile.audio == "stereo";
+    let all_ports = opendj_engine::hardware_synth::HardwareSynth::ports();
+    let wanted = wanted_port(&profile, Some(&setup));
+    let mut port_names = all_ports.clone();
+    let mut ports = all_ports.clone();
+    let port = if wanted.is_empty() {
+        -1
+    } else {
+        match port_index(&all_ports, &wanted) {
+            Some(i) => i as i32,
+            None => {
+                ports.push(format!("{wanted} (not found)"));
+                port_names.push(wanted);
+                ports.len() as i32 - 1
+            }
+        }
+    };
+    let mut found: Vec<(String, u16)> = input_devices()
+        .into_iter()
+        .map(|d| (d.name, d.channels))
+        .collect();
+    if !setup.device.is_empty() && !found.iter().any(|(d, _)| *d == setup.device) {
+        found.push((setup.device.clone(), 0));
+    }
+    let mut devices = vec!["None".to_string()];
+    let mut device_names = vec![String::new()];
+    for (d, n) in &found {
+        devices.push(if *n == 0 {
+            format!("{} (not found)", short_device(d))
+        } else {
+            short_device(d).to_string()
+        });
+        device_names.push(d.clone());
+    }
+    let device = if setup.device.is_empty() {
+        0
+    } else {
+        device_names
+            .iter()
+            .position(|d| *d == setup.device)
+            .map_or(0, |i| i as i32)
+    };
+    let channels = found
+        .iter()
+        .find(|(d, _)| *d == setup.device)
+        .map_or(0, |(_, n)| *n);
+    let inputs: Vec<String> = if stereo {
+        (0..channels.saturating_sub(1))
+            .map(|c| format!("In {}+{}", c + 1, c + 2))
+            .collect()
+    } else {
+        (0..channels).map(|c| format!("In {}", c + 1)).collect()
+    };
+    let input = if (setup.input as usize) < inputs.len() && !setup.device.is_empty() {
+        i32::from(setup.input)
+    } else {
+        -1
+    };
+    let gain = setup.gain.unwrap_or(1.0).max(1e-6);
+    Some(SetupView {
+        ports,
+        port_names,
+        port,
+        channel: setup.channel,
+        devices,
+        device_names,
+        device,
+        inputs,
+        input,
+        gain_db: 20.0 * gain.log10(),
+        limit: setup.limit.unwrap_or(true),
+        latency: setup
+            .latency
+            .unwrap_or(opendj_engine::hardware_synth::DEFAULT_LATENCY_MS),
+        clock: setup.clock.unwrap_or(profile.transport.clock),
+        other: id.starts_with(OTHER),
+        name: profile.name.clone(),
+        stereo,
+    })
+}
+
+/// A change to an instrument's setup from Settings › Instruments & plugins › Hardware synths.
+pub enum Change {
+    Port(String),
+    Channel(u8),
+    /// The interface ("" for none); another one starts on its first input.
+    Device(String),
+    Input(u16),
+    GainDb(f64),
+    Limit(bool),
+    Latency(f64),
+    Clock(bool),
+    Name(String),
+    Stereo(bool),
+}
+
+/// Changes instrument `id`'s setup: kept in settings, and played at once
+/// when it is the synth on the deck.
+pub fn change(id: &str, change: Change) {
+    // An Other MIDI instrument's name and sound are on the added list.
+    if let Change::Name(_) | Change::Stereo(_) = change {
+        let mut list = added();
+        let Some(a) = list.iter_mut().find(|a| a.id == id && a.other()) else {
+            return;
+        };
+        match &change {
+            Change::Name(n) => {
+                let n = n.trim();
+                a.name = if n.is_empty() {
+                    OTHER_NAME.into()
+                } else {
+                    n.into()
+                };
+            }
+            Change::Stereo(on) => a.stereo = *on,
+            _ => {}
+        }
+        let profile = profile_of(a, &[]);
+        keep_added(&list);
+        with_shared(|app, engine, s| {
+            added_changed(app, s);
+            if let (Some(c), Some(p)) = (s.current.as_mut(), profile) {
+                if c.id == p.id {
+                    *c = p;
+                    app.global::<HardwareUi>().set_name(c.name.as_str().into());
+                    route_input(app, engine, s);
+                }
+            }
+        });
+        return;
+    }
+    let Some((profile, mut setup)) = setup_of(id) else {
+        return;
+    };
+    match &change {
+        Change::Port(p) => setup.port = p.clone(),
+        Change::Channel(c) => setup.channel = (*c).min(15),
+        Change::Device(d) => {
+            if *d != setup.device {
+                setup.input = 0;
+            }
+            setup.device = d.clone();
+        }
+        Change::Input(i) => setup.input = *i,
+        Change::GainDb(db) => setup.gain = Some(10f64.powf(db.clamp(0.0, 18.0) / 20.0)),
+        Change::Limit(on) => setup.limit = Some(*on),
+        Change::Latency(ms) => {
+            setup.latency = Some(ms.clamp(0.0, opendj_engine::hardware_synth::MAX_LATENCY_MS))
+        }
+        Change::Clock(on) => setup.clock = Some(*on),
+        Change::Name(_) | Change::Stereo(_) => {}
+    }
+    let on_deck = with_shared(|app, engine, s| {
+        if s.current.as_ref().is_none_or(|c| c.id != id) {
+            return false;
+        }
+        s.setup = setup.clone();
+        let set = |item: &str, v: f64| {
+            if let Some(c) = s.reg.get(opendj_engine::hardware_synth::GROUP, item) {
+                c.set(v);
+            }
+        };
+        match &change {
+            Change::Port(_) | Change::Channel(_) => apply(engine, s),
+            Change::Device(_) | Change::Input(_) => route_input(app, engine, s),
+            Change::GainDb(_) => set("hardware_gain", setup.gain.unwrap_or(1.0)),
+            Change::Limit(on) => set("hardware_limit", if *on { 1.0 } else { 0.0 }),
+            Change::Latency(ms) => set("hardware_latency", *ms),
+            Change::Clock(on) => set("hardware_clock", if *on { 1.0 } else { 0.0 }),
+            Change::Name(_) | Change::Stereo(_) => {}
+        }
+        save(s);
+        show_setup(app, s);
+        relist(app, s);
+        true
+    })
+    .unwrap_or(false);
+    if !on_deck {
+        let mut all = settings::load()[KEY].clone();
+        if !all.is_object() {
+            all = json!({});
+        }
+        all[&profile.id] = setup.write();
+        settings::set(KEY, all);
+        with_shared(|app, _, s| relist(app, s));
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn synths_set_up_before_count_as_added() {
+        let bundled = synth_profile::bundled();
+        let all = json!({KEY: {"moog-messenger": {"channel": 0}}});
+        let added = read_added(&all, &bundled);
+        assert_eq!(added.len(), 1);
+        assert_eq!(added[0].id, "moog-messenger");
+        // Once there is a list, it is the list.
+        let all = json!({KEY: {"moog-messenger": {}}, ADDED: []});
+        assert!(read_added(&all, &bundled).is_empty());
+    }
+
+    #[test]
+    fn the_added_list_keeps_other_instruments_and_drops_unknown_synths() {
+        let bundled = synth_profile::bundled();
+        let list = vec![
+            Added {
+                id: "arturia-microfreak".into(),
+                name: String::new(),
+                stereo: false,
+            },
+            Added {
+                id: "other-2".into(),
+                name: "Juno-106".into(),
+                stereo: true,
+            },
+        ];
+        let mut all = json!({ ADDED: write_added(&list) });
+        assert_eq!(read_added(&all, &bundled), list);
+        all[ADDED]
+            .as_array_mut()
+            .unwrap()
+            .push(json!({"id": "gone-synth"}));
+        assert_eq!(read_added(&all, &bundled), list);
+        assert_eq!(next_other_id(&list), "other-3");
+        let p = profile_of(&list[1], &bundled).unwrap();
+        assert_eq!((p.name.as_str(), p.audio.as_str()), ("Juno-106", "stereo"));
+    }
+
+    #[test]
+    fn a_synth_with_no_port_named_is_never_plugged_in() {
+        let ports = vec!["IAC Bus 1".to_string()];
+        let p = SynthProfile::generic("other-1", "Juno-106", false);
+        assert!(!plugged_in(&ports, &p, None));
+        let setup = Setup {
+            port: "IAC Bus 1".into(),
+            ..Setup::default()
+        };
+        assert!(plugged_in(&ports, &p, Some(&setup)));
+        assert_eq!(port_index(&ports, ""), None);
+    }
+
+    #[test]
+    fn a_stereo_input_reads_as_a_pair() {
+        assert_eq!(inputs_label("MOTU M4", 0, true), "MOTU M4 · In 1+2");
+        assert_eq!(inputs_label("MOTU M4", 3, false), "MOTU M4 · In 4");
+    }
 
     #[test]
     fn a_port_is_found_by_its_name_or_part_of_it() {

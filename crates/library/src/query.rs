@@ -15,7 +15,8 @@
 //!   for "Trip Stage") or its place (`tag1:`, `tag2:`…), and grouping goes
 //!   by its own name too; see [`set_field_names`]. A tag group matches when
 //!   one of the track's tags in it does.
-//!   `field:=value` matches the whole field, `field:""` an empty one.
+//!   `field:=value` matches the whole field, `field:""` an empty one,
+//!   `field:^value` the start of it and `field:value$` the end.
 //! - Numbers: `bpm:`, `rating:`, `played:`, `year:` and `duration:` take a value,
 //!   `>`, `>=`, `<`, `<=` or a range `a-b`; durations as `3:30`, `5m` or seconds.
 //!   `added:` takes days or weeks ago (`added:<7d`, `added:<2w`) or a date
@@ -37,8 +38,16 @@
 //! - `crate:yoga` for tracks in a crate whose name has "yoga" in it,
 //!   `crate:=yoga` for that crate only, `crate:""` for tracks in no crate
 //!   (see [`crate::sets`]).
+//! - `list:"Oakland 12-06"` for tracks in one of the DJ's playlists or
+//!   crates whose name has that in it, `list:=name` for that one only,
+//!   `list:""` for tracks in none.
+//! - `in:parent` scopes a smart list to the tracks of the folder it sits
+//!   in; it matches every track, and whoever runs the smart list narrows
+//!   the tracks to that folder's first (see [`Query::in_parent`]).
 //! - `-` in front of any term excludes it. Terms must all match; `|` or `OR`
-//!   between groups of terms matches either.
+//!   between groups of terms matches either. Brackets group terms, so
+//!   `(genre:house | genre:techno) bpm:>120` takes either genre but always
+//!   the tempo; `-( … )` excludes the whole group.
 
 use std::collections::{HashMap, HashSet};
 use std::path::Path;
@@ -225,6 +234,9 @@ enum Test {
     Near(String),
     Contains(TextField, String),
     Exactly(TextField, String),
+    /// `field:^value`, `field:value$`: the field starts or ends with it.
+    StartsWith(TextField, String),
+    EndsWith(TextField, String),
     Empty(TextField),
     Number(NumberField, Compare),
     KeyIs(Key),
@@ -242,6 +254,13 @@ enum Test {
     /// In a crate whose lowercased name has this in it (or is it, when
     /// exact); `Crate(None)` is in no crate.
     Crate(Option<(String, bool)>),
+    /// The same for the DJ's playlists and crates (`list:`).
+    List(Option<(String, bool)>),
+    /// `in:parent`: matches every track; the folder's tracks are picked
+    /// before the search runs.
+    InParent,
+    /// Terms in brackets, a search of their own.
+    Group(Query),
     /// A term that can't be understood matches nothing, so a typo shows an
     /// empty list rather than everything.
     Never,
@@ -262,6 +281,9 @@ pub struct Context<'a> {
     pub health: Option<&'a crate::health::Facts>,
     /// The crates each track is in, by track id, for `crate:`.
     pub crates: Option<&'a HashMap<usize, Vec<String>>>,
+    /// The DJ's playlists and crates each track is in, by track id, for
+    /// `list:`.
+    pub lists: Option<&'a HashMap<usize, Vec<String>>>,
 }
 
 /// A track's text fields folded once (see [`fold`]), so searching while
@@ -319,18 +341,41 @@ impl Indexed {
 
 impl Query {
     pub fn parse(text: &str) -> Query {
-        let mut alternatives = vec![Vec::new()];
-        for word in split(text) {
-            if word == "|" || word == "OR" {
-                alternatives.push(Vec::new());
-                continue;
-            }
-            if let Some(term) = parse_term(&word) {
-                alternatives.last_mut().unwrap().push(term);
+        let words = split(text);
+        let mut at = 0;
+        let mut q = parse_words(&words, &mut at, 0);
+        // A stray `)` ends nothing: carry on after it.
+        while at < words.len() {
+            at += 1;
+            let more = parse_words(&words, &mut at, 0);
+            match (q.alternatives.last_mut(), more.alternatives.is_empty()) {
+                (_, true) => {}
+                (Some(last), false) => {
+                    let mut rest = more.alternatives.into_iter();
+                    last.extend(rest.next().unwrap());
+                    q.alternatives.extend(rest);
+                }
+                (None, false) => q = more,
             }
         }
-        alternatives.retain(|a| !a.is_empty());
-        Query { alternatives }
+        q
+    }
+
+    /// Whether the search is scoped to the folder its smart list is in
+    /// (`in:parent`): the caller searches that folder's tracks only.
+    pub fn in_parent(&self) -> bool {
+        self.terms().any(|t| !t.negated && t.test == Test::InParent)
+    }
+
+    /// Every term, those in brackets too.
+    fn terms(&self) -> Box<dyn Iterator<Item = &Term> + '_> {
+        Box::new(self.alternatives.iter().flatten().flat_map(|t| {
+            let inner: Box<dyn Iterator<Item = &Term>> = match &t.test {
+                Test::Group(q) => q.terms(),
+                _ => Box::new(std::iter::empty()),
+            };
+            std::iter::once(t).chain(inner)
+        }))
     }
 
     /// The same search with each plain word of four letters or more
@@ -368,18 +413,13 @@ impl Query {
     /// Whether the search asks for missing files, which are otherwise left
     /// out of every list but their own.
     pub fn wants_missing(&self) -> bool {
-        self.alternatives
-            .iter()
-            .flatten()
+        self.terms()
             .any(|t| !t.negated && t.test == Test::Is(Flag::Missing))
     }
 
     /// Whether the search needs the track playing now.
     pub fn uses_deck(&self) -> bool {
-        self.alternatives
-            .iter()
-            .flatten()
-            .any(|t| t.test == Test::MixesWithDeck)
+        self.terms().any(|t| t.test == Test::MixesWithDeck)
     }
 
     pub fn matches(&self, track: &Track, text: &Indexed, cx: &Context) -> bool {
@@ -395,6 +435,33 @@ impl Query {
 /// Two searches that must both match, as one search: each of `a`'s
 /// alternatives with each of `b`'s (`x | y` and `z` is `x z | y z`).
 pub fn and_text(a: &str, b: &str) -> String {
+    // With brackets, keep each side whole: `(x | y) z`.
+    if a.contains('(') || b.contains('(') {
+        let side = |t: &str| {
+            let t = t.trim();
+            // An `|` outside brackets would split the whole search.
+            let mut depth = 0i32;
+            let open_or = split(t).iter().any(|w| {
+                match w.as_str() {
+                    "(" | "-(" => depth += 1,
+                    ")" => depth -= 1,
+                    "|" | "OR" => return depth == 0,
+                    _ => {}
+                }
+                false
+            });
+            if open_or {
+                format!("({t})")
+            } else {
+                t.to_string()
+            }
+        };
+        return match (a.trim().is_empty(), b.trim().is_empty()) {
+            (true, _) => b.trim().to_string(),
+            (_, true) => a.trim().to_string(),
+            _ => format!("{} {}", side(a), side(b)),
+        };
+    }
     let groups = |text: &str| {
         let mut out = vec![Vec::new()];
         for word in split(text) {
@@ -427,7 +494,7 @@ pub fn and_text(a: &str, b: &str) -> String {
 
 /// Splits a search into words, keeping quoted text (`artist:"daft punk"`)
 /// together. Quotes are kept so an empty `""` can be told apart.
-fn split(text: &str) -> Vec<String> {
+pub(crate) fn split(text: &str) -> Vec<String> {
     let mut out = Vec::new();
     let mut word = String::new();
     let mut quoted = false;
@@ -448,7 +515,75 @@ fn split(text: &str) -> Vec<String> {
     if !word.is_empty() {
         out.push(word);
     }
+    out.into_iter().flat_map(|w| brackets(&w)).collect()
+}
+
+/// A word with its brackets split off: `(genre:house` is `(` and
+/// `genre:house`, `-(x` is `-(` and `x`, `house)` is `house` and `)`.
+/// Brackets inside quotes stay.
+fn brackets(word: &str) -> Vec<String> {
+    let mut out = Vec::new();
+    let mut w = word;
+    loop {
+        if let Some(rest) = w.strip_prefix("-(") {
+            out.push("-(".to_string());
+            w = rest;
+        } else if let Some(rest) = w.strip_prefix('(') {
+            out.push("(".to_string());
+            w = rest;
+        } else {
+            break;
+        }
+    }
+    let mut closing = 0;
+    while w.ends_with(')') && w.matches('"').count().is_multiple_of(2) {
+        // `title:(remix)` keeps its own brackets.
+        let inner = &w[..w.len() - 1];
+        if inner.contains('(') {
+            break;
+        }
+        w = inner;
+        closing += 1;
+    }
+    if !w.is_empty() {
+        out.push(w.to_string());
+    }
+    out.extend(std::iter::repeat_n(")".to_string(), closing));
     out
+}
+
+/// The search in `words` from `at` up to the `)` that closes it (when
+/// `depth` > 0) or the end.
+fn parse_words(words: &[String], at: &mut usize, depth: usize) -> Query {
+    let mut alternatives = vec![Vec::new()];
+    while *at < words.len() {
+        let word = &words[*at];
+        *at += 1;
+        match word.as_str() {
+            ")" if depth > 0 => break,
+            ")" => {
+                *at -= 1;
+                break;
+            }
+            "|" | "OR" => alternatives.push(Vec::new()),
+            "(" | "-(" => {
+                let inner = parse_words(words, at, depth + 1);
+                if !inner.is_empty() {
+                    alternatives.last_mut().unwrap().push(Term {
+                        negated: word == "-(",
+                        test: Test::Group(inner),
+                    });
+                }
+            }
+            _ => {
+                if let Some(term) = parse_term(word) {
+                    alternatives.last_mut().unwrap().push(term);
+                }
+            }
+        }
+    }
+    alternatives.retain(|a| !a.is_empty());
+    Query { alternatives }
 }
 
 fn unquote(s: &str) -> String {
@@ -500,6 +635,18 @@ fn parse_test(word: &str) -> Option<Test> {
         };
         if let Some(exact) = value.strip_prefix('=') {
             return Some(Test::Exactly(field, text(&unquote(exact))));
+        }
+        let plain = !matches!(
+            field,
+            TextField::Key | TextField::Tag | TextField::UserTag(_)
+        );
+        if let Some(start) = value.strip_prefix('^').filter(|_| plain) {
+            let v = text(&unquote(start));
+            return (!v.is_empty()).then_some(Test::StartsWith(field, v));
+        }
+        if let Some(end) = value.strip_suffix('$').filter(|_| plain) {
+            let v = text(&unquote(end));
+            return (!v.is_empty()).then_some(Test::EndsWith(field, v));
         }
         let v = text(&unquote(value));
         return (!v.is_empty()).then_some(Test::Contains(field, v));
@@ -556,6 +703,13 @@ fn parse_test(word: &str) -> Option<Test> {
             None if v.is_empty() => return None,
             None => Test::Crate(Some((v.to_lowercase(), false))),
         },
+        "list" | "lists" | "playlist" if value == "\"\"" => Test::List(None),
+        "list" | "lists" | "playlist" => match value.strip_prefix('=') {
+            Some(exact) => Test::List(Some((unquote(exact).to_lowercase(), true))),
+            None if v.is_empty() => return None,
+            None => Test::List(Some((v.to_lowercase(), false))),
+        },
+        "in" if v.eq_ignore_ascii_case("parent") => Test::InParent,
         "grid" => match v.as_str() {
             "" => return None,
             name => opendj_engine::GridMode::from_name(name).map_or(Test::Never, Test::GridMode),
@@ -782,6 +936,8 @@ impl Term {
             Test::Exactly(TextField::Tag, s) => has_tag(text, None, s, true),
             Test::Exactly(TextField::UserTag(g), s) => has_tag(text, Some(*g), s, true),
             Test::Exactly(f, s) => field(*f) == s,
+            Test::StartsWith(f, s) => field(*f).starts_with(s.as_str()),
+            Test::EndsWith(f, s) => field(*f).ends_with(s.as_str()),
             Test::Empty(TextField::Key) => t.key.trim().is_empty(),
             Test::Empty(TextField::Tag) => text.user.is_empty(),
             Test::Empty(TextField::UserTag(g)) => !text.user.iter().any(|(t, _)| t == g),
@@ -853,23 +1009,33 @@ impl Term {
             }
             Test::Stage(s) => t.info.stage == *s,
             Test::GridMode(m) => t.info.grid_mode() == *m,
-            Test::Crate(want) => {
-                let names = cx.crates.and_then(|c| c.get(&t.id));
-                match want {
-                    None => names.is_none_or(|n| n.is_empty()),
-                    Some((name, exact)) => names.is_some_and(|n| {
-                        n.iter().any(|c| {
-                            let c = c.to_lowercase();
-                            if *exact {
-                                c == *name
-                            } else {
-                                c.contains(name.as_str())
-                            }
-                        })
-                    }),
-                }
-            }
+            Test::Crate(want) => member(cx.crates.and_then(|c| c.get(&t.id)), want),
+            Test::List(want) => member(cx.lists.and_then(|c| c.get(&t.id)), want),
+            Test::InParent => true,
+            Test::Group(q) => q.matches(t, text, cx),
             Test::Never => false,
+        }
+    }
+}
+
+/// Whether a track in the lists named `names` passes a `crate:` or `list:`
+/// test.
+fn member(names: Option<&Vec<String>>, want: &Option<(String, bool)>) -> bool {
+    {
+        {
+            match want {
+                None => names.is_none_or(|n| n.is_empty()),
+                Some((name, exact)) => names.is_some_and(|n| {
+                    n.iter().any(|c| {
+                        let c = c.to_lowercase();
+                        if *exact {
+                            c == *name
+                        } else {
+                            c.contains(name.as_str())
+                        }
+                    })
+                }),
+            }
         }
     }
 }
@@ -1198,6 +1364,9 @@ mod tests {
         assert_eq!(find(&lib, "\"one more\""), [1]);
         assert_eq!(find(&lib, "title:=glue"), [3]);
         assert_eq!(find(&lib, "title:=glu"), Vec::<usize>::new());
+        assert_eq!(find(&lib, "title:^gl"), [3]);
+        assert_eq!(find(&lib, "title:ue$"), [3]);
+        assert_eq!(find(&lib, "title:^ue"), Vec::<usize>::new());
         assert_eq!(find(&lib, "album:\"\""), [3]);
         assert_eq!(find(&lib, "-album:\"\""), [1, 2, 4]);
         assert_eq!(find(&lib, "warm"), [2]);
@@ -1303,6 +1472,7 @@ mod tests {
             duplicates: None,
             health: None,
             crates: None,
+            lists: None,
         };
         assert_eq!(find_with(&lib, "~deck", &cx), [1, 3]);
         let playing_3 = Context {
@@ -1358,5 +1528,49 @@ mod tests {
         assert!(find_with(&lib, "crate:=danc", &cx).is_empty());
         assert_eq!(find_with(&lib, "crate:\"\"", &cx), [3, 4]);
         assert_eq!(find_with(&lib, "-crate:yoga", &cx), [2, 3, 4]);
+    }
+
+    #[test]
+    fn brackets_group_terms() {
+        let lib = library();
+        // Either genre, but always the tempo.
+        assert_eq!(
+            find(&lib, "(genre:\"deep house\" | artist:bicep) bpm:>100"),
+            [2, 3]
+        );
+        assert_eq!(
+            find(&lib, "(genre:\"deep house\" | artist:bicep) bpm:>120"),
+            [3]
+        );
+        assert_eq!(find(&lib, "-(artist:daft | artist:bicep)"), [2, 4]);
+        // Nested and unbalanced brackets don't lose terms.
+        assert_eq!(find(&lib, "((artist:daft) | (artist:moody"), [1, 2]);
+        assert_eq!(find(&lib, "artist:daft )"), [1]);
+        // A title with brackets in it still finds by its words.
+        assert_eq!(find(&lib, "silhouettes (i, ii"), [4]);
+        assert_eq!(find(&lib, "title:\"(I, II & III)\""), [4]);
+        assert_eq!(and_text("(a | b) c", "d | e"), "(a | b) c (d | e)");
+        assert_eq!(and_text("a | b", ""), "a | b");
+        assert!(Query::parse("(is:missing | x)").wants_missing());
+        assert!(Query::parse("(~deck | x)").uses_deck());
+    }
+
+    #[test]
+    fn finds_tracks_by_list_and_scope() {
+        let lib = library();
+        let lists = HashMap::from([
+            (1, vec!["Oakland 12-06".to_string(), "Yoga".to_string()]),
+            (3, vec!["Oakland 12-06".to_string()]),
+        ]);
+        let cx = Context {
+            lists: Some(&lists),
+            ..Default::default()
+        };
+        assert_eq!(find_with(&lib, "list:=\"Oakland 12-06\"", &cx), [1, 3]);
+        assert_eq!(find_with(&lib, "list:oak -list:yoga", &cx), [3]);
+        assert_eq!(find_with(&lib, "list:\"\"", &cx), [2, 4]);
+        assert!(Query::parse("in:parent bpm:>100").in_parent());
+        assert!(!Query::parse("bpm:>100").in_parent());
+        assert_eq!(find_with(&lib, "in:parent bpm:>120", &cx), [1, 3]);
     }
 }

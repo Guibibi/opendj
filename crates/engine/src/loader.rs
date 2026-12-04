@@ -4,7 +4,7 @@
 //! follow when the analysis is done. Results are cached on disk, so a track
 //! loaded again has its waveform and tempo at once.
 
-use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::atomic::{AtomicU64, AtomicUsize, Ordering};
 use std::sync::mpsc::{Receiver, RecvTimeoutError};
 use std::sync::{Arc, Mutex, OnceLock};
 use std::time::{Duration, Instant};
@@ -30,6 +30,34 @@ use crate::{LoadedTracks, NUM_DECKS};
 
 /// How often a growing waveform is handed to the UI while analysing.
 const WAVEFORM_UPDATE: Duration = Duration::from_millis(200);
+
+/// Decks loading a track now: from the load request until the track is
+/// decoded and analysed (Beat This! included).
+static LOADING: AtomicUsize = AtomicUsize::new(0);
+
+/// Whether a deck is loading a track. High-quality stems wait for it (see
+/// [`crate::stems`]), so a load has the disk, the cores and the GPU to
+/// itself: separating reads the whole file and keeps the GPU busy, which
+/// made loads from a slow drive take seconds.
+pub(crate) fn loading() -> bool {
+    LOADING.load(Ordering::Acquire) > 0
+}
+
+/// Counts a load in [`LOADING`] while it lives.
+struct Loading;
+
+impl Loading {
+    fn start() -> Self {
+        LOADING.fetch_add(1, Ordering::AcqRel);
+        Loading
+    }
+}
+
+impl Drop for Loading {
+    fn drop(&mut self) {
+        LOADING.fetch_sub(1, Ordering::AcqRel);
+    }
+}
 
 /// Produces the playable copy of `track` in one go: audio, waveform, tempo
 /// and first beat.
@@ -597,10 +625,12 @@ pub(crate) fn run(
         };
         let generation = shared.generation[req.deck].fetch_add(1, Ordering::AcqRel) + 1;
         let shared = shared.clone();
+        let loading = Loading::start();
         // One thread per load, so loading one deck never waits for another.
         let spawned = std::thread::Builder::new()
             .name(format!("load-deck-{}", req.deck + 1))
             .spawn(move || {
+                let _loading = loading;
                 if let Err(e) = load(&shared, req.deck, generation, &req.track) {
                     eprintln!("could not load track: {e}");
                     let name = if req.track.title.is_empty() {
@@ -762,14 +792,6 @@ fn load(shared: &Arc<Shared>, deck: usize, generation: u64, base: &Track) -> Res
                 }
                 c
             }
-            // Analysed before the key over time was kept: found now.
-            (Some(mut c), _) if c.waveform.keys.steps.is_empty() => {
-                c.waveform.keys = crate::analysis::key_timeline(&audio);
-                if let Some(path) = path {
-                    cache::store(path, &c);
-                }
-                c
-            }
             (Some(c), _) => c,
             (None, Some(a)) => {
                 let analysis = a.finish(analysis_hint(base));
@@ -824,6 +846,32 @@ fn load(shared: &Arc<Shared>, deck: usize, generation: u64, base: &Track) -> Res
             track: done.clone(),
         });
     }
+    // Analysed before the key over time was kept: found now, once the deck
+    // is ready, as it takes a second or more over a whole track.
+    let done = match path {
+        Some(path) if done.waveform.keys.steps.is_empty() && latest() => {
+            let keys = crate::analysis::key_timeline(&audio);
+            let mut t = (*done).clone();
+            Arc::make_mut(&mut t.waveform).keys = keys.clone();
+            if let Some(mut c) = cache::load(path) {
+                c.waveform.keys = keys.clone();
+                cache::store(path, &c);
+            }
+            if let Some(a) = later.as_mut() {
+                a.waveform.keys = keys;
+            }
+            key_changes::apply(&mut t, detected);
+            let t = Arc::new(t);
+            if shared.update(deck, &t) {
+                shared.send(Command::Analysed {
+                    deck,
+                    track: t.clone(),
+                });
+            }
+            t
+        }
+        _ => done,
+    };
     if let (Some(analysis), Some(path)) = (later.as_mut(), path) {
         if let Err(e) = beatthis::refine(analysis, &audio, analysis_hint(base)) {
             eprintln!("no beats from Beat This!: {e}");

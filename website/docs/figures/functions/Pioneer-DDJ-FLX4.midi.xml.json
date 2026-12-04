@@ -19,24 +19,24 @@
     },
     "browse": {
       "Press": [
-        "Next panel"
+        "Open"
       ],
       "SHIFT": [
         "Zoom waveform"
       ],
       "SHIFT press": [
-        "Previous panel"
+        "Back"
       ],
       "normal": [
-        "Scroll list"
+        "Browse"
       ]
     },
     "fx-ch": {
       "CH1": [
-        "FX 5 Assign to Deck 1"
+        "FX 5 Route"
       ],
       "CH2": [
-        "FX 5 Assign to Deck 2"
+        "FX 5 Route"
       ]
     },
     "fx-level": {
@@ -153,6 +153,7 @@
         "Pad tab"
       ],
       "normal": [
+        "Hot cue bank",
         "Pad tab"
       ]
     },
@@ -766,6 +767,7 @@
         "Pad tab"
       ],
       "normal": [
+        "Hot cue bank",
         "Pad tab"
       ]
     },

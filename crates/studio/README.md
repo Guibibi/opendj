@@ -54,10 +54,11 @@ Shift with them jumps by eight.
 The engine is its own crate, `crates/studio-engine` (`opendj-studio-engine`),
 with no sound card, MIDI port or UI, so openDJ can play a set as its Session
 deck. `Studio::process_following` renders on a leader's beat and tempo
-(openDJ's master) instead of the studio's own clock or Link. This crate adds
-the sound card (`audio.rs`), MIDI ports (`midi.rs`), Push (`push/`), the
-settings and the window. The modules below are in the engine crate unless
-they're under `src/push/` or named as the app's.
+(openDJ's master) instead of the studio's own clock or Link. Push is a crate
+of its own too, `crates/push` (`opendj-push`), so openDJ's Session deck can
+use it. This crate adds the sound card (`audio.rs`), MIDI ports (`midi.rs`),
+the settings and the window. The modules below are in the engine crate
+unless they're named as the app's or as Push's.
 
 - `clip.rs`: clips and the demo set (the model, no sample rate).
 - `engine.rs`: the audio thread's side. The model is compiled into an
@@ -97,7 +98,8 @@ they're under `src/push/` or named as the app's.
 The design follows a review of Suhina, transit, maolan and Ardour
 (`notes/daw-architecture-review.md` in the project files).
 
-openDJ never depends on this app crate, only on `opendj-studio-engine`.
+openDJ never depends on this app crate, only on `opendj-studio-engine` and
+`opendj-push`.
 
 ## Inputs and outputs
 
@@ -179,9 +181,9 @@ or Live takes the lights back.
   clip's loop, notes and all.
 
 `opendj-studio --push-preview push.png` draws what the screen shows.
-Code: `src/push/` (`surface.rs` for the controls and lights, with
+Code: `crates/push/src/` (`surface.rs` for the controls and lights, with
 `surface/view.rs` for what the pads do and `surface/mode.rs` for the
 encoders and the buttons by the screen; `display.rs`
-and `ui/push.slint` for the screen, drawn by Slint's software renderer),
+and `crates/push/ui/push.slint` for the screen, drawn by Slint's software renderer),
 the engine's `steps.rs` for stage clips and `scale.rs` for scales and layouts; the protocol is Ableton's Push 2 MIDI and Display
 Interface Manual.

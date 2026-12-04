@@ -894,7 +894,7 @@ impl Editor {
         if !import.shortcuts.is_empty() {
             let set = crate::shortcuts::import_set(&file, &import.shortcuts);
             lines.push(format!(
-                "The keys are a new keyboard shortcut set, {set}, now in use; Settings › Keyboard switches sets."
+                "The keys are a new keyboard shortcut set, {set}, now in use; Settings › Controllers › Keyboard switches sets."
             ));
         }
         if !import.skipped_shortcuts.is_empty() {

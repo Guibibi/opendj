@@ -21,6 +21,78 @@ pub(super) fn offered_formats() -> Vec<&'static str> {
         .collect()
 }
 
+/// Settings key: the plugin formats in use (Settings › Instruments &
+/// plugins › Setup), one or more of [`offered_formats`].
+pub(super) const FORMATS_ON: &str = "plugin_formats_on";
+pub(super) use crate::audio_plugins::SCAN_ON_START;
+
+/// The plugin formats in use, in [`offered_formats`]' order: the
+/// preferred format alone until some are picked.
+pub(super) fn formats_on() -> Vec<String> {
+    let saved = settings::load()[FORMATS_ON].clone();
+    let on: Vec<String> = offered_formats()
+        .into_iter()
+        .filter(|f| {
+            saved
+                .as_array()
+                .is_some_and(|a| a.iter().any(|v| v.as_str() == Some(*f)))
+        })
+        .map(String::from)
+        .collect();
+    if on.is_empty() {
+        vec![crate::instruments::preferred_format()]
+    } else {
+        on
+    }
+}
+
+/// Turns format `f` on or off; one stays on. The first on is the format
+/// the Jam column prefers.
+pub(super) fn toggle_format(f: &str) {
+    let mut on = formats_on();
+    if let Some(i) = on.iter().position(|x| x == f) {
+        if on.len() > 1 {
+            on.remove(i);
+        }
+    } else {
+        on.push(f.to_string());
+    }
+    let on: Vec<String> = offered_formats()
+        .into_iter()
+        .filter(|x| on.iter().any(|o| o == x))
+        .map(String::from)
+        .collect();
+    settings::set(FORMATS_ON, json!(on));
+    if let Some(first) = on.first() {
+        settings::set(crate::instruments::PREFERRED_FORMAT, json!(first));
+    }
+}
+
+/// Each plugin once: in the first format in use it comes in, else in the
+/// format it has (shown dimmed, with that format beside it).
+pub(super) fn one_each(list: &[Found], on: &[String]) -> Vec<Found> {
+    let rank = |f: &Found| {
+        on.iter().position(|x| x == f.format).unwrap_or(
+            on.len()
+                + ["CLAP", "VST3", "AU", "Pd"]
+                    .iter()
+                    .position(|x| *x == f.format)
+                    .unwrap_or(4),
+        )
+    };
+    let mut best: std::collections::BTreeMap<(String, String), Found> = Default::default();
+    for f in list {
+        let key = (f.vendor.trim().to_lowercase(), f.name.trim().to_lowercase());
+        match best.get(&key) {
+            Some(b) if rank(b) <= rank(f) => {}
+            _ => {
+                best.insert(key, f.clone());
+            }
+        }
+    }
+    best.into_values().collect()
+}
+
 /// The formats in `list`, in the chips' order.
 pub(super) fn plugin_formats(list: &[Found]) -> Vec<String> {
     ["CLAP", "VST3", "AU", "Pd"]
@@ -113,6 +185,18 @@ impl Prefs {
         };
         let mut items = Vec::new();
         if tab.is_none_or(|t| t == FOLDERS_TAB) {
+            let offered = offered_formats();
+            let on = formats_on();
+            items.push(PrefItem {
+                choices: strings(&offered),
+                chosen: offered
+                    .iter()
+                    .enumerate()
+                    .filter(|(_, f)| on.iter().any(|x| x == *f))
+                    .map(|(i, _)| 1 << i)
+                    .sum(),
+                ..item(FORMATS_ON, FILTER_BAR, "Formats", "")
+            });
             items.push(folder_list(
                 PLUGIN_FOLDERS_LIST,
                 "Plugin folders",
@@ -123,6 +207,16 @@ impl Prefs {
                 false,
             ));
             items.push(scan.clone());
+            items.push(PrefItem {
+                on: settings::load()[SCAN_ON_START].as_bool().unwrap_or(false),
+                ..item(
+                    SCAN_ON_START,
+                    SWITCH,
+                    "Scan when openDJ starts",
+                    "Looks for new or updated plugins in the background at start-up, so they \
+                     show up without pressing Scan. Only changed files are opened.",
+                )
+            });
             if !failures.is_empty() {
                 let n = failures.len();
                 items.push(PrefItem {
@@ -162,47 +256,45 @@ impl Prefs {
         } else {
             &effects
         };
+        let mut items = Vec::new();
+        // The section's title counts what was found; its round ↻ scans
+        // again.
+        let on = list.iter().filter(|f| shown.contains(&f.key)).count();
         items.push(PrefItem {
-            detail: if p.scanning() {
-                note.clone()
-            } else if list.is_empty() {
-                format!("{note} Plugin folders are on the Folders tab.")
-            } else if instrument_tab {
-                "Ticked instruments are offered by the Instrument input in the MIC panel.".into()
-            } else {
-                "Ticked effects are offered in every FX list: decks, Beat FX, Mic and Aux.".into()
-            }
-            .into(),
-            ..scan
+            value: if p.scanning() { "" } else { "scan" }.into(),
+            ..item(
+                "audio_plugins_scan",
+                HEADING,
+                &if p.scanning() {
+                    note.clone()
+                } else if instrument_tab {
+                    format!("Plugins · {} found, {on} in the Jam list", list.len())
+                } else {
+                    format!("Plugins · {} found, {on} in every FX list", list.len())
+                },
+                if instrument_tab {
+                    "Instruments switched on show in the Jam list and the Instrument input in \
+                     the MIC panel."
+                } else {
+                    "Effects switched on show in every FX list: decks, Beat FX, Mic and Aux."
+                },
+            )
         });
         if list.is_empty() {
+            if !p.scanning() {
+                items.push(item(
+                    "",
+                    NOTE,
+                    "",
+                    &format!("{note} Plugin folders are on the Setup tab."),
+                ));
+            }
             return items;
         }
-        if instrument_tab {
-            let offered = offered_formats();
-            let preferred = crate::instruments::preferred_format();
-            items.push(PrefItem {
-                choices: strings(&offered),
-                chosen: offered.iter().position(|f| *f == preferred).unwrap_or(0) as i32,
-                ..item(
-                    crate::instruments::PREFERRED_FORMAT,
-                    SEGMENTED,
-                    "Preferred format",
-                    "An instrument ticked in more than one format shows once in the Jam list, \
-                     in this format. Pick another on its row.",
-                )
-            });
-        }
         let v = &self.plugin_view;
-        let formats = plugin_formats(list);
+        let on_formats = formats_on();
+        let list = &one_each(list, &on_formats);
         items.push(PrefItem {
-            choices: strings(&formats),
-            chosen: formats
-                .iter()
-                .enumerate()
-                .filter(|(_, f)| v.formats.contains(f))
-                .map(|(i, _)| 1 << i)
-                .sum(),
             value: v.search.as_str().into(),
             ..item(
                 "audio_plugin_filter",
@@ -215,7 +307,7 @@ impl Prefs {
                 },
             )
         });
-        let groups = plugin_groups(list, &v.formats, &v.search);
+        let groups = plugin_groups(list, &[], &v.search);
         if groups.is_empty() {
             items.push(item("", NOTE, "", "Nothing matches."));
         }
@@ -236,11 +328,7 @@ impl Prefs {
                     &format!("audio_plugin_maker:{maker}"),
                     TICK,
                     maker,
-                    &if ticked > 0 {
-                        format!("{ticked} of {} ticked", plugins.len())
-                    } else {
-                        plugins.len().to_string()
-                    },
+                    &format!("{ticked} of {} on", plugins.len()),
                 )
             });
             if !open {
@@ -254,7 +342,11 @@ impl Prefs {
                         &format!("audio_plugin_show:{}", f.key),
                         TICK,
                         &f.name,
-                        f.format,
+                        &if f.format == "Pd" || on_formats.iter().any(|x| x == f.format) {
+                            String::new()
+                        } else {
+                            format!("{} only", f.format)
+                        },
                     )
                 });
             }

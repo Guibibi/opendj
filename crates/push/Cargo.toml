@@ -1,0 +1,27 @@
+[package]
+name = "opendj-push"
+description = "Ableton Push 2 as a controller for openDJ Studio's engine: pads, encoders, buttons and the screen"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish = false
+
+[dependencies]
+# Tracks, clips, devices, scales and the controls Push turns. Without Link,
+# which is the app's choice.
+opendj-studio-engine = { path = "../studio-engine", default-features = false }
+# Push's two MIDI ports: the User port is the one we take over.
+midir = "0.11"
+# The screen is a USB interface of its own (libusb built from source, so
+# nothing to install).
+rusb = { version = "0.9", features = ["vendored"] }
+# The screen is drawn by Slint's software renderer on the Push thread, which
+# leans on Slint keeping its platform per thread: pinned until checked again.
+slint = { version = "=1.18.1", features = ["renderer-software"] }
+
+[build-dependencies]
+slint-build = "~1.18"
+
+[dev-dependencies]
+# The command queue the tests hand to `Controls`.
+rtrb = "0.4"

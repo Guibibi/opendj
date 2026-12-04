@@ -84,6 +84,32 @@ through the instrument's presets, and its browse knob picks instruments and
 presets, with its screen showing what plays. See its page under
 [Supported controllers](../controllers/index.md#popular-controllers).
 
+## Browsing from a controller
+
+Each controller browses one thing at a time, and two controllers can browse
+different things at once: a DJ controller's browse knob moves through your
+tracks while a keyboard's steps through the instrument's presets.
+
+Where a controller starts depends on what kind it is:
+
+| Kind | Starts on |
+| --- | --- |
+| Decks, Mixers, Standalone | your tracks |
+| Keys, Synths, Wind | the instrument deck's presets |
+| Pads, Assignable, Surfaces, Sequencers, Grooveboxes, Pedals | whatever you last clicked: the browser, or the preset picker |
+
+A mapping with a browse-target button switches its controller between these.
+
+- **In the browser**, turning moves in the column with the selection, a
+  press opens the folder (from the tracks it goes back to the folders), and
+  **SHIFT** + press closes it or goes back to the sources. Only a **LOAD**
+  button loads a track: moving between columns never does.
+- **In the presets**, turning walks through the presets of the group picked
+  in the preset picker and shows each name in the deck's preset box,
+  without loading it. A press loads the one shown. Back goes to the groups
+  (All, Starred, Mine, sound types), where turning picks a group and a press
+  opens it. Preset ‹ › buttons load the next or previous preset at once.
+
 ## Controller Editor
 
 To see what every control does, press **Edit** next to a controller in

@@ -1141,10 +1141,10 @@ fn lays_stems_out_in_lanes_or_stacked() {
     let (r, g, _) = at(&px, 75);
     assert!(g > r + 60, "vocal lane: r {r} g {g}");
     let px = draw(StemLayout::Stacked);
-    // The kick at the line, the vocals out from it.
+    // The kick at the line, the vocals out from it (within the headroom).
     let (r, g, _) = at(&px, h / 2);
     assert!(r > g + 60, "kick at the line: r {r} g {g}");
-    let (r, g, _) = at(&px, h / 2 - 25);
+    let (r, g, _) = at(&px, h / 2 - 18);
     assert!(g > r + 60, "vocals further out: r {r} g {g}");
 }
 
@@ -2058,4 +2058,85 @@ fn draws_notes_view() {
     let c3 = px(30, row_y(48)).iter().map(|&c| c as u32).sum::<u32>();
     let b3 = px(30, row_y(59)).iter().map(|&c| c as u32).sum::<u32>();
     assert!(c3 > b3 + 10, "band fades: C {c3}, B {b3}");
+}
+
+/// RGB on the large waveforms: a loud bass slice is red and leaves
+/// headroom, the same bass dying away fades to grey, and a slice with all
+/// three bands sounding at once (a kick's click) turns near white.
+#[test]
+fn rgb_fades_quiet_parts_to_grey_and_leaves_headroom() {
+    let Some((device, queue)) = gpu() else {
+        eprintln!("no GPU adapter; skipping");
+        return;
+    };
+    let renderer = WaveformRenderer::new(&device, &queue);
+    // Loud bass, quiet bass, then loud and even across the bands (stored as
+    // square roots, the mids and highs with the analyser's lift).
+    let base = (0..30_000)
+        .map(|i| match i / 10_000 {
+            0 => [255, 20, 20, 255, 180, 14, 14, 180],
+            1 => [40, 4, 4, 40, 28, 3, 3, 28],
+            _ => [200, 237, 255, 255, 140, 166, 198, 180],
+        })
+        .collect();
+    let track = Arc::new(GpuTrack::new(
+        &device,
+        &queue,
+        &renderer,
+        1,
+        &levels(base),
+        1000.0,
+    ));
+    let (w, h) = (256u32, 100u32);
+    let shot = |play: f64| {
+        let mut view = WaveformView::new(&device, Mode::Scrolling, w, h);
+        view.set_style(Style::Rgb);
+        view.set_palette(Palette::rgb(1));
+        view.set_track(&device, &renderer, Some(&track));
+        let frame = Frame {
+            play_seconds: play,
+            visible_seconds: 4.0,
+            duration: 30.0,
+            first_bar_beat: 0.0,
+            grid: steady_grid(0.0, 0.0),
+            cue: None,
+            loop_range: None,
+            loop_marking: None,
+            hotcues: [None; 16],
+            slip: None,
+            gain: 1.0,
+            tempos: Vec::new(),
+            keys: Vec::new(),
+            phrases: Vec::new(),
+        };
+        view.render(&device, &queue, &renderer, Some(&frame), 1.0);
+        read_back(&device, &queue, &view)
+    };
+    let px_at = |px: &[u8], y: u32| -> (i32, i32, i32) {
+        // A quarter in, clear of the play line.
+        let i = ((y * w + w / 4) * 4) as usize;
+        (px[i] as i32, px[i + 1] as i32, px[i + 2] as i32)
+    };
+    let lit = |px: &[u8], y: u32| {
+        let (r, g, b) = px_at(px, y);
+        r + g + b > 120
+    };
+    let loud = shot(5.0);
+    let (r, g, _) = px_at(&loud, h / 2 + 4);
+    assert!(r > g + 80, "loud bass is red: r {r} g {g}");
+    let tall = (0..h).filter(|&y| lit(&loud, y)).count() as u32;
+    assert!(tall < h * 4 / 5, "headroom: {tall} of {h} rows");
+    assert!(tall > h / 2, "still tall: {tall} of {h} rows");
+    let quiet = shot(15.0);
+    let (r, g, b) = px_at(&quiet, h / 2);
+    assert!(
+        (r - g).abs() < 30 && (g - b).abs() < 30,
+        "quiet is grey: {r} {g} {b}"
+    );
+    let click = shot(25.0);
+    let (r, g, b) = px_at(&click, h / 2 + 4);
+    assert!(
+        r.min(g).min(b) > 150,
+        "all bands at once is near white: {r} {g} {b}"
+    );
 }

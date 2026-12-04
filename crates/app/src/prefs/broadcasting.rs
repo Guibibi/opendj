@@ -16,18 +16,19 @@ pub(super) fn station_field(id: &str) -> Option<(usize, &str)> {
 pub(super) fn loudness_target_item() -> PrefItem {
     let target = settings::number("loudness_target", meter::DEFAULT_LOUDNESS_TARGET);
     PrefItem {
-            choices: strings(&LOUDNESS_TARGETS.map(|t| t.1)),
-            chosen: LOUDNESS_TARGETS
-                .iter()
-                .position(|t| (t.0 - target).abs() < 1e-6)
-                .unwrap_or(0) as i32,
-            ..item(
-                "loudness_target",
-                MENU,
-                "Loudness target",
-                "Where the loudness meter in the ON AIR panel shows green. It doesn't change any level.",
-            )
-        }
+        choices: strings(&LOUDNESS_TARGETS.map(|t| t.1)),
+        chosen: LOUDNESS_TARGETS
+            .iter()
+            .position(|t| (t.0 - target).abs() < 1e-6)
+            .unwrap_or(0) as i32,
+        ..item(
+            "loudness_target",
+            MENU,
+            "Loudness target",
+            "Where the loudness meter in the ON AIR panel shows green. It doesn't change any \
+                 level; the limiter in Audio › Recording keeps peaks under its ceiling.",
+        )
+    }
 }
 
 /// Settings › Audio › Recording: the limiter on recordings and streams.
@@ -242,20 +243,14 @@ impl Prefs {
             switch(
                 broadcast::ENABLED,
                 "Broadcasting",
-                "Shows ON AIR in the top bar, once a station below is set up and switched on.",
+                "Stream your mix to an internet radio: add the Icecast or Shoutcast server your \
+                 station or host gave you, then press ON AIR in the top bar. Playing music to the \
+                 public needs licences in most countries (PRS, GEMA, SACEM, ASCAP, BMI, \
+                 SoundExchange); many hosts include them.",
                 settings::flag(broadcast::ENABLED, false),
             ),
             item("broadcast", HEADING, "STATIONS", ""),
         ];
-        if stations.is_empty() {
-            items.push(item(
-                "",
-                NOTE,
-                "",
-                "Stream your mix to an internet radio: add the Icecast or Shoutcast server your \
-                 station or host gave you, then press ON AIR in the top bar.",
-            ));
-        }
         for (i, s) in stations.iter().enumerate() {
             let id = |field: &str| format!("bc:{i}:{field}");
             let set_up = !s.host.trim().is_empty();
@@ -415,23 +410,6 @@ impl Prefs {
             action: "Add".into(),
             ..item("bc_add", BUTTON, "Add a station", "")
         });
-        items.push(item("", HEADING, "BEFORE YOU GO ON AIR", ""));
-        items.push(item(
-            "",
-            NOTE,
-            "",
-            "While on air, the limiter keeps peaks under the ceiling set in Settings › Audio › \
-             Recording, and the ON AIR panel's loudness meter shows how loud the stream is \
-             against your target.",
-        ));
-        items.push(item(
-            "",
-            NOTE,
-            "",
-            "Playing music to the public needs licences in most countries, from bodies such as \
-             PRS, GEMA, SACEM, ASCAP, BMI and SoundExchange. Many hosts include them; check \
-             yours before you stream other people's music.",
-        ));
         if let Some(trouble) = b.keychain_trouble() {
             items.push(item(
                 "",

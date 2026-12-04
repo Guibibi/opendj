@@ -56,7 +56,10 @@ Under them, each row's choices sit side by side, one click each:
 - **Style**:
   - **RGB** (the default): one shape, colored by where the sound is
     loudest. A **Color** row under it picks **Red-Amber** (the default: deep
-    red bass, amber mids, ice-blue highs) or **Red-Green-Blue**.
+    red bass, amber mids, ice-blue highs) or **Red-Green-Blue**. On the
+    large waveforms a hit flashes white where it sounds across the whole
+    range (a kick's click), and the color fades to grey as the sound dies
+    away, so each hit stands apart from its tail.
   - **3-Band**: the bass, mids and highs stacked in their own colors, the
     bass widest, as on rekordbox. A **Color** row under it picks
     **Blue-Orange** (rekordbox's colors) or **Lilac-Cyan**.
@@ -106,9 +109,10 @@ The overview keeps its height.
 
 ### Waveform zoom
 
-The large scrolling waveforms zoom in twenty steps of 5%, from **5%** (about
-40 seconds across) to **100%** (under a second, close enough to line a grid
-up with a kick). They start at **40%**, ten seconds across. Every large
+The large scrolling waveforms zoom in twenty-eight steps, from **4%** (about
+75 seconds across, a long blend's worth) to **100%** (about a third of a
+second, where each cycle of a kick's bass shows). They start at **39%**, ten
+seconds across. Every large
 waveform zooms together, in every layout, so beats stay the same distance
 apart on each deck; the overviews under the decks always show the whole
 track.
@@ -123,7 +127,7 @@ track.
   goes back to 40%. They are also in **View** and in a large waveform's
   right-click menu.
 - On a controller, map **Zoom waveform in**, **Zoom waveform out**, **Reset
-  waveform zoom** or **Waveform zoom** (1 to 20).
+  waveform zoom** or **Waveform zoom** (1 to 28).
 
 The step shows for a moment on the waveform under the pointer (or the top
 one). openDJ remembers it for next time. Decks playing an input, an
@@ -226,7 +230,7 @@ the rail at the far left (the keyboard icon) and drag one onto a deck:
 
 - A **Groove Box** kit: a drum machine in time with the mix (see
   [Groove Box](groove-box.md)).
-- An **instrument plugin** you ticked in **Settings › Plugins**, played with
+- An **instrument plugin** you ticked in **Settings › Instruments & plugins**, played with
   a MIDI keyboard or the **KEYBOARD** pads. **OPEN** on the deck opens its
   own window for its sounds and presets (see
   [Instruments](fx.md#instruments)).
@@ -480,7 +484,7 @@ asks first while quitting would stop something: a deck playing, or a
 recording or broadcast running. **Cancel** is the default, so pressing Return
 or Esc by mistake keeps the set going.
 
-Choose when it asks in **Settings › Decks**, under **Ask before quitting**:
+Choose when it asks in **Settings › Help & Privacy**, under **Ask before quitting**:
 **While playing or on air** (to start), **Always** or **Never**.
 
 ## Mixer

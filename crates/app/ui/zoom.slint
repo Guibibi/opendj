@@ -1,4 +1,4 @@
-// The large waveforms' zoom: twenty steps of 5%, shared by every large
+// The large waveforms' zoom: twenty-eight steps, shared by every large
 // waveform in every layout (Prep's included), set from the mouse wheel or
 // trackpad over a waveform, the bar down the left edge of the stacked
 // waveforms, ⌘= / ⌘− / ⌘0, the View menu and controllers. The app keeps
@@ -8,11 +8,12 @@
 import { Theme } from "theme.slint";
 
 export global WaveZoom {
-    // The step, 1 (widest) to `steps` (tightest), shown as 5% to 100%.
-    in property <int> level: 8;
-    in property <int> steps: 20;
+    // The step, 1 (widest) to `steps` (tightest), shown as a percentage of
+    // the tightest.
+    in property <int> level: 11;
+    in property <int> steps: 28;
     // The step it starts on, and goes back to with ⌘0.
-    in property <int> default-level: 8;
+    in property <int> default-level: 11;
     // Track seconds across a large waveform now, at normal speed; it moves
     // through the steps in between as the zoom glides.
     in property <float> seconds: 10;
@@ -39,7 +40,7 @@ export global WaveZoom {
         set-level(default-level);
     }
     public pure function percent(level: int) -> string {
-        level * 5 + "%"
+        round(level * 100 / steps) + "%"
     }
 }
 

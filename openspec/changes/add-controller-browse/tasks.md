@@ -19,6 +19,6 @@
 
 ## 3. Mappings and docs
 
-- [ ] 3.1 DDJ-FLX4 and Komplete Kontrol M32 use `[Browse]`; controls list and catalog names
-- [ ] 3.2 User guide: browsing from controllers
+- [x] 3.1 DDJ-FLX4 uses `[Browse]` (the Komplete Kontrol M32 keeps its own screen browser, which already shows names on a turn and loads on a press, and its preset buttons); controls list and catalog names
+- [x] 3.2 User guide: browsing from controllers
 - [ ] 3.3 Check on a DDJ-FLX4 and the M32 together

@@ -72,6 +72,27 @@ fn ddj_400_browse_keeps_signed_steps_and_distinct_press_directions() {
 }
 
 #[test]
+fn ddj_flx4_browses_with_the_shared_browse_actions() {
+    let (reg, mut controller) = load("Pioneer-DDJ-FLX4.midi.xml");
+    // A DJ controller starts on the library.
+    let moved = reg.free("[BrowseLibrary]", "move");
+    controller.receive(&[0xB6, 0x40, 0x01]);
+    controller.receive(&[0xB6, 0x40, 0x7F]);
+    controller.receive(&[0xB6, 0x40, 0x7F]);
+    assert_eq!(moved.get(), -1.0);
+    for note in [0x41, 0x42] {
+        controller.receive(&[0x96, note, 0x7F]);
+        controller.receive(&[0x96, note, 0x00]);
+    }
+    assert_eq!(get(&reg, "[BrowseLibrary]", "enter"), 1.0);
+    assert_eq!(get(&reg, "[BrowseLibrary]", "back"), 1.0);
+    // Its LOAD buttons still load tracks whatever it browses.
+    controller.receive(&[0x96, 0x46, 0x7F]);
+    assert_eq!(get(&reg, "[Channel1]", "LoadSelectedTrack"), 1.0);
+    assert!(controller.errors().is_empty());
+}
+
+#[test]
 fn ddj_400_jog_bend_and_vinyl_mode() {
     let (reg, mut c) = load("Pioneer-DDJ-400.midi.xml");
     for channel in 0..2 {
@@ -1162,6 +1183,69 @@ fn pickup_shows_where_the_hardware_is() {
     // Unplugged: its positions go.
     c.shutdown();
     assert!(pickup::hardware_position(&key).is_none());
+}
+
+#[test]
+fn pioneer_pads_play_slicer_and_freeze_tabs() {
+    // The DDJ family: SLICER in tab 1, FREEZE in tab 2, on deck 1's pads.
+    for file in [
+        "Pioneer-DDJ-FLX4.midi.xml",
+        "Pioneer-DDJ-FLX2.midi.xml",
+        "Pioneer-DDJ-800.midi.xml",
+        "Pioneer-DDJ-FLX6.midi.xml",
+        "Pioneer-DDJ-FLX10.midi.xml",
+        "Pioneer-DDJ-GRV6.midi.xml",
+        "Pioneer-DDJ-1000.midi.xml",
+        "Pioneer-DDJ-REV5.midi.xml",
+    ] {
+        let (reg, mut c) = load(file);
+        settle(&mut c, 50);
+        reg.get("[Channel1]", "pad_slot_1").unwrap().set(10.0);
+        reg.get("[Channel1]", "pad_slot_2").unwrap().set(11.0);
+        settle(&mut c, 5);
+        // HOT CUE pad 3: slice 3, held.
+        c.receive(&[0x97, 0x02, 0x7F]);
+        assert_eq!(get(&reg, "[Channel1]", "slicer_3_activate"), 1.0, "{file}");
+        assert_eq!(get(&reg, "[Channel1]", "hotcue_3_activate"), 0.0, "{file}");
+        c.receive(&[0x97, 0x02, 0x00]);
+        assert_eq!(get(&reg, "[Channel1]", "slicer_3_activate"), 0.0, "{file}");
+        // The slice playing lights its pad.
+        c.take_output();
+        reg.get("[Channel1]", "slicer_5_status").unwrap().set(1.0);
+        settle(&mut c, 5);
+        let out = c.take_output();
+        assert!(
+            out.iter().any(|m| m[..] == [0x97, 0x04, 0x7F]),
+            "{file}: {out:x?}"
+        );
+        // PAD FX 1 pad 8: the last eighth of the beat.
+        c.receive(&[0x97, 0x17, 0x7F]);
+        assert_eq!(get(&reg, "[Channel1]", "freeze_8_activate"), 1.0, "{file}");
+        c.receive(&[0x97, 0x17, 0x00]);
+        assert_eq!(get(&reg, "[Channel1]", "freeze_8_activate"), 0.0, "{file}");
+        assert_eq!(c.errors(), Vec::<String>::new(), "{file}");
+        c.shutdown();
+    }
+    // The XDJs: SLICER in HOT CUE's tab. The XDJ-AZ sends pads 5-8 on a
+    // second pad channel, the XDJ-RX3 all eight on one.
+    for (file, pad6) in [
+        ("Pioneer-XDJ-AZ.midi.xml", [0x99, 0x13]),
+        ("Pioneer-XDJ-RX3.midi.xml", [0x95, 0x05]),
+    ] {
+        let (reg, mut c) = load(file);
+        settle(&mut c, 50);
+        reg.get("[Channel1]", "pad_slot_1").unwrap().set(10.0);
+        settle(&mut c, 5);
+        c.receive(&[0x95, 0x00, 0x7F]);
+        assert_eq!(get(&reg, "[Channel1]", "slicer_1_activate"), 1.0, "{file}");
+        c.receive(&[0x95, 0x00, 0x00]);
+        c.receive(&[pad6[0], pad6[1], 0x7F]);
+        assert_eq!(get(&reg, "[Channel1]", "slicer_6_activate"), 1.0, "{file}");
+        c.receive(&[pad6[0], pad6[1], 0x00]);
+        assert_eq!(get(&reg, "[Channel1]", "hotcue_6_activate"), 0.0, "{file}");
+        assert_eq!(c.errors(), Vec::<String>::new(), "{file}");
+        c.shutdown();
+    }
 }
 
 #[test]

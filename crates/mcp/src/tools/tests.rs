@@ -504,3 +504,38 @@ fn play_history_shows_sets_and_counts() {
         .unwrap();
     assert!(tool.read_only);
 }
+
+#[test]
+fn smart_lists_made_and_changed_by_search_and_limit() {
+    let _names = names_lock();
+    let (mut cx, _, _) = setup();
+    let made = call(
+        &mut cx,
+        "create_list",
+        &json!({"name": "Big", "kind": "smart", "query": "genre:house", "limit_count": 1}),
+    )
+    .unwrap();
+    let id = made["id"].clone();
+    let got = call(&mut cx, "get_list", &json!({"list": id})).unwrap();
+    assert_eq!(got["total"], 1, "kept to its limit");
+    let v = call(
+        &mut cx,
+        "edit_smart_list",
+        &json!({"list": id, "query": "bpm:>1000", "limit_count": 0}),
+    )
+    .unwrap();
+    assert_eq!(v["query"], "bpm:>1000");
+    assert!(v["limit"].is_null());
+    assert!(call(
+        &mut cx,
+        "create_list",
+        &json!({"name": "x", "kind": "smart"})
+    )
+    .is_err());
+    assert!(call(
+        &mut cx,
+        "edit_smart_list",
+        &json!({"list": "Big", "limit_by": "best"})
+    )
+    .is_err());
+}

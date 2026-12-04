@@ -635,3 +635,32 @@ export component SessionHint inherits HorizontalLayout {
         vertical-alignment: center;
     }
 }
+
+// The Session deck with no Live set in it.
+export component SessionEmpty inherits Rectangle {
+    background: Look.bg;
+    VerticalLayout {
+        alignment: center;
+        spacing: 6px;
+        Text {
+            text: "The Session is empty";
+            color: Theme.text-dim;
+            font-size: 14px;
+            font-weight: 600;
+            horizontal-alignment: center;
+        }
+        Text {
+            text: "Open a Live set to launch its clips here, in time with the decks.";
+            color: Theme.text-dim;
+            font-size: 12px;
+            horizontal-alignment: center;
+        }
+        SessionHint {}
+        Text {
+            text: "Instruments and presets: drag one from the left onto a deck, or double-click it.";
+            color: Look.faint;
+            font-size: 11px;
+            horizontal-alignment: center;
+        }
+    }
+}
