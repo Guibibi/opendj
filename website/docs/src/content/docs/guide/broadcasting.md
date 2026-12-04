@@ -11,7 +11,7 @@ platform asks for.
 Your station or streaming host gives you a server address, a port, a mount
 point and a source password. Put them into openDJ once:
 
-1. Open **Settings › Broadcast**, switch on **Broadcasting**, and click **Add**
+1. Open **Settings › Audio › Broadcast**, switch on **Broadcasting**, and click **Add**
    next to **Add a station**.
 2. Fill in **Address**, **Port**, **Mount point** (Icecast) and **Password**.
    Leave **User** as `source` unless your host says otherwise.
@@ -88,7 +88,7 @@ station.
 
 ### Scrobbling to ListenBrainz
 
-Switch on **Settings › Player › Send plays to ListenBrainz** and paste
+Switch on **Settings › Sources › Send plays to ListenBrainz** and paste
 your user token (from listenbrainz.org, under Settings) into **ListenBrainz
 token**. Each track the audience hears then goes to your ListenBrainz
 profile, from any layout, as a music player's plays do: it shows as playing
@@ -134,7 +134,7 @@ While recording, the red dot in the top bar shows the time recorded.
 
 ## Choosing a target
 
-Pick the target in **Settings › Broadcast › Stations** under **Loudness**:
+Pick the target in **Settings › Audio › Broadcast** under **Loudness**:
 
 | Target | For |
 |---|---|

@@ -5,6 +5,7 @@
 import { Theme } from "theme.slint";
 import { Switch } from "controls.slint";
 import { MenuField } from "mixer.slint";
+import { InfoButton } from "info_button.slint";
 
 // A band's dot, its place on the curve from 0 to 1 (left to right, top to
 // bottom).
@@ -87,20 +88,20 @@ component Pick inherits Rectangle {
     in property <int> chosen;
     callback picked(index: int);
     height: 26px;
-    border-radius: Theme.radius;
-    background: Theme.control;
+    border-radius: 8px;
+    background: Theme.segment-track;
     border-width: 1px;
-    border-color: Theme.border;
+    border-color: Theme.n-2c2c31;
     HorizontalLayout {
         padding: 2px;
         spacing: 2px;
         for c[i] in choices: Rectangle {
-            border-radius: Theme.radius - 2px;
-            background: i == chosen ? Theme.selection : ta.has-hover ? Theme.n-222225 : transparent;
+            border-radius: 6px;
+            background: i == chosen ? Theme.segment-pick : ta.has-hover ? Theme.n-ffffff10 : transparent;
             HorizontalLayout {
                 padding-left: 14px;
                 padding-right: 14px;
-                Text { text: c; color: i == chosen ? Theme.f-ffffff : Theme.text-dim; font-size: 12px; font-weight: i == chosen ? 600 : 500; vertical-alignment: center; horizontal-alignment: center; }
+                Text { text: c; color: i == chosen ? Theme.text : Theme.text-dim; font-size: 12px; font-weight: i == chosen ? 600 : 500; vertical-alignment: center; horizontal-alignment: center; }
             }
             ta := TouchArea {
                 mouse-cursor: pointer;
@@ -134,8 +135,10 @@ export component RoomEqEditor inherits VerticalLayout {
             picked(i) => { RoomEqUi.pick-target(i); }
         }
         if !RoomEqUi.naming: MenuField {
+            plain: true;
+            align-left: true;
+            width: 150px;
             title: "Preset";
-            width: 200px;
             text: RoomEqUi.preset;
             choices: RoomEqUi.preset-menu;
             chosen: RoomEqUi.preset-chosen;
@@ -197,7 +200,13 @@ export component RoomEqEditor inherits VerticalLayout {
                 changed pressed => { RoomEqUi.bypass(self.pressed); }
             }
         }
-        Rectangle { width: 10px; }
+        VerticalLayout {
+            alignment: center;
+            InfoButton {
+                text: "Drag a dot for frequency and gain, scroll on it for width, double-click to reset. Click a peak in the spectrum to cut it. Hold Bypass to hear the room without it. Recordings and the headphones don't get Room EQ.";
+            }
+        }
+        Rectangle { width: 4px; }
         Text { text: "On"; color: Theme.text; font-size: 12px; vertical-alignment: center; }
         VerticalLayout {
             alignment: center;
@@ -387,8 +396,8 @@ export component RoomEqEditor inherits VerticalLayout {
             }
         }
     }
-    Text {
-        text: RoomEqUi.note != "" ? RoomEqUi.note : "Drag a dot for frequency and gain, scroll on it for width, double-click to reset. Click a peak in the spectrum to cut it. Hold Bypass to hear the room without it. Recordings and the headphones don't get Room EQ.";
+    if RoomEqUi.note != "": Text {
+        text: RoomEqUi.note;
         color: Theme.text-dim;
         font-size: 12px;
         wrap: word-wrap;

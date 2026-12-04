@@ -48,7 +48,7 @@ a big list takes a while. Music already on the stick isn't copied again.
   RGB and three-band).
 - Title, artist, album, genre, label, key, BPM, rating, color, comment,
   year and play count. Keys are written the way openDJ shows them (Camelot
-  or notes, from **Settings › Analysis**).
+  or notes, from **Settings › Library › Analysis**).
 - Album art.
 - The lists you exported, in their folders.
 

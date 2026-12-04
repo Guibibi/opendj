@@ -51,7 +51,7 @@ the loop and plays it.
 ## Keyboard and controllers
 
 - openDJscript has `loop 4` (or any length) and `loop_exit`, so you can put
-  loops on keys in **Settings › Keyboard** (see
+  loops on keys in **Settings › Controllers › Keyboard** (see
   [Keyboard shortcuts](shortcuts.md)).
 - On a DDJ-FLX4, **LOOP IN** and **LOOP OUT** set a loop, **RELOOP/EXIT**
   starts a loop of the current length or leaves one, and the **CUE/LOOP CALL**

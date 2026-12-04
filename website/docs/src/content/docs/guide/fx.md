@@ -181,7 +181,7 @@ off in **Settings › Decks** under **Auto reset on load** (see
 openDJ runs CLAP and VST3 plugins, and Audio Units on a Mac. Nothing is
 loaded until you ask:
 
-1. Open **Settings › Plugins**, check the folders on the **Folders** tab
+1. Open **Settings › Instruments & plugins**, check the folders on the **Folders** tab
    and press **Scan**. Each file is opened once in a separate helper, a few
    at a time, so a broken plugin only fails its own row.
 2. On the **Effects** tab, tick the effects you want. Plugins are grouped by
@@ -215,7 +215,7 @@ playing either way.
 
 ### Instruments
 
-Tick an instrument on the **Instruments** tab of **Settings › Plugins**,
+Tick an instrument on the **Instruments** tab of **Settings › Instruments & plugins**,
 then click **Jam** in the rail and drag it from the list onto a deck (see
 [Jam on a deck](decks.md#jam-on-a-deck)). It plays through that deck's
 channel, with its EQ, filter, effects and fader.

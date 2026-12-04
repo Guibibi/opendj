@@ -1,4 +1,4 @@
-//! Settings › Instruments: the hardware synths and other MIDI instruments
+//! Settings › Instruments & plugins › Hardware synths: the hardware synths and other MIDI instruments
 //! the DJ owns, added here before the Jam list shows them, each with its
 //! setup (the one the deck's SETUP panel edits; see
 //! `crate::hardware_synths`).

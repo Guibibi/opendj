@@ -893,7 +893,7 @@ fn save(s: &State) {
 }
 
 // ---------------------------------------------------------------------
-// The instruments added in Settings › Instruments.
+// The instruments added in Settings › Instruments & plugins › Hardware synths.
 
 /// Settings: the instruments added, in order: `{"id": <profile id>}` for
 /// a bundled synth, `{"id": "other-N", "name": ..., "stereo": ...}` for
@@ -1022,7 +1022,7 @@ fn kept_setup(profile: &SynthProfile) -> Option<Setup> {
     Setup::read(&settings::load()[KEY], profile)
 }
 
-/// Counts changes to the MIDI ports, for Settings › Instruments.
+/// Counts changes to the MIDI ports, for Settings › Instruments & plugins › Hardware synths.
 static PORTS_GENERATION: AtomicUsize = AtomicUsize::new(0);
 
 /// Goes up each time a MIDI port comes or goes.
@@ -1030,7 +1030,7 @@ pub fn ports_generation() -> u64 {
     PORTS_GENERATION.load(Ordering::Relaxed) as u64
 }
 
-/// The module's state, for Settings › Instruments.
+/// The module's state, for Settings › Instruments & plugins › Hardware synths.
 struct Shared {
     app: slint::Weak<AppWindow>,
     engine: Rc<AudioEngine>,
@@ -1084,7 +1084,7 @@ fn added_changed(app: &AppWindow, s: &mut State) {
     relist(app, s);
 }
 
-/// An instrument on Settings › Instruments.
+/// An instrument on Settings › Instruments & plugins › Hardware synths.
 pub struct Listed {
     pub id: String,
     pub name: String,
@@ -1206,7 +1206,7 @@ pub fn remove(id: &str) {
     with_shared(|app, _, s| added_changed(app, s));
 }
 
-/// What Settings › Instruments shows of an instrument's setup.
+/// What Settings › Instruments & plugins › Hardware synths shows of an instrument's setup.
 pub struct SetupView {
     /// The MIDI outputs to pick from as shown, the names they stand for,
     /// and the one picked (-1 none).
@@ -1337,7 +1337,7 @@ pub fn setup_view(id: &str) -> Option<SetupView> {
     })
 }
 
-/// A change to an instrument's setup from Settings › Instruments.
+/// A change to an instrument's setup from Settings › Instruments & plugins › Hardware synths.
 pub enum Change {
     Port(String),
     Channel(u8),

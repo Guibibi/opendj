@@ -1,16 +1,70 @@
-//! Settings › Privacy: what openDJ sends over the network on its own, and
-//! the switches that stop it.
+//! Settings › Help & Privacy: about openDJ, quitting, help, and what openDJ sends
+//! over the network on its own with the switches that stop it.
 
 use super::*;
 
 /// Shows or hides the next usage stats payload.
 const SHOW_USAGE: &str = "usage_show";
+/// Opens opendj.app.
+const OPEN_WEBSITE: &str = "open_website";
 
 impl Prefs {
     /// Settings › Privacy: the update check and usage stats, each with a
     /// switch, and "See what's sent" under usage stats.
     pub(super) fn privacy_items(&self) -> Vec<PrefItem> {
         let mut items = vec![
+            item("", HEADING, "openDJ", ""),
+            PrefItem {
+                action: "Website".into(),
+                ..item(
+                    OPEN_WEBSITE,
+                    BUTTON,
+                    &format!("openDJ {}", env!("CARGO_PKG_VERSION")),
+                    "Free and open source under the GPL, version 2 or later. \
+                     Built with love in Oakland, CA by DJ Nahuel.",
+                )
+            },
+            PrefItem {
+                choices: strings(&crate::quit_prompt::LABELS),
+                chosen: crate::quit_prompt::chosen() as i32,
+                ..item(
+                    crate::quit_prompt::KEY,
+                    MENU,
+                    "Ask before quitting",
+                    "Closing openDJ or picking Quit asks first, naming the decks \
+                     playing and any recording or broadcast that would stop. \
+                     Cancel is the default, so a stray Return keeps playing.",
+                )
+            },
+            item("", HEADING, "Help", ""),
+            PrefItem {
+                action: "Report…".into(),
+                ..item(
+                    "report_bug",
+                    BUTTON,
+                    "Report a bug",
+                    "Opens a bug report on GitHub with your system filled in.",
+                )
+            },
+            PrefItem {
+                action: "Suggest…".into(),
+                ..item(
+                    "suggest_feature",
+                    BUTTON,
+                    "Suggest a feature",
+                    "Opens a feature request on GitHub.",
+                )
+            },
+            PrefItem {
+                action: "Show".into(),
+                ..item(
+                    "show_logs",
+                    BUTTON,
+                    "Logs and crash reports",
+                    "Opens the folder to attach to a bug report.",
+                )
+            },
+            item("", HEADING, "Privacy", ""),
             switch(
                 crate::app_menu::UPDATE_CHECK,
                 "Check for updates",
@@ -57,6 +111,10 @@ impl Prefs {
 
     /// A press on Settings › Privacy; true when it was one.
     pub(super) fn privacy_pressed(&mut self, id: &str) -> bool {
+        if id == OPEN_WEBSITE {
+            crate::spotify::open_in_browser("https://opendj.app");
+            return true;
+        }
         if id != SHOW_USAGE {
             return false;
         }

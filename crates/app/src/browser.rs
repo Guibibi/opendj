@@ -1847,9 +1847,11 @@ impl Browser {
         let shown: Vec<bool> = names
             .iter()
             .map(|n| {
-                !hidden.iter().any(|h| h == n)
-                    && !off_rail.contains(n)
-                    && (!crate::edition::LITE || LITE_SOURCES.contains(&n.as_str()))
+                // The Library always shows, even if hidden before.
+                n == SOURCE_NAMES[0]
+                    || !hidden.iter().any(|h| h == n)
+                        && !off_rail.contains(n)
+                        && (!crate::edition::LITE || LITE_SOURCES.contains(&n.as_str()))
             })
             .collect();
         app.set_sources_shown(std::rc::Rc::new(slint::VecModel::from(shown)).into());

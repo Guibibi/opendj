@@ -762,7 +762,7 @@ export component OnAirPanel inherits PopupWindow {
             }
         }
         if !on && !BroadcastState.ready: Text {
-            text: "Add a station in Settings › Broadcast and switch it on to go on air.";
+            text: "Add a station in Settings › Audio › Broadcast and switch it on to go on air.";
             color: Theme.text-dim;
             font-size: 11px;
             wrap: word-wrap;
@@ -783,7 +783,7 @@ export component OnAirPanel inherits PopupWindow {
             text: "Broadcast Settings…";
             clicked => {
                 root.close();
-                Preferences.show(Preferences.broadcast-page);
+                Preferences.show-tab(Preferences.broadcast-page, Preferences.broadcast-tab);
             }
         }
     }

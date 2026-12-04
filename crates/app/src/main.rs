@@ -1042,6 +1042,7 @@ fn run(graphics: Rc<graphics::Choice>) -> Result<(), Box<dyn std::error::Error>>
         &app,
         engine.clone(),
     )));
+    audio_plugins.borrow_mut().scan_on_start();
     {
         let engine = engine.clone();
         app.global::<DeckActions>()

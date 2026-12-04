@@ -286,14 +286,14 @@ The beat grid stays at one steady tempo unless the track really drifts,
 as live drums and older recordings do; only then does it get tempo
 sections, and its BPM in the list shows a ~ (as in VirtualDJ). With
 **Beat detection** set to **Neural** (the default, in
-**Settings › Analysis**), openDJ then listens for each beat and downbeat
+**Settings › Library › Analysis**), openDJ then listens for each beat and downbeat
 with Beat This!, so bar 1 starts on a downbeat. That takes a few seconds
 more, after the waveform appears: the track plays on its first grid
 meanwhile. The first time, openDJ downloads the model (about 11 MB).
 
 Beat This! also sets the tempo, from the beats it hears, which suits slow
 and soft music (ambient, acoustic) far better than the standard detector.
-Tempos are kept within **BPM range** (**Settings › Analysis**, 60 to 180
+Tempos are kept within **BPM range** (**Settings › Library › Analysis**, 60 to 180
 BPM unless you change it): a faster reading is halved, a slower one
 doubled.
 
@@ -312,7 +312,7 @@ Pick a track's mode in the **Edit Grid** popover or the grid menu
 (**Fixed · Auto · Flexible**), or right-click tracks in the list and choose
 **Grid**. The grid changes at once: openDJ keeps the beats it heard, so it
 doesn't need to listen again, and **Undo** brings the old grid back. Tracks
-without a mode of their own use **Grids** in **Settings › Analysis**. A
+without a mode of their own use **Grids** in **Settings › Library › Analysis**. A
 locked grid keeps its grid whatever the mode. Search `grid:fixed` or
 `grid:flexible` to list the tracks set to a mode.
 

@@ -53,6 +53,8 @@ export global InputSettings {
     callback set-channel(row: int, channel: int);
     callback add();
     callback remove(row: int);
+    // An auxiliary input's name, as typed.
+    callback rename(row: int, name: string);
 }
 
 // The audio settings: the output routes table, and
@@ -97,21 +99,57 @@ export component MenuField inherits Rectangle {
     in property <length> menu-width: 220px;
     // The menu's title, naming what is chosen.
     in property <string> title;
+    // Plain text with white up and down arrows, no box, the menu opening
+    // from its right edge: Settings' rows.
+    in property <bool> plain;
+    // Plain text, dimmed (None).
+    in property <bool> dim;
+    // Plain text starts at the left, as a row's name does.
+    in property <bool> align-left;
     callback opening();
     callback picked(index: int);
-    height: 26px;
+    height: plain ? 28px : 26px;
+    // Plain text takes the room its words need, up to 280 px.
+    min-width: plain ? min(measure.preferred-width + 27px, 280px) : 0px;
+    measure := Text { visible: false; text: root.text; font-size: 13px; }
     // A value pill (see pills.slint): outlined while hovered or open.
-    background: ta.has-hover ? Theme.pill-hover : Theme.pill;
-    border-radius: 7px;
-    border-width: 1px;
+    background: plain ? (ta.has-hover ? Theme.n-ffffff10 : transparent) : ta.has-hover ? Theme.pill-hover : Theme.pill;
+    border-radius: plain ? 6px : 7px;
+    border-width: plain ? 0px : 1px;
     border-color: ta.has-hover ? Theme.n-6e58a8 : Theme.n-2c2c31;
     animate border-color { duration: 120ms; }
-    HorizontalLayout {
+    if !plain: HorizontalLayout {
         padding-left: 9px;
         padding-right: 8px;
         spacing: 5px;
         Text { text: root.text; color: Theme.text; font-size: 12px; vertical-alignment: center; overflow: elide; horizontal-stretch: 1; }
         PillCaret { y: (parent.height - self.height) / 2; }
+    }
+    if plain: HorizontalLayout {
+        padding-left: 8px;
+        padding-right: 6px;
+        spacing: 6px;
+        Text {
+            text: root.text;
+            color: root.dim ? Theme.text-dim : Theme.text;
+            font-size: 13px;
+            vertical-alignment: center;
+            horizontal-alignment: root.align-left ? TextHorizontalAlignment.left : TextHorizontalAlignment.right;
+            overflow: elide;
+            horizontal-stretch: root.align-left ? 0 : 1;
+        }
+        Path {
+            y: (parent.height - self.height) / 2;
+            width: 7px;
+            height: 11px;
+            viewbox-width: 7;
+            viewbox-height: 11;
+            commands: "M 1 4 L 3.5 1.5 L 6 4 M 1 7 L 3.5 9.5 L 6 7";
+            stroke: Theme.text;
+            stroke-width: 1.3px;
+            fill: transparent;
+        }
+        if root.align-left: Rectangle { horizontal-stretch: 1; }
     }
     ta := TouchArea {
         mouse-cursor: pointer;
@@ -121,7 +159,7 @@ export component MenuField inherits Rectangle {
         }
     }
     menu := PopupWindow {
-        x: 0px;
+        x: root.plain && !root.align-left ? root.width - self.width : 0px;
         y: root.height + 2px;
         width: menu-width;
         height: min(choices.length * 28px, 392px) + 12px + head;
@@ -386,6 +424,244 @@ export component InputsTable inherits VerticalLayout {
             border-color: Theme.border;
             Text { text: "+"; color: Theme.text; font-size: 15px; }
             iata := TouchArea { mouse-cursor: pointer; clicked => { InputSettings.add(); } }
+        }
+    }
+}
+
+// An output's or input's line icon in Settings › Audio: 0 main, 1
+// headphones, 2 booth, 3-6 a deck, 7 the sampler, 10 the microphone, 11
+// an auxiliary input.
+component DeviceIcon inherits Path {
+    in property <int> kind;
+    width: 18px;
+    height: 18px;
+    viewbox-width: 24;
+    viewbox-height: 24;
+    fill: transparent;
+    stroke: Theme.n-c8c8cd;
+    stroke-width: 1.8px;
+    commands: kind == 0 ? "M 4 9 L 4 15 L 8 15 L 13 19 L 13 5 L 8 9 Z M 17 9 A 4 4 0 0 1 17 15"
+        : kind == 1 ? "M 4 15 L 4 12 A 8 8 0 0 1 20 12 L 20 15 M 3 14 L 7 14 L 7 20 L 3 20 Z M 17 14 L 21 14 L 21 20 L 17 20 Z"
+        : kind == 2 ? "M 6 3 L 18 3 L 18 21 L 6 21 Z M 9 14 A 3 3 0 1 0 15 14 A 3 3 0 1 0 9 14 M 11 7.5 A 1 1 0 1 0 13 7.5 A 1 1 0 1 0 11 7.5"
+        : kind >= 3 && kind <= 6 ? "M 3 12 A 9 9 0 1 0 21 12 A 9 9 0 1 0 3 12 M 10 12 A 2 2 0 1 0 14 12 A 2 2 0 1 0 10 12"
+        : kind == 7 ? "M 4 4 L 10 4 L 10 10 L 4 10 Z M 14 4 L 20 4 L 20 10 L 14 10 Z M 4 14 L 10 14 L 10 20 L 4 20 Z M 14 14 L 20 14 L 20 20 L 14 20 Z"
+        : kind == 10 ? "M 9 6 A 3 3 0 0 1 15 6 L 15 11 A 3 3 0 0 1 9 11 Z M 5 11 A 7 7 0 0 0 19 11 M 12 18 L 12 21"
+        : "M 3 12 L 7 12 L 9 7 L 12 17 L 14 12 L 21 12";
+}
+
+// A thin line between rows inside a Settings card.
+component RowLine inherits Rectangle {
+    height: 1px;
+    background: Theme.separator;
+}
+
+// A row's × that takes it away, shown while the row is hovered.
+component RowRemove inherits Rectangle {
+    in property <bool> shown;
+    callback clicked();
+    width: 20px;
+    height: 20px;
+    if shown: CloseIcon { size: 9px; color: xta.has-hover ? Theme.text : Theme.text-dim; }
+    xta := TouchArea { enabled: root.shown; mouse-cursor: pointer; clicked => { root.clicked(); } }
+}
+
+// Settings › Audio's outputs: a row for each with its icon and role, then
+// its device and channels as plain menus; a warning beside the role when
+// the device can't play it.
+export component OutputList inherits VerticalLayout {
+    for row[r] in AudioSettings.rows: VerticalLayout {
+        if r > 0: RowLine { }
+        Rectangle {
+            height: 44px;
+            hover := TouchArea { }
+            HorizontalLayout {
+                spacing: 8px;
+                Rectangle {
+                    width: 20px;
+                    // The × takes the icon's place while the row is hovered.
+                    if !hover.has-hover: DeviceIcon { kind: row.role; }
+                    RowRemove { shown: hover.has-hover; clicked => { AudioSettings.remove(r); } }
+                }
+                VerticalLayout {
+                    alignment: center;
+                    MenuField {
+                        plain: true;
+                        align-left: true;
+                        width: 130px;
+                        title: "Output";
+                        text: ["Main", "Headphones", "Booth", "Deck 1", "Deck 2", "Deck 3", "Deck 4", "Sampler"][row.role];
+                        choices: ["Main", "Headphones", "Booth", "Deck 1", "Deck 2", "Deck 3", "Deck 4", "Sampler"];
+                        chosen: row.role;
+                        menu-width: 150px;
+                        picked(i) => { AudioSettings.set-role(r, i); }
+                    }
+                }
+                Text {
+                    text: row.ok ? "" : row.status;
+                    color: Theme.c-ff9f0a;
+                    font-size: 11px;
+                    vertical-alignment: center;
+                    horizontal-alignment: left;
+                    overflow: elide;
+                    horizontal-stretch: 1;
+                }
+                VerticalLayout {
+                    alignment: center;
+                    MenuField {
+                        plain: true;
+                        title: "Device";
+                        text: row.device-name;
+                        choices: AudioSettings.devices;
+                        chosen: row.device;
+                        menu-width: 260px;
+                        opening => { AudioSettings.refresh(); }
+                        picked(i) => { AudioSettings.set-device(r, i); }
+                    }
+                }
+                if !row.single: Rectangle {
+                    width: 84px;
+                    MenuField {
+                        plain: true;
+                        width: parent.width;
+                        title: "Channels";
+                        text: row.pairs[row.pair];
+                        choices: row.pairs;
+                        chosen: row.pair;
+                        menu-width: 120px;
+                        picked(i) => { AudioSettings.set-pair(r, i); }
+                    }
+                }
+            }
+        }
+    }
+}
+
+// With an external mixer: a fixed row for each deck, the headphones and
+// the sampler, each on a device (None leaves it out) and its channels.
+export component ExternalOutputList inherits VerticalLayout {
+    for row[r] in AudioSettings.fixed-rows: VerticalLayout {
+        if r > 0: RowLine { }
+        HorizontalLayout {
+            height: 44px;
+            spacing: 8px;
+            Rectangle { width: 20px; DeviceIcon { kind: row.role; } }
+            Text { text: row.name; width: 130px; color: Theme.text; font-size: 13px; vertical-alignment: center; }
+            Text {
+                text: row.device != 0 && !row.ok ? row.status : "";
+                color: Theme.c-ff9f0a;
+                font-size: 11px;
+                vertical-alignment: center;
+                horizontal-alignment: left;
+                overflow: elide;
+                horizontal-stretch: 1;
+            }
+            VerticalLayout {
+                alignment: center;
+                MenuField {
+                    plain: true;
+                    dim: row.device == 0;
+                    title: "Device";
+                    text: row.device-name;
+                    choices: AudioSettings.fixed-devices;
+                    chosen: row.device;
+                    menu-width: 260px;
+                    opening => { AudioSettings.refresh(); }
+                    picked(i) => { AudioSettings.set-fixed-device(r, i); }
+                }
+            }
+            if !row.single && row.device != 0: Rectangle {
+                width: 84px;
+                MenuField {
+                    plain: true;
+                    width: parent.width;
+                    title: "Channels";
+                    text: row.pairs[row.pair];
+                    choices: row.pairs;
+                    chosen: row.pair;
+                    menu-width: 120px;
+                    picked(i) => { AudioSettings.set-fixed-pair(r, i); }
+                }
+            }
+        }
+    }
+}
+
+// Settings › Audio's inputs: the microphone, then the auxiliary inputs,
+// whose names can be typed over (they name their Mixer strips too).
+export component InputList inherits VerticalLayout {
+    for row[r] in InputSettings.rows: VerticalLayout {
+        if r > 0: RowLine { }
+        Rectangle {
+            height: 44px;
+            hover := TouchArea { }
+            HorizontalLayout {
+                spacing: 8px;
+                Rectangle {
+                    width: 20px;
+                    if !(row.removable && hover.has-hover): DeviceIcon { kind: r == 0 ? 10 : 11; }
+                    RowRemove { shown: row.removable && hover.has-hover; clicked => { InputSettings.remove(r); } }
+                }
+                if r == 0: Rectangle {
+                    width: 130px;
+                    Text { x: 8px; text: row.name; color: Theme.text; font-size: 13px; vertical-alignment: center; }
+                }
+                if r > 0: Rectangle {
+                    width: 130px;
+                    name := TextInput {
+                        x: 8px;
+                        width: parent.width - 16px;
+                        text: row.name;
+                        color: Theme.text;
+                        font-size: 13px;
+                        vertical-alignment: center;
+                        single-line: true;
+                        edited => { InputSettings.rename(r, self.text); }
+                    }
+                    // A dashed line under the name says it can be typed over.
+                    Rectangle {
+                        x: 8px;
+                        y: parent.height / 2 + 10px;
+                        width: min(parent.width - 16px, name.preferred-width);
+                        height: 1px;
+                        background: name.has-focus ? Theme.accent : hover.has-hover ? Theme.text-dim : transparent;
+                    }
+                }
+                Text {
+                    text: row.ok ? "" : row.status;
+                    color: Theme.c-ff9f0a;
+                    font-size: 11px;
+                    vertical-alignment: center;
+                    horizontal-alignment: left;
+                    overflow: elide;
+                    horizontal-stretch: 1;
+                }
+                VerticalLayout {
+                    alignment: center;
+                    MenuField {
+                        plain: true;
+                        dim: row.device == 0;
+                        title: "Device";
+                        text: row.devices[row.device];
+                        choices: row.devices;
+                        chosen: row.device;
+                        menu-width: 260px;
+                        picked(i) => { InputSettings.set-device(r, i); }
+                    }
+                }
+                if row.device != 0: Rectangle {
+                    width: 84px;
+                    MenuField {
+                        plain: true;
+                        width: parent.width;
+                        title: "Channels";
+                        text: row.channels[row.channel];
+                        choices: row.channels;
+                        chosen: row.channel;
+                        menu-width: 140px;
+                        picked(i) => { InputSettings.set-channel(r, i); }
+                    }
+                }
+            }
         }
     }
 }

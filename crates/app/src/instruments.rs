@@ -395,7 +395,7 @@ pub fn install(app: &AppWindow) {
 }
 
 /// Favorites as they start, and after a reset: Groove Box, Looper and
-/// every instrument added in Settings › Instruments.
+/// every instrument added in Settings › Instruments & plugins › Hardware synths.
 fn default_starred() -> HashSet<String> {
     ["groove".to_string(), "looper".to_string()]
         .into_iter()
@@ -430,7 +430,7 @@ fn hardware_key(id: &str) -> String {
     format!("hardware:{id}")
 }
 
-/// Whether instrument `id` (Settings › Instruments) is a favorite.
+/// Whether instrument `id` (Settings › Instruments & plugins › Hardware synths) is a favorite.
 pub fn hardware_starred(id: &str) -> bool {
     STATE.with_borrow(|s| s.starred.contains(&hardware_key(id)))
 }
@@ -1078,9 +1078,9 @@ pub(crate) fn refresh(app: &AppWindow) {
             ("Nothing starred yet. Click ☆ on a row.", -1, 0)
         } else if s.view == PRESETS {
             (
-                "No presets yet. Save one from an instrument deck, or tick instruments in Settings › Plugins…",
+                "No presets yet. Save one from an instrument deck, or tick instruments in Settings › Instruments & plugins…",
                 crate::prefs::PLUGINS_PAGE,
-                1,
+                crate::prefs::PLUGIN_INSTRUMENTS_TAB,
             )
         } else {
             ("", -1, 0)

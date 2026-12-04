@@ -1093,7 +1093,7 @@ impl Ctx {
             .with_borrow(|s| s.plugins.iter().position(|p| p.key == preset.instrument))
             .ok_or_else(|| {
                 format!(
-                    "{} isn't ticked in Settings › Plugins, so its preset can't play",
+                    "{} isn't ticked in Settings › Instruments & plugins, so its preset can't play",
                     preset.instrument_name
                 )
             })
