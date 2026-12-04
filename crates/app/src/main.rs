@@ -766,6 +766,22 @@ fn run(graphics: Rc<graphics::Choice>) -> Result<(), Box<dyn std::error::Error>>
     unsafe {
         windows_sys::Win32::Media::timeBeginPeriod(1);
     }
+    // The graphics, first: with no GPU this may set an environment
+    // variable, which is only safe before other threads start.
+    graphics.select(|configuration| {
+        let backend = slint::BackendSelector::new().require_wgpu_30(configuration);
+        // On macOS the app draws under a hidden title bar: only
+        // the traffic lights stay, over the top bar.
+        #[cfg(target_os = "macos")]
+        let backend = backend.with_winit_window_attributes_hook(|attributes| {
+            use slint::winit_030::winit::platform::macos::WindowAttributesExtMacOS;
+            attributes
+                .with_titlebar_transparent(true)
+                .with_title_hidden(true)
+                .with_fullsize_content_view(true)
+        });
+        backend
+    })?;
     // The audio devices, found while the window gets ready and before any
     // output opens: listing ASIO devices loads each installed driver in
     // turn, which takes a while and can cut off a Windows Audio stream
@@ -781,18 +797,6 @@ fn run(graphics: Rc<graphics::Choice>) -> Result<(), Box<dyn std::error::Error>>
     // Before anything is saved: no settings yet means a first start, which
     // gets the guided tour.
     let first_run = settings::load().as_object().is_none_or(|m| m.is_empty());
-    let backend = slint::BackendSelector::new().require_wgpu_30(graphics.backend.configuration());
-    // On macOS the app draws under a hidden title bar: only
-    // the traffic lights stay, over the top bar.
-    #[cfg(target_os = "macos")]
-    let backend = backend.with_winit_window_attributes_hook(|attributes| {
-        use slint::winit_030::winit::platform::macos::WindowAttributesExtMacOS;
-        attributes
-            .with_titlebar_transparent(true)
-            .with_title_hidden(true)
-            .with_fullsize_content_view(true)
-    });
-    backend.select()?;
     // Wayland and X11 match the window to app.opendj.openDJ.desktop by
     // this, for the dock icon and name.
     let _ = slint::set_xdg_app_id("app.opendj.openDJ");
@@ -1376,6 +1380,14 @@ fn run(graphics: Rc<graphics::Choice>) -> Result<(), Box<dyn std::error::Error>>
     let _levels = prefs::remember_levels(registry.clone());
     if let Some(note) = restored {
         engine.alert(note);
+    }
+    if graphics.on_cpu() {
+        engine.alert(
+            "No graphics card found that openDJ can use, so the processor draws the \
+             screen and waveforms may stutter. Installing or updating the graphics \
+             driver should fix it."
+                .into(),
+        );
     }
     // Which MIDI keyboard plays the instrument: shown on the instrument
     // deck, and said once when a keyboard plays it for the first time, so a
