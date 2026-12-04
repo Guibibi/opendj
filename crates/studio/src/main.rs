@@ -12,6 +12,7 @@
 //! this crate adds the sound card, MIDI ports, Push and the window.
 
 // The engine's modules, under their old paths.
+use opendj_push as push;
 pub use opendj_studio_engine::{
     als, clip, control, conv, devices, engine, fx, link, plugins, rack, scale, set_file, simpler,
     sound, steps,
@@ -25,7 +26,6 @@ mod dialog;
 mod midi;
 mod peaks;
 mod piano;
-mod push;
 mod rack_ui;
 mod samples;
 mod scanned;

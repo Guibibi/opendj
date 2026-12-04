@@ -31,4 +31,10 @@
 ## 5. Controllers and the instrument deck
 
 - [ ] 5.1 Push and Launchpad drive the Session in openDJ
+  - [x] 5.1.1 Push's code in a crate of its own (`opendj-push`), shared by openDJ Studio and openDJ
+  - [ ] 5.1.2 Push drives the Session deck: Mix, Session with Device, Note with Scales, drums and steps
+  - [ ] 5.1.3 A Mix screen as Live's: level meters with peaks under each track's value
+  - [ ] 5.1.4 Polyphonic aftertouch from Push's pads to instruments and plug-ins (AU, CLAP, VST3; VST3 also gets pitch bend and controllers)
+  - [ ] 5.1.5 Macros first in Device mode for a plug-in on its own, then its own pages
+  - [ ] 5.1.6 Launchpad X drives the Session deck
 - [ ] 5.2 The instrument deck as a one-track view of a Session track

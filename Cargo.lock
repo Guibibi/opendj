@@ -8432,6 +8432,18 @@ dependencies = [
 ]
 
 [[package]]
+name = "opendj-push"
+version = "0.9.7-dev"
+dependencies = [
+ "midir",
+ "opendj-studio-engine",
+ "rtrb",
+ "rusb",
+ "slint",
+ "slint-build",
+]
+
+[[package]]
 name = "opendj-remote"
 version = "0.9.7-dev"
 dependencies = [
@@ -8476,11 +8488,11 @@ dependencies = [
  "opendj-engine",
  "opendj-library",
  "opendj-plugin-host",
+ "opendj-push",
  "opendj-studio-engine",
  "png 0.18.1",
  "rfd",
  "rtrb",
- "rusb",
  "rusty_link",
  "serde_json",
  "slint",
