@@ -146,15 +146,35 @@ pub fn tools() -> Vec<Tool> {
         Tool {
             name: "create_list",
             title: "Create a list",
-            description: "Makes a new empty list or crate (a crate holds each track once and has no order of its own). Returns its id.",
+            description: "Makes a new empty list or crate (a crate holds each track once and has no order of its own), or a smart list that keeps the tracks a search finds. Returns its id.",
             schema: || {
                 schema(
                     json!({
                         "name": {"type": "string"},
-                        "kind": {"type": "string", "enum": ["list", "crate"], "description": "Default list."},
-                        "parent": {"type": "integer", "description": "Id of a folder or set to put it in; top level when left out."}
+                        "kind": {"type": "string", "enum": ["list", "crate", "smart"], "description": "Default list."},
+                        "parent": {"type": "integer", "description": "Id of a folder or set to put it in; top level when left out."},
+                        "query": {"type": "string", "description": "A smart list's search, as typed in openDJ's search bar. `in:parent` looks only in the lists of the folder it is in."},
+                        "limit_count": {"type": "integer", "minimum": 0, "description": "A smart list keeps at most this many tracks; 0 or left out keeps all."},
+                        "limit_by": limit_by_arg()
                     }),
                     &["name"],
+                )
+            },
+            read_only: false,
+        },
+        Tool {
+            name: "edit_smart_list",
+            title: "Edit a smart list",
+            description: "Changes a smart list's search, or how many tracks it keeps and which. What is left out stays as it was.",
+            schema: || {
+                schema(
+                    json!({
+                        "list": list_arg(),
+                        "query": {"type": "string", "description": "Its new search."},
+                        "limit_count": {"type": "integer", "minimum": 0, "description": "Keeps at most this many tracks; 0 keeps all."},
+                        "limit_by": limit_by_arg()
+                    }),
+                    &["list"],
                 )
             },
             read_only: false,
@@ -266,6 +286,7 @@ pub fn call_with(cx: &mut Ctx, name: &str, args: &Value, job: &Job) -> Result<Va
         "list_lists" => list_lists(cx, bool_arg(a, "include_history")),
         "get_list" => get_list(cx, a),
         "create_list" => create_list(cx, a),
+        "edit_smart_list" => edit_smart_list(cx, a),
         "add_to_list" => add_to_list(cx, a),
         "set_rating" => set_rating(cx, a),
         "tag_tracks" => tag_tracks(cx, a),
@@ -281,14 +302,64 @@ pub fn call_with(cx: &mut Ctx, name: &str, args: &Value, job: &Job) -> Result<Va
 
 /// Tracks matching a search, in the library's order.
 pub fn search(cx: &Ctx, text: &str) -> Result<Vec<Track>> {
+    search_in(cx, text, None)
+}
+
+/// Tracks matching a search among `within` (track ids), or the whole
+/// library.
+fn search_in(cx: &Ctx, text: &str, within: Option<&HashSet<usize>>) -> Result<Vec<Track>> {
     let q = Query::parse(text);
+    let crates = cx.lib.crates_by_track().map_err(db)?;
+    let lists = cx.lib.lists_by_track().map_err(db)?;
     let context = Context {
         now: now(),
+        crates: Some(&crates),
+        lists: Some(&lists),
         ..Default::default()
     };
     let mut tracks = cx.tracks()?;
+    if let Some(within) = within {
+        tracks.retain(|t| within.contains(&t.id));
+    }
     if !q.is_empty() {
         tracks.retain(|t| q.matches(t, &Indexed::new(t), &context));
+    }
+    Ok(tracks)
+}
+
+/// A smart list's tracks: its search, within its folder's lists when it
+/// is scoped to them (`in:parent`), then its limit.
+fn smart_tracks(cx: &Ctx, list: &Playlist, text: &str) -> Result<Vec<Track>> {
+    let within = match list.parent {
+        Some(folder) if Query::parse(text).in_parent() => {
+            let all = cx.lib.playlists().map_err(db)?;
+            let mut folders = vec![folder];
+            let mut ids = HashSet::new();
+            while let Some(f) = folders.pop() {
+                for p in all.iter().filter(|p| p.parent == Some(f)) {
+                    match p.kind {
+                        PlaylistKind::Folder | PlaylistKind::Set => folders.push(p.id),
+                        PlaylistKind::List | PlaylistKind::Crate => {
+                            ids.extend(cx.lib.playlist_tracks(p.id).map_err(db)?)
+                        }
+                        _ => {}
+                    }
+                }
+            }
+            Some(ids)
+        }
+        _ => None,
+    };
+    let mut tracks = search_in(cx, text, within.as_ref())?;
+    if let Some(limit) = list.limit {
+        let mut picked: Vec<usize> = (0..tracks.len()).collect();
+        limit.apply(&mut picked, |i| &tracks[i]);
+        let keep: HashSet<usize> = picked.into_iter().collect();
+        let mut i = 0;
+        tracks.retain(|_| {
+            i += 1;
+            keep.contains(&(i - 1))
+        });
     }
     Ok(tracks)
 }
@@ -412,6 +483,9 @@ fn list_lists(cx: &Ctx, history: bool) -> Result<Value> {
             if let Some(q) = &p.query {
                 v["query"] = json!(clean(q, NAME_LEN));
             }
+            if let Some(l) = &p.limit {
+                v["limit"] = json!(l.label());
+            }
             v
         })
         .collect();
@@ -459,7 +533,7 @@ fn get_list(cx: &Ctx, a: &Map<String, Value>) -> Result<Value> {
     let list = find_list(cx, a.get("list").ok_or("missing `list`")?)?;
     let limit = limit(a)?;
     let tracks: Vec<Track> = match (&list.kind, &list.query) {
-        (PlaylistKind::Smart, Some(q)) => search(cx, q)?,
+        (PlaylistKind::Smart, Some(q)) => smart_tracks(cx, &list, q)?,
         (PlaylistKind::Folder | PlaylistKind::Set, _) => {
             return Err(format!(
                 "{} is a {}; list_lists shows the lists in it",
@@ -494,8 +568,13 @@ fn create_list(cx: &mut Ctx, a: &Map<String, Value>) -> Result<Value> {
     let kind = match a.get("kind").and_then(Value::as_str).unwrap_or("list") {
         "list" => PlaylistKind::List,
         "crate" => PlaylistKind::Crate,
-        k => return Err(format!("`kind` is list or crate, not {k}")),
+        "smart" => PlaylistKind::Smart,
+        k => return Err(format!("`kind` is list, crate or smart, not {k}")),
     };
+    let query = a.get("query").and_then(Value::as_str).map(str::trim);
+    if kind == PlaylistKind::Smart && query.is_none_or(str::is_empty) {
+        return Err("A smart list needs a `query`".into());
+    }
     let parent = match a.get("parent") {
         None | Some(Value::Null) => None,
         Some(p) => {
@@ -509,12 +588,89 @@ fn create_list(cx: &mut Ctx, a: &Map<String, Value>) -> Result<Value> {
             Some(p.id)
         }
     };
-    let id = cx
-        .lib
-        .create_playlist(&clean(name, NAME_LEN), parent, kind)
-        .map_err(db)?;
+    let limit = limit_from(a, None)?;
+    let id = match (kind, query) {
+        (PlaylistKind::Smart, Some(q)) => {
+            let id = cx
+                .lib
+                .create_smart_list(&clean(name, NAME_LEN), parent, q)
+                .map_err(db)?;
+            cx.lib.set_limit(id, limit).map_err(db)?;
+            id
+        }
+        _ => cx
+            .lib
+            .create_playlist(&clean(name, NAME_LEN), parent, kind)
+            .map_err(db)?,
+    };
     cx.changed();
     Ok(json!({"id": id, "name": clean(name, NAME_LEN), "kind": kind_name(kind)}))
+}
+
+fn limit_by_arg() -> Value {
+    json!({
+        "type": "string",
+        "enum": ["most_played", "least_played", "newest", "highest_rated", "last_played", "random"],
+        "description": "Which tracks a limited smart list keeps. Default most_played."
+    })
+}
+
+/// The limit `limit_count` and `limit_by` ask for; `now` when neither is
+/// given.
+fn limit_from(
+    a: &Map<String, Value>,
+    now: Option<opendj_library::smart::Limit>,
+) -> Result<Option<opendj_library::smart::Limit>> {
+    use opendj_library::smart::{Limit, LimitBy};
+    let count = match a.get("limit_count") {
+        None | Some(Value::Null) => now.map(|l| l.count),
+        Some(v) => Some(
+            v.as_u64()
+                .and_then(|n| u32::try_from(n).ok())
+                .ok_or("`limit_count` is a number of tracks")?,
+        ),
+    };
+    let by = match a.get("limit_by").and_then(Value::as_str) {
+        None => now.map_or(LimitBy::MostPlayed, |l| l.by),
+        Some(name) => match LimitBy::from_name(name) {
+            // A fresh random pick.
+            Some(LimitBy::Random(0)) => LimitBy::Random(
+                std::time::SystemTime::now()
+                    .duration_since(std::time::UNIX_EPOCH)
+                    .map_or(1, |d| d.as_nanos() as u64),
+            ),
+            Some(by) => by,
+            None => return Err(format!("`limit_by` can't be {name}")),
+        },
+    };
+    Ok(count.filter(|&n| n > 0).map(|count| Limit { count, by }))
+}
+
+fn edit_smart_list(cx: &mut Ctx, a: &Map<String, Value>) -> Result<Value> {
+    let list = find_list(cx, a.get("list").ok_or("missing `list`")?)?;
+    if list.kind != PlaylistKind::Smart {
+        return Err(format!(
+            "{} is a {}, not a smart list",
+            clean(&list.name, NAME_LEN),
+            kind_name(list.kind)
+        ));
+    }
+    if let Some(q) = a.get("query").and_then(Value::as_str) {
+        if q.trim().is_empty() {
+            return Err("A smart list needs a `query`".into());
+        }
+        cx.lib.set_query(list.id, q).map_err(db)?;
+    }
+    let limit = limit_from(a, list.limit)?;
+    cx.lib.set_limit(list.id, limit).map_err(db)?;
+    cx.changed();
+    let list = find_list(cx, &json!(list.id))?;
+    Ok(json!({
+        "id": list.id,
+        "name": clean(&list.name, NAME_LEN),
+        "query": list.query,
+        "limit": list.limit.map(|l| l.label()),
+    }))
 }
 
 /// The tracks a write names, checked: every id must be a track, and at

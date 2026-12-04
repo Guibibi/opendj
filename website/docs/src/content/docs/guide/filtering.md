@@ -4,7 +4,7 @@ title: Filtering tracks
 
 Two things narrow the track list down: the **search box** and the
 **filter bar**. They work together, on whatever list, crate, set or stage
-is picked on the left, and **Save** keeps both as a smart list.
+is picked on the left, and **Save** keeps both as a [smart list](#smart-lists).
 
 ## The filter bar
 
@@ -66,6 +66,52 @@ find the same tracks.
 
 ## Smart lists
 
-**Save**, beside the search box, turns the search and the chips into a smart
-list in the tree. It updates by itself as tracks come in or change.
-VirtualDJ's filter folders come in as smart lists too.
+A smart list is a saved set of rules: it lists every track that fits them
+and updates by itself as tracks come in or change. Its row in the tree has
+a ✦ and how many tracks it has now; a green ✦ follows the playing track.
+
+### Making one
+
+- **Save**, beside the search box, asks for a name (it suggests one from
+  the chips) and the folder to put it in, then saves the search and the
+  chips as a smart list.
+- **New Smart Playlist** on a folder's menu makes one inside it that looks
+  only in that folder's lists. On a crate's menu, it makes one beside the
+  crate that looks only in it.
+- **+ › Smart Playlist** above Playlists starts from the whole library with
+  the filter bar open.
+
+Smart lists go in any folder and move like other lists. Lists that used to
+sit in the fixed **Smart Lists** group are now in an ordinary folder of
+that name.
+
+### Editing the rules
+
+Click a smart list and its rules go on the filter bar, which reads
+**Rules** instead of **Filter**. Each chip is one rule: click it to change
+the values, or pick **Any of**, **All of** (tags) or **None of**, and
+**In the last** or **Not in the last** for dates. Rating and Play Count take
+a range. **+** adds a rule for any
+field, and **Rules ▾** picks **Match All** (a track needs every rule) or **Match Any** (one is enough; the **In** scope always holds).
+The list and its count follow each change as you make it.
+
+- **In** comes first and says where the list looks: the whole library, the
+  folder the smart list is in (it follows the list when you move it), or a
+  stage. The **Crates** and **Playlists** chips narrow it to picked crates or
+  lists.
+- **Limit** keeps only so many tracks: the most played, least played,
+  newest, highest rated, last played or a random pick (**Reshuffle** picks
+  again).
+- Anything the chips can't show stays as a **Search** chip of search text.
+
+**Save** keeps the changes, **Save ▾ › Save as New Smart List…** makes
+another one and leaves this one as it was, and **Revert** goes back. Leave
+with changes unsaved and openDJ asks whether to save or discard them. What
+you type in the search box only narrows what you see; it isn't saved.
+
+The list's menu has **Duplicate**, **Make a Playlist** (the tracks it has
+now, as an ordinary playlist) and **Edit as Search Text…** for the rules
+as one search.
+
+VirtualDJ's filter folders and rekordbox's intelligent playlists come in as
+smart lists too.

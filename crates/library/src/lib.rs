@@ -32,7 +32,9 @@ pub mod pair_mixes;
 pub mod playlist_files;
 pub mod query;
 pub mod relocate;
+pub mod rules;
 pub mod sets;
+pub mod smart;
 pub mod stages;
 pub mod tags;
 
@@ -335,6 +337,8 @@ pub struct Playlist {
     /// The icon the DJ picked for it by name (see [`LIST_ICONS`]); None for
     /// its kind's own.
     pub icon: Option<String>,
+    /// How many of its tracks a smart list keeps, and which; None for all.
+    pub limit: Option<smart::Limit>,
 }
 
 /// Icons a crate can wear in the sidebar, by the name the library keeps.
@@ -606,8 +610,14 @@ impl Library {
         // Tracks once hidden from the Inbox (a stage since retired) go back
         // to it; quarantine is the way to put a track aside now.
         db.execute_batch("UPDATE tracks SET stage = 'inbox' WHERE stage = 'dismissed'")?;
-        // A list's colour and icon, which the DJ picks in the sidebar.
-        for (name, definition) in [("color", "color INTEGER"), ("icon", "icon TEXT")] {
+        // A list's colour and icon, which the DJ picks in the sidebar, and a
+        // smart list's limit.
+        for (name, definition) in [
+            ("color", "color INTEGER"),
+            ("icon", "icon TEXT"),
+            ("limit_count", "limit_count INTEGER"),
+            ("limit_by", "limit_by TEXT"),
+        ] {
             let has = db
                 .prepare("SELECT 1 FROM pragma_table_info('playlists') WHERE name = ?1")?
                 .exists([name])?;
@@ -678,16 +688,45 @@ impl Library {
         if version < 2 {
             lib.add_starter_smart_lists()?;
         }
+        if lib.meta("smart_lists_folder").is_none() {
+            lib.make_smart_lists_folder()?;
+        }
         Ok(lib)
     }
 
-    /// A few useful smart lists, so the DJ sees what they can do. They sit
-    /// at the top level, which the browser shows under "Smart Lists".
+    /// A few useful smart lists, so the DJ sees what they can do. They go
+    /// in a "Smart Lists" folder (see `make_smart_lists_folder`).
     fn add_starter_smart_lists(&self) -> Result<(), Error> {
         for (name, query) in STARTER_SMART_LISTS {
             self.create_smart_list(name, None, query)?;
         }
         Ok(())
+    }
+
+    /// Smart lists once all sat in a "Smart Lists" folder the browser made
+    /// up; they can go anywhere now. Once, the DJ's own smart lists at the
+    /// top go into a real folder of that name, so they stay where they
+    /// were and can be moved from there.
+    fn make_smart_lists_folder(&self) -> Result<(), Error> {
+        let top: Vec<i64> = self
+            .db
+            .prepare(
+                "SELECT id FROM playlists
+                  WHERE kind = 3 AND parent IS NULL AND (source IS NULL OR source = ?1)
+                  ORDER BY position, id",
+            )?
+            .query_map([sets::TOP_PLAYLIST], |r| r.get(0))?
+            .collect::<Result<_, _>>()?;
+        if !top.is_empty() {
+            let folder = self.create_playlist("Smart Lists", None, PlaylistKind::Folder)?;
+            for (position, id) in top.iter().enumerate() {
+                self.db.execute(
+                    "UPDATE playlists SET parent = ?2, position = ?3 WHERE id = ?1",
+                    params![id, folder, position as i64],
+                )?;
+            }
+        }
+        self.set_meta("smart_lists_folder", "1")
     }
 
     fn meta(&self, key: &str) -> Option<String> {
@@ -1376,7 +1415,8 @@ impl Library {
     /// children, siblings in order.
     pub fn playlists(&self) -> Result<Vec<Playlist>, Error> {
         let mut q = self.db.prepare(
-            "SELECT id, parent, name, kind, query, created, source, color, icon
+            "SELECT id, parent, name, kind, query, created, source, color, icon,
+                    limit_count, limit_by
                  FROM playlists ORDER BY position, id",
         )?;
         let all: Vec<Playlist> = q
@@ -1391,6 +1431,15 @@ impl Library {
                     source: r.get(6)?,
                     color: r.get::<_, Option<i64>>(7)?.map(|c| c as u32 & 0xff_ffff),
                     icon: r.get(8)?,
+                    limit: match (r.get::<_, Option<i64>>(9)?, r.get::<_, Option<String>>(10)?) {
+                        (Some(n), Some(by)) if n > 0 => {
+                            smart::LimitBy::from_name(&by).map(|by| smart::Limit {
+                                count: n as u32,
+                                by,
+                            })
+                        }
+                        _ => None,
+                    },
                 })
             })?
             .collect::<Result<_, _>>()?;
@@ -1443,6 +1492,19 @@ impl Library {
         self.db.execute(
             "UPDATE playlists SET query = ?2 WHERE id = ?1",
             params![id, query.trim()],
+        )?;
+        Ok(())
+    }
+
+    /// Changes how many of its tracks a smart list keeps; None keeps all.
+    pub fn set_limit(&self, id: i64, limit: Option<smart::Limit>) -> Result<(), Error> {
+        self.db.execute(
+            "UPDATE playlists SET limit_count = ?2, limit_by = ?3 WHERE id = ?1",
+            params![
+                id,
+                limit.map(|l| l.count as i64),
+                limit.map(|l| l.by.name())
+            ],
         )?;
         Ok(())
     }
@@ -3802,12 +3864,62 @@ mod tests {
     }
 
     #[test]
+    fn smart_lists_at_the_top_go_in_a_real_folder_once() {
+        let lib = Library::in_memory().unwrap();
+        let all = lib.playlists().unwrap();
+        let folder = all
+            .iter()
+            .find(|p| p.name == "Smart Lists" && p.kind == PlaylistKind::Folder)
+            .expect("a Smart Lists folder");
+        let smart: Vec<_> = all
+            .iter()
+            .filter(|p| p.kind == PlaylistKind::Smart)
+            .collect();
+        assert!(!smart.is_empty());
+        assert!(smart.iter().all(|p| p.parent == Some(folder.id)));
+        // Made at the top later, a smart list stays there.
+        let id = lib.create_smart_list("Top", None, "bpm:120").unwrap();
+        if lib.meta("smart_lists_folder").is_none() {
+            lib.make_smart_lists_folder().unwrap();
+        }
+        let p = lib
+            .playlists()
+            .unwrap()
+            .into_iter()
+            .find(|p| p.id == id)
+            .unwrap();
+        assert_eq!(p.parent, None);
+    }
+
+    #[test]
+    fn a_smart_list_keeps_its_limit() {
+        let lib = Library::in_memory().unwrap();
+        let id = lib.create_smart_list("Peak", None, "bpm:124-128").unwrap();
+        let limit = smart::Limit {
+            count: 50,
+            by: smart::LimitBy::Random(9),
+        };
+        lib.set_limit(id, Some(limit)).unwrap();
+        let get = || {
+            lib.playlists()
+                .unwrap()
+                .into_iter()
+                .find(|p| p.id == id)
+                .unwrap()
+        };
+        assert_eq!(get().limit, Some(limit));
+        lib.set_limit(id, None).unwrap();
+        assert_eq!(get().limit, None);
+    }
+
+    #[test]
     fn smart_lists_and_missing_files() {
         let mut lib = Library::in_memory().unwrap();
         let starters: Vec<(String, Option<String>)> = lib
             .playlists()
             .unwrap()
             .into_iter()
+            .filter(|p| p.kind == PlaylistKind::Smart)
             .map(|p| (p.name, p.query))
             .collect();
         assert_eq!(starters.len(), STARTER_SMART_LISTS.len());
@@ -3882,7 +3994,8 @@ mod tests {
         let lib = Library::open(&path).unwrap();
         let lists = lib.playlists().unwrap();
         assert_eq!(lists[0].name, "Old list");
-        assert_eq!(lists.len(), 1 + STARTER_SMART_LISTS.len());
+        // The starters, in their Smart Lists folder.
+        assert_eq!(lists.len(), 2 + STARTER_SMART_LISTS.len());
         drop(lib);
         // Opening again doesn't add them twice.
         assert_eq!(
@@ -4054,7 +4167,7 @@ mod tests {
             .playlists()
             .unwrap()
             .into_iter()
-            .filter(|p| p.kind != PlaylistKind::Smart)
+            .filter(|p| p.kind != PlaylistKind::Smart && p.name != "Smart Lists")
             .map(|p| p.name)
             .collect();
         assert_eq!(names, ["Sets", "Friday", "Openers"]);

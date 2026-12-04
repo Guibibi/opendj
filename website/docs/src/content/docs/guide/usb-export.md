@@ -19,7 +19,9 @@ One stick can carry both.
 2. Pick a playlist, folder, smart list or stage in the tree on the left and
    choose **File › Export › USB…** (or right-click it and choose
    **Export to USB…**). A folder takes its lists and
-   subfolders with it.
+   subfolders with it. A smart list goes as the tracks it has now; export
+   again to bring it up to date. Smart lists that follow the playing track
+   stay off the stick.
 3. Pick the stick under **Drive** (press **Refresh** if it isn't there yet).
 4. Pick which **Players** the stick is for:
    - **All Pioneer DJ players** writes both Pioneer libraries below; it's

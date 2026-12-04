@@ -15,7 +15,8 @@ export struct FilterChip {
     value: string,
     active: bool,
     pinned: bool,
-    // 0 pick values, 1 tag words (any or all), 2 tempo, 3 key.
+    // 0 pick values, 1 tag words (any or all), 2 tempo, 3 key, 4 a number
+    // range, 5 days, 6 a smart list's scope.
     kind: int,
 }
 
@@ -124,6 +125,49 @@ export global FilterUi {
     in-out property <length> drop-x: -1px;
     callback clear(chip: int);
     callback clear-all();
+    // The open chip's operators ("Any of", "None of"...) and the one in use.
+    in property <[string]> ops;
+    in property <int> op;
+    callback set-op(i: int);
+    // A number range (rating, play count), and days (date added).
+    in-out property <string> range-low;
+    in-out property <string> range-high;
+    callback set-range(low: string, high: string);
+    in-out property <string> days;
+    callback set-days(days: string);
+
+    // A smart list's rules show on the bar: titled Rules, with its scope
+    // first, a Limit chip, any search text the chips can't show, and Save.
+    in property <bool> rules-mode;
+    // The rules differ from the smart list's.
+    in property <bool> rules-dirty;
+    in property <string> rules-name;
+    // Any chip is enough, rather than all of them.
+    in property <bool> rules-any;
+    callback set-rules-any(on: bool);
+    in-out property <string> rules-rest;
+    callback set-rules-rest(text: string);
+    // "50 · most played", or "--".
+    in property <string> limit-text;
+    in-out property <bool> limit-on;
+    in-out property <string> limit-count;
+    in property <int> limit-by;
+    in property <[string]> limit-bys: ["Most played", "Least played", "Newest", "Highest rated", "Last played", "Random"];
+    callback set-limit(on: bool, count: string, by: int);
+    callback reshuffle();
+    callback save-rules();
+    callback revert-rules();
+    // Save as a new smart list: its name and the folder it goes in.
+    in property <[string]> folders;
+    in property <int> folder-default;
+    in property <string> name-suggestion;
+    callback save-new(name: string, folder: int);
+    // Fills the Save popup's name and folders just before it opens.
+    callback prepare-save();
+    // Leaving a smart list with changes asks to keep them.
+    in property <bool> leave-open;
+    in property <string> leave-name;
+    callback answer-leaving(save: bool);
 }
 
 component PopupBackground inherits Rectangle {
@@ -133,6 +177,119 @@ component PopupBackground inherits Rectangle {
     border-color: Theme.border;
     drop-shadow-blur: 14px;
     drop-shadow-color: Theme.s-000000a0;
+}
+
+// Asks a new smart list's name (the suggestion picked, so typing replaces
+// it) and the folder it goes in.
+// Asks, on leaving a smart list with changes, whether to keep them.
+export component LeavePrompt inherits Rectangle {
+    width: 320px;
+    height: self.preferred-height;
+    background: Theme.pill-list;
+    border-radius: 9px;
+    border-width: 1px;
+    border-color: Theme.border;
+    drop-shadow-blur: 14px;
+    drop-shadow-color: Theme.s-000000a0;
+    TouchArea {}
+    VerticalLayout {
+        padding: 12px;
+        spacing: 8px;
+        Text { text: "Save changes to \"" + FilterUi.leave-name + "\"?"; color: Theme.text; font-size: 14px; font-weight: 700; overflow: elide; }
+        Text { text: "Its rules were changed on the bar."; color: Theme.text-dim; font-size: 12px; }
+        HorizontalLayout {
+            alignment: end;
+            spacing: 14px;
+            height: 26px;
+            Text {
+                text: "Discard";
+                color: dta.has-hover ? Theme.text : Theme.text-dim;
+                font-size: 13px;
+                vertical-alignment: center;
+                dta := TouchArea { mouse-cursor: pointer; clicked => { FilterUi.answer-leaving(false); } }
+            }
+            Text {
+                text: "Save";
+                color: sta.has-hover ? Theme.text : Theme.lilac-text;
+                font-size: 13px;
+                font-weight: 600;
+                vertical-alignment: center;
+                sta := TouchArea { mouse-cursor: pointer; clicked => { FilterUi.answer-leaving(true); } }
+            }
+        }
+    }
+}
+
+// (A PopupWindow can't be a component's root where it is used inside an
+// `if`, so each place wraps this in its own.)
+export component SaveListPopup inherits Rectangle {
+    in property <string> title: "Save Smart Playlist";
+    callback done();
+    property <int> folder;
+    width: 300px;
+    height: self.preferred-height;
+    init => { folder = FilterUi.folder-default; }
+    PopupBackground {}
+    VerticalLayout {
+        padding: 12px;
+        spacing: 8px;
+        Text { text: title; color: Theme.text; font-size: 15px; font-weight: 700; }
+        Text { text: "Name"; color: Theme.text-dim; font-size: 12px; }
+        name := LineEdit {
+            text: FilterUi.name-suggestion;
+            init => {
+                self.focus();
+                self.select-all();
+            }
+            accepted(t) => {
+                if t != "" {
+                    FilterUi.save-new(t, folder);
+                    root.done();
+                }
+            }
+        }
+        Text { text: "Folder"; color: Theme.text-dim; font-size: 12px; }
+        ScrollView {
+            height: min(FilterUi.folders.length * 26px, 156px);
+            VerticalLayout {
+                for f[i] in FilterUi.folders: Rectangle {
+                    height: 26px;
+                    border-radius: 5px;
+                    background: i == folder ? Theme.selection : fta.has-hover ? Theme.n-38373d : transparent;
+                    Text { x: 8px; text: f; color: i == folder ? Theme.on-selection : Theme.text; font-size: 13px; vertical-alignment: center; overflow: elide; width: parent.width - 16px; }
+                    fta := TouchArea { mouse-cursor: pointer; clicked => { folder = i; } }
+                }
+            }
+        }
+        HorizontalLayout {
+            alignment: end;
+            spacing: 14px;
+            height: 26px;
+            Text {
+                text: "Cancel";
+                color: cta.has-hover ? Theme.text : Theme.text-dim;
+                font-size: 13px;
+                vertical-alignment: center;
+                cta := TouchArea { mouse-cursor: pointer; clicked => { root.done(); } }
+            }
+            Text {
+                text: "Save";
+                color: name.text == "" ? Theme.text-dim : sta.has-hover ? Theme.text : Theme.lilac-text;
+                font-size: 13px;
+                font-weight: 600;
+                vertical-alignment: center;
+                sta := TouchArea {
+                    mouse-cursor: pointer;
+                    clicked => {
+                        if name.text != "" {
+                            FilterUi.save-new(name.text, folder);
+                            root.done();
+                        }
+                    }
+                }
+            }
+        }
+    }
 }
 
 component Toggle inherits Rectangle {
@@ -197,6 +354,20 @@ component Check inherits Rectangle {
     }
 }
 
+// A chip's field name, small and above its pill: the value has the pill
+// to itself.
+component ChipLabel inherits Text {
+    color: Theme.text-dim;
+    font-size: 10px;
+    font-weight: 600;
+    letter-spacing: 0.5px;
+    height: 13px;
+    x: 12px;
+    // Above the pill, in the bar's top padding.
+    y: -16px;
+    overflow: elide;
+}
+
 component Chip inherits Rectangle {
     in property <FilterChip> chip;
     // BPM and Key: the chip itself matches the playing track, and a ▾ on
@@ -215,28 +386,24 @@ component Chip inherits Rectangle {
     property <bool> just-dropped;
     opacity: dragging ? (off ? 0.3 : 0.6) : 1;
     height: 26px;
+    // Never narrower than its label.
+    min-width: label.preferred-width + 20px;
     horizontal-stretch: 0;
     // A soft lilac tint while it narrows the list, grey while not.
     border-radius: 6px;
     background: chip.active ? (cta.has-hover ? Theme.accent.with-alpha(0.24) : Theme.accent.with-alpha(0.18))
         : cta.has-hover ? Theme.segment-pick : Theme.segment-on;
     HorizontalLayout {
-        padding-left: 11px;
+        padding-left: 12px;
         padding-right: split ? 0px : chip.active ? 4px : 9px;
         spacing: 6px;
-        Text {
-            text: chip.label;
-            color: Theme.text-dim;
-            font-size: 12px;
-            vertical-alignment: center;
-        }
         Text {
             text: chip.value;
             color: chip.active ? Theme.lilac-text : Theme.text;
             font-size: 13px;
             font-weight: 600;
             vertical-alignment: center;
-            max-width: 150px;
+            max-width: 180px;
             overflow: elide;
         }
         if !split && !chip.active: Text { text: "▾"; color: Theme.text-dim; font-size: 11px; vertical-alignment: center; }
@@ -304,11 +471,13 @@ component Chip inherits Rectangle {
             just-dropped = false;
         }
     }
+    // The field's name, above the pill: the value has the pill to itself.
+    label := ChipLabel { text: chip.label.to-uppercase(); }
     TourMark { id: chip.kind == 2 ? "ui,chip_bpm" : chip.kind == 3 ? "ui,chip_key" : ""; }
 }
 
 export component FilterBar inherits Rectangle {
-    height: 34px;
+    height: 48px;
     // Where the open popup hangs from.
     property <length> popup-x;
     // "+" shows the fields beyond the core ones and the DJ's tags.
@@ -332,13 +501,62 @@ export component FilterBar inherits Rectangle {
 
     HorizontalLayout {
         padding-left: 6px;
+        // Room above the pills for their labels.
+        padding-top: 16px;
+        padding-bottom: 2px;
         spacing: 8px;
-        Text {
+        if !FilterUi.rules-mode: Text {
             text: "Filter";
             color: Theme.text;
             font-size: 14px;
             font-weight: 600;
             vertical-alignment: center;
+        }
+        // A smart list's rules: the title opens Match All / Match Any.
+        if FilterUi.rules-mode: Rectangle {
+            width: rules-title.preferred-width + 8px;
+            rules-title := HorizontalLayout {
+                x: 0px;
+                spacing: 5px;
+                Text {
+                    text: "Rules";
+                    color: Theme.text;
+                    font-size: 14px;
+                    font-weight: 600;
+                    vertical-alignment: center;
+                }
+                Text {
+                    text: "▾";
+                    color: rtta.has-hover ? Theme.text : Theme.text-dim;
+                    font-size: 11px;
+                    vertical-alignment: center;
+                }
+            }
+            rtta := TouchArea { mouse-cursor: pointer; clicked => { match-menu.show(); } }
+            match-menu := PopupWindow {
+                x: 0px;
+                y: parent.height + 4px;
+                width: 170px;
+                close-policy: close-on-click-outside;
+                PopupBackground {}
+                VerticalLayout {
+                    padding: 6px;
+                    for item[i] in ["Match All", "Match Any"]: Rectangle {
+                        height: 28px;
+                        border-radius: 5px;
+                        background: mmta.has-hover ? Theme.n-38373d : transparent;
+                        Text { x: 8px; text: (FilterUi.rules-any == (i == 1)) ? "✓" : ""; color: Theme.text; font-size: 13px; vertical-alignment: center; }
+                        Text { x: 26px; text: item; color: Theme.text; font-size: 13px; vertical-alignment: center; }
+                        mmta := TouchArea {
+                            mouse-cursor: pointer;
+                            clicked => {
+                                FilterUi.set-rules-any(i == 1);
+                                match-menu.close();
+                            }
+                        }
+                    }
+                }
+            }
         }
         for c[i] in FilterUi.chips: VerticalLayout {
             alignment: center;
@@ -369,6 +587,57 @@ export component FilterBar inherits Rectangle {
                         FilterUi.remove(i);
                     } else {
                         FilterUi.drop(i, self.absolute-position.x - root.absolute-position.x + x);
+                    }
+                }
+            }
+        }
+        // Search text the chips can't show (from an import, or typed).
+        if FilterUi.rules-mode && FilterUi.rules-rest != "": VerticalLayout {
+            alignment: center;
+            rest-chip := Rectangle {
+                ChipLabel { text: "SEARCH"; }
+                height: 26px;
+                border-radius: 13px;
+                background: rcta.has-hover ? Theme.n-2c2c2f : Theme.control;
+                border-width: 1px;
+                border-color: Theme.accent;
+                HorizontalLayout {
+                    padding-left: 11px;
+                    padding-right: 11px;
+                    spacing: 6px;
+                    Text { text: FilterUi.rules-rest; color: Theme.lilac-text; font-size: 13px; font-weight: 600; vertical-alignment: center; max-width: 180px; overflow: elide; }
+                }
+                rcta := TouchArea {
+                    mouse-cursor: pointer;
+                    clicked => {
+                        popup-x = min(rest-chip.absolute-position.x - root.absolute-position.x, root.width - 330px);
+                        rest-editor.show();
+                    }
+                }
+            }
+        }
+        // How many of the tracks found the smart list keeps.
+        if FilterUi.rules-mode: VerticalLayout {
+            alignment: center;
+            limit-chip := Rectangle {
+                ChipLabel { text: "LIMIT"; }
+                height: 26px;
+                border-radius: 13px;
+                background: lcta.has-hover ? Theme.n-2c2c2f : Theme.control;
+                border-width: 1px;
+                border-color: FilterUi.limit-on ? Theme.accent : Theme.border;
+                HorizontalLayout {
+                    padding-left: 11px;
+                    padding-right: 9px;
+                    spacing: 6px;
+                    Text { text: FilterUi.limit-text; color: FilterUi.limit-on ? Theme.lilac-text : Theme.text; font-size: 13px; font-weight: 600; vertical-alignment: center; }
+                    Text { text: "▾"; color: Theme.text-dim; font-size: 11px; vertical-alignment: center; }
+                }
+                lcta := TouchArea {
+                    mouse-cursor: pointer;
+                    clicked => {
+                        popup-x = min(limit-chip.absolute-position.x - root.absolute-position.x, root.width - 290px);
+                        limit-editor.show();
                     }
                 }
             }
@@ -472,7 +741,81 @@ export component FilterBar inherits Rectangle {
             }
         }
         Rectangle { horizontal-stretch: 1; }
-        if FilterUi.any-active: Rectangle {
+        if FilterUi.rules-mode && FilterUi.rules-dirty: Rectangle {
+            width: 56px;
+            Text {
+                text: "Revert";
+                color: rvta.has-hover ? Theme.text : Theme.text-dim;
+                font-size: 13px;
+                font-weight: 600;
+            }
+            rvta := TouchArea { mouse-cursor: pointer; clicked => { FilterUi.revert-rules(); } }
+        }
+        if FilterUi.rules-mode: HorizontalLayout {
+            padding-right: 6px;
+            VerticalLayout {
+                alignment: center;
+                save-button := Rectangle {
+                    height: 26px;
+                    width: 74px;
+                    border-radius: 13px;
+                    background: FilterUi.rules-dirty ? Theme.accent : Theme.control;
+                    border-width: 1px;
+                    border-color: FilterUi.rules-dirty ? Theme.accent : Theme.border;
+                    HorizontalLayout {
+                        Rectangle {
+                            horizontal-stretch: 1;
+                            Text {
+                                text: "Save";
+                                color: FilterUi.rules-dirty ? Theme.on-selection : Theme.text-dim;
+                                font-size: 13px;
+                                font-weight: 600;
+                            }
+                            svta := TouchArea { mouse-cursor: pointer; clicked => { if FilterUi.rules-dirty { FilterUi.save-rules(); } } }
+                        }
+                        Rectangle { width: 1px; background: FilterUi.rules-dirty ? Theme.on-selection : Theme.border; height: 14px; }
+                        Rectangle {
+                            width: 24px;
+                            Text { text: "▾"; color: FilterUi.rules-dirty ? Theme.on-selection : Theme.text-dim; font-size: 11px; }
+                            smta := TouchArea { mouse-cursor: pointer; clicked => { save-menu.show(); } }
+                        }
+                    }
+                    save-menu := PopupWindow {
+                        x: parent.width - 200px;
+                        y: 30px;
+                        width: 200px;
+                        close-policy: close-on-click-outside;
+                        PopupBackground {}
+                        VerticalLayout {
+                            padding: 6px;
+                            Rectangle {
+                                height: 28px;
+                                border-radius: 5px;
+                                background: snta.has-hover ? Theme.n-38373d : transparent;
+                                Text { x: 8px; text: "Save as New Smart List…"; color: Theme.text; font-size: 13px; vertical-alignment: center; }
+                                snta := TouchArea {
+                                    mouse-cursor: pointer;
+                                    clicked => {
+                                        save-menu.close();
+                                        save-new-popup.show();
+                                    }
+                                }
+                            }
+                        }
+                    }
+                    save-new-popup := PopupWindow {
+                        x: parent.width - 300px;
+                        y: 30px;
+                        close-policy: close-on-click-outside;
+                        SaveListPopup {
+                            title: "Save as New Smart List";
+                            done => { save-new-popup.close(); }
+                        }
+                    }
+                }
+            }
+        }
+        if !FilterUi.rules-mode && FilterUi.any-active: Rectangle {
             width: 50px;
             Text {
                 text: "Clear";
@@ -516,6 +859,48 @@ export component FilterBar inherits Rectangle {
                     vertical-alignment: center;
                     ecta := TouchArea { mouse-cursor: pointer; clicked => { FilterUi.clear(FilterUi.editing); } }
                 }
+            }
+            // Any of, None of (All of for tags); In the last for days.
+            if FilterUi.ops.length > 0 && chip.kind != 1: Segments {
+                items: FilterUi.ops;
+                chosen: FilterUi.op;
+                picked(i) => { FilterUi.set-op(i); }
+            }
+            // A number range: rating, play count.
+            if chip.kind == 4: HorizontalLayout {
+                spacing: 8px;
+                height: 30px;
+                LineEdit {
+                    width: 112px;
+                    placeholder-text: chip.field == "rating" ? "From (0–5)" : "From";
+                    text <=> FilterUi.range-low;
+                    edited(t) => { FilterUi.set-range(t, FilterUi.range-high); }
+                }
+                Text { text: "–"; color: Theme.text-dim; vertical-alignment: center; }
+                LineEdit {
+                    width: 112px;
+                    placeholder-text: chip.field == "rating" ? "To (0–5)" : "To";
+                    text <=> FilterUi.range-high;
+                    edited(t) => { FilterUi.set-range(FilterUi.range-low, t); }
+                }
+            }
+            if chip.kind == 4: Text {
+                text: "Leave one end empty for at least or at most.";
+                color: Theme.text-dim;
+                font-size: 12px;
+                wrap: word-wrap;
+            }
+            // Days: the number, or a quick pick below.
+            if chip.kind == 5: HorizontalLayout {
+                spacing: 8px;
+                height: 30px;
+                LineEdit {
+                    width: 90px;
+                    placeholder-text: "Days";
+                    text <=> FilterUi.days;
+                    edited(t) => { FilterUi.set-days(t); }
+                }
+                Text { text: "days"; color: Theme.text-dim; vertical-alignment: center; }
             }
             // Tempo: a range, or near the playing track.
             if chip.kind == 2: HorizontalLayout {
@@ -566,23 +951,19 @@ export component FilterBar inherits Rectangle {
                 font-size: 12px;
                 wrap: word-wrap;
             }
-            // Tags: a track needs any of the words picked, or all of them.
-            if chip.kind == 1: HorizontalLayout {
-                spacing: 10px;
-                Text { text: "Match"; color: Theme.text-dim; font-size: 12px; vertical-alignment: center; }
-                Segments {
-                    horizontal-stretch: 1;
-                    items: ["Any", "All"];
-                    chosen: FilterUi.match-all ? 1 : 0;
-                    picked(i) => { FilterUi.set-match-all(i == 1); }
-                }
+            // Tags: a track needs any of the words picked, all of them, or
+            // none.
+            if chip.kind == 1: Segments {
+                items: FilterUi.ops;
+                chosen: FilterUi.op;
+                picked(i) => { FilterUi.set-op(i); }
             }
-            if chip.kind != 2 && (FilterUi.choices.length + FilterUi.more > 12 || FilterUi.choice-search != ""): LineEdit {
+            if chip.kind != 2 && chip.kind != 4 && (FilterUi.choices.length + FilterUi.more > 12 || FilterUi.choice-search != ""): LineEdit {
                 placeholder-text: "Find " + chip.label;
                 text <=> FilterUi.choice-search;
                 edited(t) => { FilterUi.search-choices(t); }
             }
-            if chip.kind != 2: ScrollView {
+            if chip.kind != 2 && chip.kind != 4: ScrollView {
                 height: min(max(FilterUi.choices.length + (FilterUi.more > 0 ? 1 : 0), 1) * 28px, 308px);
                 VerticalLayout {
                     for c[i] in FilterUi.choices: Rectangle {
@@ -645,7 +1026,7 @@ export component FilterBar inherits Rectangle {
                 Rectangle {
                     width: rt.preferred-width;
                     rt := Text {
-                        text: "Remove from bar";
+                        text: FilterUi.rules-mode ? "Remove Rule" : "Remove from bar";
                         color: rta.has-hover ? Theme.text : Theme.text-dim;
                         font-size: 12px;
                         vertical-alignment: center;
@@ -661,4 +1042,101 @@ export component FilterBar inherits Rectangle {
             }
         }
     }
+
+    // The search text the chips can't show.
+    rest-editor := PopupWindow {
+        x: popup-x;
+        y: 32px;
+        width: 320px;
+        close-policy: close-on-click-outside;
+        PopupBackground {}
+        VerticalLayout {
+            padding: 12px;
+            spacing: 8px;
+            Text { text: "Search"; color: Theme.text; font-size: 15px; font-weight: 700; }
+            Text { text: "Rules the chips can't show, as search text."; color: Theme.text-dim; font-size: 12px; wrap: word-wrap; }
+            LineEdit {
+                text <=> FilterUi.rules-rest;
+                accepted(t) => {
+                    FilterUi.set-rules-rest(t);
+                    rest-editor.close();
+                }
+            }
+            HorizontalLayout {
+                alignment: end;
+                spacing: 14px;
+                Text {
+                    text: "Remove";
+                    color: rmta.has-hover ? Theme.text : Theme.text-dim;
+                    font-size: 13px;
+                    rmta := TouchArea { mouse-cursor: pointer; clicked => { FilterUi.set-rules-rest(""); rest-editor.close(); } }
+                }
+                Text {
+                    text: "Done";
+                    color: dta.has-hover ? Theme.text : Theme.lilac-text;
+                    font-size: 13px;
+                    font-weight: 600;
+                    dta := TouchArea { mouse-cursor: pointer; clicked => { FilterUi.set-rules-rest(FilterUi.rules-rest); rest-editor.close(); } }
+                }
+            }
+        }
+    }
+
+    // The smart list's limit: how many tracks, picked how.
+    limit-editor := PopupWindow {
+        x: popup-x;
+        y: 32px;
+        width: 280px;
+        close-policy: close-on-click-outside;
+        PopupBackground {}
+        VerticalLayout {
+            padding: 12px;
+            spacing: 8px;
+            HorizontalLayout {
+                spacing: 10px;
+                height: 24px;
+                Text { text: "Limit to"; color: Theme.text; font-size: 15px; font-weight: 700; vertical-alignment: center; horizontal-stretch: 1; }
+                VerticalLayout {
+                    alignment: center;
+                    Toggle {
+                        on: FilterUi.limit-on;
+                        toggled => { FilterUi.set-limit(!FilterUi.limit-on, FilterUi.limit-count, FilterUi.limit-by); }
+                    }
+                }
+            }
+            HorizontalLayout {
+                spacing: 8px;
+                height: 30px;
+                LineEdit {
+                    width: 90px;
+                    text <=> FilterUi.limit-count;
+                    edited(t) => { FilterUi.set-limit(true, t, FilterUi.limit-by); }
+                }
+                Text { text: "tracks, picked by"; color: Theme.text-dim; vertical-alignment: center; }
+            }
+            VerticalLayout {
+                for by[i] in FilterUi.limit-bys: Rectangle {
+                    height: 28px;
+                    border-radius: 5px;
+                    background: bta.has-hover ? Theme.n-38373d : transparent;
+                    HorizontalLayout {
+                        padding-left: 6px;
+                        spacing: 8px;
+                        VerticalLayout { alignment: center; Check { on: FilterUi.limit-on && i == FilterUi.limit-by; } }
+                        Text { text: by; color: Theme.text; font-size: 13px; vertical-alignment: center; horizontal-stretch: 1; }
+                        if i == 5 && FilterUi.limit-on && FilterUi.limit-by == 5: Text {
+                            text: "Reshuffle";
+                            color: rsta.has-hover ? Theme.text : Theme.lilac-text;
+                            font-size: 12px;
+                            font-weight: 600;
+                            vertical-alignment: center;
+                            rsta := TouchArea { mouse-cursor: pointer; clicked => { FilterUi.reshuffle(); } }
+                        }
+                    }
+                    bta := TouchArea { z: -1; mouse-cursor: pointer; clicked => { FilterUi.set-limit(true, FilterUi.limit-count, i); } }
+                }
+            }
+        }
+    }
+
 }

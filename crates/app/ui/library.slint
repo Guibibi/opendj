@@ -14,7 +14,7 @@ import { CueList } from "cues.slint";
 import { LyricsPanel } from "lyrics.slint";
 import { NowPlayingView } from "nowplaying.slint";
 import { PageView, PageUi } from "pages.slint";
-import { FilterBar, FilterUi, SuggestionList } from "filters.slint";
+import { FilterBar, FilterUi, LeavePrompt, SaveListPopup, SuggestionList } from "filters.slint";
 import { CrateIcon, CrateColors } from "crate_icon.slint";
 import { TourMark } from "tourmark.slint";
 import { SourceIcon } from "source_icon.slint";
@@ -599,6 +599,9 @@ export global LibraryEdit {
     // shows with the filter bar, and Save turns the filters into the list.
     callback start-smart-list();
     in-out property <bool> making-smart;
+    // Copies the smart list at a tree row: another smart list, or a
+    // playlist of its tracks now (fixed); returns the copy's row.
+    callback copy-smart-list(index: int, fixed: bool) -> int;
     pure callback rule-at(index: int) -> string;
     callback set-rule(index: int, text: string);
     // The stage folders are set up, so tracks can move between stages.
@@ -2446,8 +2449,9 @@ component FolderIcon inherits Rectangle {
     }
     if kind != 1 && kind != 2 && kind != 6 && kind != 7 && kind != 9 && kind != 11 && kind != 12 && kind != 21 && kind != 14 && kind != 15 && kind != 16 && kind != 17 && kind != 18 && kind != 20 && kind != 24: Text {
         text: kind == 0 || kind == 19 ? "♫" : kind == 3 ? "✦" : kind == 4 ? "♥" : kind == 5 ? "◷" : kind == 8 ? "★" : kind == 10 ? "↓" : kind == 12 ? "✚" : kind == 13 ? "◦" : "≡";
-        // The collection's stages in their own colors.
-        color: Theme.stage-tint(kind);
+        // The collection's stages in their own colors; a smart list that
+        // follows the playing deck in green.
+        color: kind == 3 && tint >= 0 ? CrateColors.colors[tint] : Theme.stage-tint(kind);
         font-size: kind == 2 ? 18px : 14px;
         font-weight: 700;
     }
@@ -3557,6 +3561,13 @@ component FolderTree inherits Rectangle {
                     folder-menu.close();
                 }
             }
+            if menu-editable && (menu-kind == 1 || menu-kind == 17): MenuLine {
+                text: "New Smart Playlist";
+                clicked => {
+                    name-in-place(LibraryEdit.create(4, menu-index));
+                    folder-menu.close();
+                }
+            }
             if menu-editable && menu-kind == 1: MenuLine {
                 text: "New Folder";
                 clicked => {
@@ -3653,7 +3664,21 @@ component FolderTree inherits Rectangle {
                 }
             }
             if menu-editable && menu-kind == 3: MenuLine {
-                text: "Edit search…";
+                text: "Duplicate";
+                clicked => {
+                    name-in-place(LibraryEdit.copy-smart-list(menu-index, false));
+                    folder-menu.close();
+                }
+            }
+            if menu-editable && menu-kind == 3: MenuLine {
+                text: "Make a Playlist";
+                clicked => {
+                    name-in-place(LibraryEdit.copy-smart-list(menu-index, true));
+                    folder-menu.close();
+                }
+            }
+            if menu-editable && menu-kind == 3: MenuLine {
+                text: "Edit as Search Text…";
                 clicked => {
                     rename-index = menu-index;
                     rename-text = LibraryEdit.rule-at(menu-index);
@@ -5780,15 +5805,9 @@ component TrackList inherits Rectangle {
                         font-size: 14px;
                         vertical-alignment: center;
                     }
-                    // A smart list's search, so it's clear why these tracks are here.
-                    Text {
-                        text: LibraryEdit.rule != "" && empty-title == "" ? "· " + LibraryEdit.rule : "";
-                        color: Theme.lilac-text;
-                        font-size: 13px;
-                        vertical-alignment: center;
-                        horizontal-stretch: 1;
-                        overflow: elide;
-                    }
+                    // Spare room goes past the title (a smart list's rules show
+                    // on the filter bar, not here).
+                    Rectangle { horizontal-stretch: 1; }
                     if LibraryEdit.making-smart && search-text == "" && !FilterUi.any-active: Text {
                         text: "Add filters for the smart playlist, then Save";
                         color: Theme.lilac-text;
@@ -5883,7 +5902,7 @@ component TrackList inherits Rectangle {
                 width: max(self.preferred-width, parent.width - search-x - search-w - 10px);
                 alignment: end;
                 spacing: 10px;
-                if (search-text != "" || FilterUi.any-active) && LibraryEdit.can-save-search: Rectangle {
+                if (search-text != "" || FilterUi.any-active) && LibraryEdit.can-save-search && !FilterUi.rules-mode: Rectangle {
                     width: LibraryEdit.making-smart ? 136px : 44px;
                     Text {
                         text: LibraryEdit.making-smart ? "Save Smart Playlist" : "Save";
@@ -5896,10 +5915,17 @@ component TrackList inherits Rectangle {
                     sta := TouchArea {
                         mouse-cursor: pointer;
                         clicked => {
-                            LibraryEdit.making-smart = false;
-                            LibraryEdit.name-row = LibraryEdit.save-search(search-text);
-                            search-text = "";
-                            search("");
+                            FilterUi.prepare-save();
+                            header-save.show();
+                        }
+                    }
+                    // Asks the new smart list's name and folder first.
+                    header-save := PopupWindow {
+                        x: parent.width - 300px;
+                        y: parent.height + 6px;
+                        close-policy: close-on-click-outside;
+                        SaveListPopup {
+                            done => { header-save.close(); }
                         }
                     }
                 }
@@ -6445,6 +6471,12 @@ component TrackList inherits Rectangle {
         y: search-row.y + search-row.height + 4px;
         width: max(search-row.search-w, 420px);
         max-list-height: root.height - self.y - 60px;
+    }
+
+    // A smart list left with changes: keep them or let them go.
+    if FilterUi.leave-open: LeavePrompt {
+        x: root.width - self.width - 16px;
+        y: search-row.y + search-row.height + 8px;
     }
 
     // A key shift as the library marks it: "+1", "−2".

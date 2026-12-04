@@ -149,6 +149,13 @@ impl Browser {
                     open.pop();
                 }
                 let parent = open.last().map(|&(_, i)| i);
+                // A smart list goes as the tracks it has now; one that
+                // follows the playing deck means nothing on a stick.
+                if let Contents::Query(q) = &m.contents {
+                    if opendj_library::query::Query::parse(q).uses_deck() {
+                        continue;
+                    }
+                }
                 let list = list_of(self, n, parent);
                 if list.folder {
                     open.push((m.depth, lists.len()));

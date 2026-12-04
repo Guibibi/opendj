@@ -32,11 +32,17 @@ pub enum Kind {
     Key,
     /// Pick crates; a track in any of them is in.
     Crates,
+    /// Pick the DJ's playlists and crates (`list:`).
+    Lists,
+    /// A number range: rating, play count (`rating:>=4`).
     Rating,
     Color,
     Year,
     Played,
+    /// Days: added or last played in the last so many days, or not.
     Added,
+    /// What a smart list looks through: the folder it's in, a stage.
+    Scope,
 }
 
 /// A field the bar can filter on.
@@ -79,8 +85,19 @@ pub fn fields(names: &FieldNames) -> Vec<Field> {
         f("year", "Year", Kind::Year),
         f("played", "Play Count", Kind::Played),
         f("added", "Date Added", Kind::Added),
+        f("lastplayed", "Last Played", Kind::Added),
+        f("list", "Playlists", Kind::Lists),
     ]);
     out
+}
+
+/// The scope chip, first on the bar while a smart list's rules show.
+pub fn scope_field() -> Field {
+    Field {
+        id: "in".into(),
+        label: "In".into(),
+        kind: Kind::Scope,
+    }
 }
 
 /// The Key chip's ways to match the playing track, as the popup names
@@ -119,6 +136,34 @@ pub fn section(field: &Field) -> i32 {
         (Kind::Tags(_), _) => 1,
         (_, "genre" | "crate" | "bpm" | "key" | "rating" | "color") => 0,
         _ => 2,
+    }
+}
+
+/// What a chip's popup shows (see `FilterChip.kind` in filters.slint): 0
+/// values to pick, 1 tags, 2 tempo, 3 key, 4 a number range, 5 days, 6 the
+/// scope (one pick).
+pub fn chip_kind(kind: Kind) -> i32 {
+    match kind {
+        Kind::Tags(_) => 1,
+        Kind::Bpm => 2,
+        Kind::Key => 3,
+        Kind::Rating | Kind::Played => 4,
+        Kind::Added => 5,
+        Kind::Scope => 6,
+        _ => 0,
+    }
+}
+
+/// The operators a chip's popup offers, in order; empty for none. For
+/// picks the last is "None of".
+pub fn ops(kind: Kind) -> &'static [&'static str] {
+    match kind {
+        Kind::Tags(_) => &["Any of", "All of", "None of"],
+        Kind::Text | Kind::Crates | Kind::Lists | Kind::Key | Kind::Color | Kind::Year => {
+            &["Any of", "None of"]
+        }
+        Kind::Added => &["In the last", "Not in the last"],
+        _ => &[],
     }
 }
 
@@ -164,6 +209,45 @@ pub struct Filters {
     /// How keys must match the playing track's: 0 by the app's key
     /// mixing setting, 1 the same key, 2 Harmonic, 3 Fuzzy.
     pub key_match: usize,
+    /// Fields whose picks are left out ("is none of"), not kept.
+    pub negated: HashSet<String>,
+    /// Number ranges (rating, play count): from and to, either empty.
+    pub ranges: HashMap<String, (String, String)>,
+    /// Days (date added, last played): in the last so many days, or with
+    /// `true` longer ago.
+    pub days: HashMap<String, (bool, String)>,
+    /// Any chip is enough, rather than all of them (a smart list's rules).
+    pub any: bool,
+}
+
+/// Whether a field's chip takes a number range rather than picks.
+fn ranged(kind: Kind) -> bool {
+    matches!(kind, Kind::Rating | Kind::Played)
+}
+
+fn number(s: &str) -> Option<f64> {
+    s.trim().replace(',', ".").parse::<f64>().ok()
+}
+
+/// A typed range as search text: `rating:2-4`, `rating:>=2`,
+/// `rating:<=4`; empty for none.
+fn range_text(field: &str, low: &str, high: &str) -> String {
+    match (number(low), number(high)) {
+        (Some(a), Some(b)) => format!("{field}:{a}-{b}"),
+        (Some(a), None) => format!("{field}:>={a}"),
+        (None, Some(b)) => format!("{field}:<={b}"),
+        (None, None) => String::new(),
+    }
+}
+
+/// What a range chip says: "120 – 128", "4+", "≤ 2", "--".
+fn range_summary(low: &str, high: &str) -> String {
+    match (low.trim(), high.trim()) {
+        ("", "") => "--".into(),
+        (low, "") => format!("{low}+"),
+        ("", high) => format!("≤ {high}"),
+        (low, high) => format!("{low} – {high}"),
+    }
 }
 
 impl Filters {
@@ -184,6 +268,14 @@ impl Filters {
                     || !self.bpm_high.trim().is_empty()
             }
             Kind::Key if self.key_follow => true,
+            k if ranged(k) => self
+                .ranges
+                .get(&field.id)
+                .is_some_and(|(a, b)| number(a).is_some() || number(b).is_some()),
+            Kind::Added => self
+                .days
+                .get(&field.id)
+                .is_some_and(|(_, d)| d.trim().parse::<u32>().is_ok()),
             _ => self.picked.get(&field.id).is_some_and(|p| !p.is_empty()),
         }
     }
@@ -241,6 +333,9 @@ impl Filters {
     /// Clears a field's chip.
     pub fn clear(&mut self, field: &Field) {
         self.picked.remove(&field.id);
+        self.negated.remove(&field.id);
+        self.ranges.remove(&field.id);
+        self.days.remove(&field.id);
         match field.kind {
             Kind::Bpm => {
                 self.bpm_follow = false;
@@ -318,12 +413,45 @@ impl Filters {
                 Some(k) => format!("Match {}", k.label(camelot)),
                 None => "Match".into(),
             },
+            Kind::Rating => match self.ranges.get(&field.id) {
+                Some((a, b)) => {
+                    let stars = |s: &str| number(s).map(|n| "★".repeat(n.clamp(0.0, 5.0) as usize));
+                    match (stars(a), stars(b)) {
+                        (Some(a), Some(b)) if a == b => a,
+                        (Some(a), None) if a.is_empty() => "--".into(),
+                        (Some(a), None) => format!("{a} or more"),
+                        (None, Some(b)) if b.is_empty() => "No rating".into(),
+                        (None, Some(b)) => format!("{b} or less"),
+                        _ => range_summary(a, b),
+                    }
+                }
+                None => "--".into(),
+            },
+            k if ranged(k) => match self.ranges.get(&field.id) {
+                Some((a, b)) => range_summary(a, b),
+                None => "--".into(),
+            },
+            Kind::Added => match self.days.get(&field.id) {
+                Some((not, d)) if d.trim().parse::<u32>().is_ok() => {
+                    format!(
+                        "{} {} days",
+                        if *not { "not in last" } else { "last" },
+                        d.trim()
+                    )
+                }
+                _ => "--".into(),
+            },
             _ => {
                 let picked = self.picked.get(&field.id).map_or(&[][..], Vec::as_slice);
+                let not = if self.negated.contains(&field.id) {
+                    "not "
+                } else {
+                    ""
+                };
                 match picked {
                     [] => "--".into(),
-                    [(_, one)] => one.clone(),
-                    [(_, first), rest @ ..] => format!("{first} +{}", rest.len()),
+                    [(_, one)] => format!("{not}{one}"),
+                    [(_, first), rest @ ..] => format!("{not}{first} +{}", rest.len()),
                 }
             }
         }
@@ -344,18 +472,58 @@ impl Filters {
         deck: Option<(f64, Option<Key>)>,
         skip: &str,
     ) -> String {
-        let mut text = String::new();
-        for f in fields.iter().filter(|f| f.id != skip) {
-            text = and_text(&text, &self.field_text(f, deck));
+        let parts: Vec<String> = fields
+            .iter()
+            .filter(|f| f.id != skip)
+            .map(|f| self.field_text(f, deck))
+            .filter(|t| !t.is_empty())
+            .collect();
+        if self.any {
+            // Each chip whole: `(a | b) | c` would read the same, but
+            // `x y | z` would not.
+            return parts
+                .iter()
+                .map(|p| {
+                    if p.contains(' ') && !(p.starts_with('(') && p.ends_with(')')) {
+                        format!("({p})")
+                    } else {
+                        p.clone()
+                    }
+                })
+                .collect::<Vec<_>>()
+                .join(" | ");
         }
-        text
+        parts
+            .iter()
+            .fold(String::new(), |text, p| and_text(&text, p))
     }
 
     fn field_text(&self, field: &Field, deck: Option<(f64, Option<Key>)>) -> String {
         let picked = self.picked.get(&field.id).map_or(&[][..], Vec::as_slice);
         let terms = || picked.iter().map(|(t, _)| t.as_str());
-        let any = || terms().collect::<Vec<_>>().join(" | ");
+        let negated = self.negated.contains(&field.id);
+        let any = || match (picked.len(), negated) {
+            (0, _) => String::new(),
+            (1, false) => picked[0].0.clone(),
+            (1, true) => format!("-{}", picked[0].0),
+            (_, not) => format!(
+                "{}({})",
+                if not { "-" } else { "" },
+                terms().collect::<Vec<_>>().join(" | ")
+            ),
+        };
         match field.kind {
+            k if ranged(k) => match self.ranges.get(&field.id) {
+                Some((a, b)) => range_text(&field.id, a, b),
+                None => String::new(),
+            },
+            Kind::Added => match self.days.get(&field.id) {
+                Some((not, d)) => match d.trim().parse::<u32>() {
+                    Ok(d) => format!("{}:{}{d}d", field.id, if *not { ">" } else { "<" }),
+                    Err(_) => String::new(),
+                },
+                None => String::new(),
+            },
             Kind::Bpm if self.bpm_follow => match deck.filter(|(bpm, _)| *bpm > 0.0) {
                 Some((bpm, _)) => {
                     let t = TOLERANCES[self.tolerance];
@@ -383,7 +551,7 @@ impl Filters {
                 };
                 and_text(&follow, &any())
             }
-            Kind::Tags(_) if self.match_all.contains(&field.id) => {
+            Kind::Tags(_) if self.match_all.contains(&field.id) && !negated => {
                 terms().collect::<Vec<_>>().join(" ")
             }
             _ => any(),
@@ -403,7 +571,7 @@ pub(super) struct FilterState {
     pub filters: Filters,
     /// The field whose popup is open, every value it offers, and the text
     /// typed to find one.
-    editing: Option<String>,
+    pub editing: Option<String>,
     choices: Vec<Choice>,
     find: String,
     /// The popup lists every value, not just the first few with tracks.
@@ -484,7 +652,7 @@ impl FilterState {
             .and_then(|id| self.field(id))
             .map(|f| f.kind)
         {
-            Some(Kind::Text | Kind::Tags(_) | Kind::Crates) => SHORT_LIST,
+            Some(Kind::Text | Kind::Tags(_) | Kind::Crates | Kind::Lists) => SHORT_LIST,
             Some(Kind::Key | Kind::Year) => usize::MAX,
             _ => return (self.choices.iter().collect(), 0),
         };
@@ -569,9 +737,26 @@ impl Browser {
                 ) else {
                     return;
                 };
-                f.filters.toggle(&id, &c);
-                if f.filters.is_picked(&id, &c.term) {
-                    f.picked_now(&id, &c.term);
+                match f.field(&id).map(|x| x.kind) {
+                    // Quick picks fill in the days.
+                    Some(Kind::Added) => {
+                        let not = f.filters.days.get(&id).is_some_and(|(n, _)| *n);
+                        f.filters.days.insert(id.clone(), (not, c.term.clone()));
+                    }
+                    // One scope at a time.
+                    Some(Kind::Scope) => {
+                        let on = f.filters.is_picked(&id, &c.term);
+                        f.filters.picked.remove(&id);
+                        if !on {
+                            f.filters.toggle(&id, &c);
+                        }
+                    }
+                    _ => {
+                        f.filters.toggle(&id, &c);
+                        if f.filters.is_picked(&id, &c.term) {
+                            f.picked_now(&id, &c.term);
+                        }
+                    }
                 }
                 b.filters_changed();
             })
@@ -592,6 +777,66 @@ impl Browser {
             w(&|b| {
                 b.filter.find = text.to_string();
                 b.refresh_filter_ui();
+            })
+        });
+        let w = with.clone();
+        ui.on_set_op(move |op| {
+            w(&|b| {
+                let f = &mut b.filter;
+                let Some(field) = f.editing.as_deref().and_then(|id| f.field(id)).cloned() else {
+                    return;
+                };
+                let id = field.id.clone();
+                match field.kind {
+                    Kind::Added => {
+                        f.filters.days.entry(id).or_insert((false, String::new())).0 = op == 1;
+                    }
+                    _ => {
+                        // Any of, then All of for tags, then None of.
+                        let none = op == ops(field.kind).len() as i32 - 1 && op > 0;
+                        let all = matches!(field.kind, Kind::Tags(_)) && op == 1;
+                        if none {
+                            f.filters.negated.insert(id.clone());
+                        } else {
+                            f.filters.negated.remove(&id);
+                        }
+                        if all {
+                            f.filters.match_all.insert(id);
+                        } else {
+                            f.filters.match_all.remove(&id);
+                        }
+                    }
+                }
+                b.filters_changed();
+            })
+        });
+        let w = with.clone();
+        ui.on_set_range(move |low, high| {
+            w(&|b| {
+                let Some(id) = b.filter.editing.clone() else {
+                    return;
+                };
+                b.filter
+                    .filters
+                    .ranges
+                    .insert(id, (low.to_string(), high.to_string()));
+                b.filters_changed();
+            })
+        });
+        let w = with.clone();
+        ui.on_set_days(move |days| {
+            w(&|b| {
+                let Some(id) = b.filter.editing.clone() else {
+                    return;
+                };
+                let entry = b
+                    .filter
+                    .filters
+                    .days
+                    .entry(id)
+                    .or_insert((false, String::new()));
+                entry.1 = days.trim().to_string();
+                b.filters_changed();
             })
         });
         let w = with.clone();
@@ -662,7 +907,7 @@ impl Browser {
                 };
                 b.filter.filters.remove(&field);
                 b.filter.editing = None;
-                settings::set_filter_pinned(&b.filter.filters.pinned);
+                b.save_pinned();
                 b.filters_changed();
             })
         });
@@ -706,7 +951,7 @@ impl Browser {
                     let fields = b.filter.fields.clone();
                     b.filter.filters.move_chip(&fields, from, to);
                     b.filter.editing = None;
-                    settings::set_filter_pinned(&b.filter.filters.pinned);
+                    b.save_pinned();
                     b.refresh_filter_ui();
                 }
             })
@@ -733,6 +978,27 @@ impl Browser {
                 b.filters_changed();
             })
         });
+        // A smart list's rules on the bar.
+        let w = with.clone();
+        ui.on_set_rules_any(move |on| w(&|b| b.set_rules_any(on)));
+        let w = with.clone();
+        ui.on_set_rules_rest(move |text| w(&|b| b.set_rules_rest(&text)));
+        let w = with.clone();
+        ui.on_set_limit(move |on, count, by| w(&|b| b.set_limit(on, &count, by.max(0) as usize)));
+        let w = with.clone();
+        ui.on_reshuffle(move || w(&|b| b.reshuffle()));
+        let w = with.clone();
+        ui.on_save_rules(move || w(&|b| b.save_rules()));
+        let w = with.clone();
+        ui.on_revert_rules(move || w(&|b| b.revert_rules()));
+        let w = with.clone();
+        ui.on_answer_leaving(move |save| w(&|b| b.answer_leaving(save)));
+        let w = with.clone();
+        ui.on_prepare_save(move || w(&|b| b.refresh_save_popup()));
+        let w = with.clone();
+        ui.on_save_new(move |name, folder| {
+            w(&|b| b.save_new_smart_list(&name, folder.max(0) as usize))
+        });
         b.borrow_mut().refresh_filter_ui();
     }
 
@@ -752,7 +1018,7 @@ impl Browser {
         f.filters.added.retain(|p| p != id);
         if !f.filters.pinned.iter().any(|p| p == id) {
             f.filters.pinned.push(id.to_string());
-            settings::set_filter_pinned(&f.filters.pinned);
+            self.save_pinned();
         }
         self.refresh_filter_ui();
         let f = &self.filter;
@@ -787,10 +1053,11 @@ impl Browser {
             return;
         };
         let field = field.clone();
-        let tracks: Vec<usize> = self.row_data().iter().filter_map(|r| r.local).collect();
+        let tracks = self.bar_tracks();
         let f = &self.filter;
+        let rest = self.rules.as_ref().map_or("", |r| r.rest.as_str());
         let others = and_text(
-            &self.search,
+            &and_text(&self.search, rest),
             &f.filters.text_except(&f.fields, self.deck_ref, &field.id),
         );
         let q = Query::parse(&others);
@@ -811,7 +1078,11 @@ impl Browser {
             tracks.iter().map(|&i| &*self.library[i]),
             left.iter().map(|&i| &*self.library[i]),
             &f.filters,
-            &self.crates,
+            if field.kind == Kind::Lists {
+                &self.lists
+            } else {
+                &self.crates
+            },
             &recent,
             self.camelot,
         );
@@ -832,7 +1103,7 @@ impl Browser {
     /// the tracks the bar leaves (the typed search aside, since that's what
     /// is being typed), best first.
     pub(super) fn find_values(&mut self, text: &str) {
-        let tracks: Vec<usize> = self.row_data().iter().filter_map(|r| r.local).collect();
+        let tracks = self.bar_tracks();
         let f = &self.filter;
         let q = Query::parse(&f.filters.text(&f.fields, self.deck_ref));
         let cx = self.context();
@@ -866,10 +1137,39 @@ impl Browser {
         self.filters_changed();
     }
 
-    /// The search and the bar together, as one search.
+    /// The tracks the bar narrows: the list's, or with a smart list's
+    /// rules on it, those of its scope (its folder or the collection).
+    fn bar_tracks(&self) -> Vec<usize> {
+        if self.rules.is_none() {
+            return self.row_data().iter().filter_map(|r| r.local).collect();
+        }
+        let in_parent = self.filter.filters.is_picked("in", "in:parent");
+        match in_parent
+            .then(|| self.parent_tracks(self.current_node))
+            .flatten()
+        {
+            Some(t) => t,
+            None => (0..self.library.len())
+                .filter(|&t| self.in_collection(&self.library[t]))
+                .collect(),
+        }
+    }
+
+    /// The search and the bar together, as one search. With a smart
+    /// list's rules on the bar, the list follows them itself.
     pub(super) fn full_search(&self) -> String {
+        if self.rules.is_some() {
+            return self.search.clone();
+        }
         let f = &self.filter;
         and_text(&self.search, &f.filters.text(&f.fields, self.deck_ref))
+    }
+
+    /// Keeps the chips on the bar for next time; not a smart list's.
+    fn save_pinned(&self) {
+        if self.rules.is_none() {
+            settings::set_filter_pinned(&self.filter.filters.pinned);
+        }
     }
 
     pub(super) fn filtering(&self) -> bool {
@@ -878,6 +1178,10 @@ impl Browser {
 
     /// A chip changed: list again and show it.
     fn filters_changed(&mut self) {
+        if self.rules.is_some() {
+            // A smart list's count in the tree follows its rules.
+            self.refresh_tree();
+        }
         self.refresh_rows();
         self.refresh_filter_ui();
     }
@@ -909,6 +1213,9 @@ impl Browser {
         }
         let f = &mut self.filter;
         f.fields = fields(&names);
+        if self.rules.is_some() {
+            f.fields.insert(0, scope_field());
+        }
         self.column_names_changed(&names);
         let f = &mut self.filter;
         f.names = names;
@@ -941,12 +1248,7 @@ impl Browser {
                 value: f.filters.summary(field, self.deck_ref, self.camelot).into(),
                 active: f.filters.active(field),
                 pinned: f.filters.pinned.contains(&field.id),
-                kind: match field.kind {
-                    Kind::Tags(_) => 1,
-                    Kind::Bpm => 2,
-                    Kind::Key => 3,
-                    _ => 0,
-                },
+                kind: chip_kind(field.kind),
             })
             .collect();
         let addable: Vec<&Field> = f.fields.iter().filter(|x| !shown.contains(x)).collect();
@@ -1039,6 +1341,37 @@ impl Browser {
             }
             .into(),
         );
+        let editing_id = editing.map(|e| e.id.as_str()).unwrap_or_default();
+        ui.set_ops(ModelRc::new(VecModel::from(
+            editing
+                .map(|e| ops(e.kind))
+                .unwrap_or_default()
+                .iter()
+                .map(|s| SharedString::from(*s))
+                .collect::<Vec<_>>(),
+        )));
+        ui.set_op(match editing.map(|e| e.kind) {
+            Some(Kind::Added) => i32::from(f.filters.days.get(editing_id).is_some_and(|d| d.0)),
+            Some(kind) if f.filters.negated.contains(editing_id) => ops(kind).len() as i32 - 1,
+            Some(Kind::Tags(_)) if f.filters.match_all.contains(editing_id) => 1,
+            _ => 0,
+        });
+        let (low, high) = f
+            .filters
+            .ranges
+            .get(editing_id)
+            .cloned()
+            .unwrap_or_default();
+        ui.set_range_low(low.into());
+        ui.set_range_high(high.into());
+        ui.set_days(
+            f.filters
+                .days
+                .get(editing_id)
+                .map(|d| d.1.clone())
+                .unwrap_or_default()
+                .into(),
+        );
         ui.set_bpm_low(f.filters.bpm_low.clone().into());
         ui.set_bpm_high(f.filters.bpm_high.clone().into());
         ui.set_tolerance(f.filters.tolerance as i32);
@@ -1056,6 +1389,8 @@ impl Browser {
             })
             .collect();
         ui.set_suggestions(ModelRc::new(VecModel::from(suggestions)));
+        self.refresh_rules_ui();
+        self.refresh_save_popup();
     }
 }
 
@@ -1123,7 +1458,10 @@ pub fn linked_choices<'a>(
             .find(|x| x.term == c.term)
             .map_or(0, |x| x.count);
     }
-    if matches!(field.kind, Kind::Text | Kind::Tags(_) | Kind::Crates) {
+    if matches!(
+        field.kind,
+        Kind::Text | Kind::Tags(_) | Kind::Crates | Kind::Lists
+    ) {
         let rank = |c: &Choice| {
             (
                 c.label == "(none)",
@@ -1165,13 +1503,14 @@ pub fn choices<'a>(
         }
     };
     let mut out: Vec<Choice> = match field.kind {
-        Kind::Text | Kind::Tags(_) | Kind::Crates | Kind::Year => {
+        Kind::Text | Kind::Tags(_) | Kind::Crates | Kind::Lists | Kind::Year => {
             // Distinct values, counted, in the case first seen.
             let mut seen: HashMap<String, (String, usize)> = HashMap::new();
             let mut none = 0;
             for t in &tracks {
                 let values = match field.kind {
-                    Kind::Crates => crates.get(&t.id).cloned().unwrap_or_default(),
+                    // The caller passes the lists each track is in for Lists.
+                    Kind::Crates | Kind::Lists => crates.get(&t.id).cloned().unwrap_or_default(),
                     _ => values_of(field, t),
                 };
                 if values.is_empty() {
@@ -1221,17 +1560,6 @@ pub fn choices<'a>(
             });
             list
         }
-        Kind::Rating => {
-            let mut list: Vec<Choice> = (0..=5u8)
-                .rev()
-                .map(|n| match n {
-                    0 => choice("No rating".into(), "rating:0".into()),
-                    n => choice("★".repeat(n as usize), format!("rating:{n}")),
-                })
-                .collect();
-            count(&mut list, &|t, c| c.term == format!("rating:{}", t.rating));
-            list
-        }
         Kind::Color => {
             let mut list: Vec<Choice> = COLOR_NAMES
                 .iter()
@@ -1244,34 +1572,30 @@ pub fn choices<'a>(
             count(&mut list, &|t, c| t.info.color == c.swatch);
             list
         }
-        Kind::Played => {
-            let mut list = vec![
-                choice("Never played".into(), "played:0".into()),
-                choice("Played".into(), "played:>0".into()),
-            ];
-            count(&mut list, &|t, c| {
-                (t.info.play_count > 0) == (c.term == "played:>0")
-            });
-            list
-        }
+        // Quick picks that fill in the days.
         Kind::Added => [7, 30, 90, 365]
             .into_iter()
             .map(|d| {
                 let label = match d {
-                    365 => "In the last year".to_string(),
-                    d => format!("In the last {d} days"),
+                    365 => "A year".to_string(),
+                    d => format!("{d} days"),
                 };
-                choice(label, format!("added:<{d}d"))
+                choice(label, d.to_string())
             })
             .collect(),
-        Kind::Bpm => Vec::new(),
+        Kind::Scope => {
+            let mut list = vec![choice("Its folder".into(), "in:parent".into())];
+            list.extend(
+                opendj_library::stages::Stage::ALL
+                    .map(|st| choice(st.title().into(), format!("stage:{}", st.name()))),
+            );
+            list
+        }
+        Kind::Bpm | Kind::Rating | Kind::Played => Vec::new(),
     };
     // Rarely used values stay out of short lists' way, but a picked one is
     // always there to unpick.
-    let fixed = matches!(
-        field.kind,
-        Kind::Rating | Kind::Color | Kind::Played | Kind::Added
-    );
+    let fixed = matches!(field.kind, Kind::Color | Kind::Added | Kind::Scope);
     out.retain(|c| fixed || c.count > 0 || filters.is_picked(&field.id, &c.term));
     if let Some(picked) = filters.picked.get(&field.id) {
         for (term, label) in picked {

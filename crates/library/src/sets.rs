@@ -223,6 +223,40 @@ impl Library {
             .collect())
     }
 
+    /// The DJ's own playlists and crates each track is in, by track id,
+    /// each name once, in name order, for `list:`. Imported lists, history
+    /// and the Inbox list are left out.
+    pub fn lists_by_track(&self) -> Result<HashMap<usize, Vec<String>>, Error> {
+        let inbox = self.inbox_list_id();
+        let lists: HashMap<i64, String> = self
+            .playlists()?
+            .into_iter()
+            .filter(|p| {
+                matches!(
+                    p.kind,
+                    crate::PlaylistKind::List | crate::PlaylistKind::Crate
+                ) && Some(p.id) != inbox
+                    && !is_imported(p)
+            })
+            .map(|p| (p.id, p.name))
+            .collect();
+        let mut q = self
+            .db
+            .prepare("SELECT DISTINCT playlist_id, track_id FROM playlist_tracks")?;
+        let mut out: HashMap<usize, Vec<String>> = HashMap::new();
+        for row in q.query_map([], |r| Ok((r.get::<_, i64>(0)?, r.get::<_, i64>(1)?)))? {
+            let (list, track) = row?;
+            if let Some(name) = lists.get(&list) {
+                out.entry(track_id(track)).or_default().push(name.clone());
+            }
+        }
+        for names in out.values_mut() {
+            names.sort_by_key(|n| n.to_lowercase());
+            names.dedup();
+        }
+        Ok(out)
+    }
+
     /// The crates each track is in, by track id, each crate once, in name
     /// order.
     pub fn crates_by_track(&self) -> Result<HashMap<usize, Vec<String>>, Error> {

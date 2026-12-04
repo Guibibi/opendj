@@ -406,8 +406,9 @@ fn to_opendj_timeline(t: &mut Track) {
 }
 
 /// The playlist tree under `$ROOT`, folders within folders, in Traktor's
-/// order. Traktor's own lists (`_LOOPS`, `_RECORDINGS`) stay out, and so do
-/// smart lists, whose searches openDJ can't say yet.
+/// order. Traktor's own lists (`_LOOPS`, `_RECORDINGS`) stay out. Smart
+/// lists come in as smart lists when openDJ's search can say their search
+/// (see [`smart_query`]); the rest stay out.
 fn playlists(doc: &Document, files: &HashMap<String, PathBuf>) -> Vec<ImportedList> {
     let mut out = Vec::new();
     let root = doc
@@ -461,9 +462,223 @@ fn walk(
                     entries,
                 });
             }
+            Some("SMARTLIST") => {
+                let query = child(n, "SMARTLIST")
+                    .and_then(|l| child(l, "SEARCH_EXPRESSION"))
+                    .and_then(|e| e.attribute("QUERY"))
+                    .and_then(smart_query);
+                if let Some(query) = query {
+                    out.push(ImportedList {
+                        folders: path.clone(),
+                        name,
+                        kind: ImportedListKind::Smart { query },
+                        entries: Vec::new(),
+                    });
+                }
+            }
             _ => {}
         }
     }
+}
+
+/// A Traktor smart list's search (`$GENRE % "Techno" AND $BPM > 120`) in
+/// openDJ's search syntax, or None when part of it has no match here.
+/// Fields are compared with `%` (contains), `==`, `!=`, `<`, `<=`, `>`
+/// and `>=`; joined by `AND`, `OR` and `NOT`, in brackets.
+pub fn smart_query(text: &str) -> Option<String> {
+    let tokens = tokens(text)?;
+    let mut at = 0;
+    let q = or_expr(&tokens, &mut at)?;
+    (at == tokens.len()).then_some(q)
+}
+
+#[derive(Clone, Debug, PartialEq)]
+enum Tok {
+    Field(String),
+    Op(&'static str),
+    Value(String),
+    And,
+    Or,
+    Not,
+    Open,
+    Close,
+}
+
+fn tokens(text: &str) -> Option<Vec<Tok>> {
+    let mut out = Vec::new();
+    let mut chars = text.chars().peekable();
+    while let Some(&c) = chars.peek() {
+        match c {
+            c if c.is_whitespace() => {
+                chars.next();
+            }
+            '(' => {
+                chars.next();
+                out.push(Tok::Open);
+            }
+            ')' => {
+                chars.next();
+                out.push(Tok::Close);
+            }
+            '"' => {
+                chars.next();
+                let mut v = String::new();
+                loop {
+                    match chars.next()? {
+                        '"' => break,
+                        c => v.push(c),
+                    }
+                }
+                out.push(Tok::Value(v));
+            }
+            '%' | '=' | '!' | '<' | '>' => {
+                chars.next();
+                let eq = chars.peek() == Some(&'=');
+                if eq {
+                    chars.next();
+                }
+                out.push(Tok::Op(match (c, eq) {
+                    ('%', false) => "%",
+                    ('=', true) => "==",
+                    ('!', true) => "!=",
+                    ('<', false) => "<",
+                    ('<', true) => "<=",
+                    ('>', false) => ">",
+                    ('>', true) => ">=",
+                    _ => return None,
+                }));
+            }
+            _ => {
+                let mut w = String::new();
+                while let Some(&c) = chars.peek() {
+                    if c.is_whitespace() || "()\"%=!<>".contains(c) {
+                        break;
+                    }
+                    w.push(c);
+                    chars.next();
+                }
+                out.push(match w.to_ascii_uppercase().as_str() {
+                    "AND" => Tok::And,
+                    "OR" => Tok::Or,
+                    "NOT" => Tok::Not,
+                    _ if w.starts_with('$') => Tok::Field(w[1..].to_ascii_uppercase()),
+                    _ => Tok::Value(w),
+                });
+            }
+        }
+    }
+    Some(out)
+}
+
+/// Terms joined by `OR`.
+fn or_expr(t: &[Tok], at: &mut usize) -> Option<String> {
+    let mut parts = vec![and_expr(t, at)?];
+    while t.get(*at) == Some(&Tok::Or) {
+        *at += 1;
+        parts.push(and_expr(t, at)?);
+    }
+    Some(if parts.len() == 1 {
+        parts.remove(0)
+    } else {
+        format!("({})", parts.join(" | "))
+    })
+}
+
+/// Terms joined by `AND` (or side by side).
+fn and_expr(t: &[Tok], at: &mut usize) -> Option<String> {
+    let mut parts = vec![not_expr(t, at)?];
+    loop {
+        match t.get(*at) {
+            Some(Tok::And) => *at += 1,
+            Some(Tok::Field(_) | Tok::Not | Tok::Open) => {}
+            _ => break,
+        }
+        parts.push(not_expr(t, at)?);
+    }
+    Some(parts.join(" "))
+}
+
+fn not_expr(t: &[Tok], at: &mut usize) -> Option<String> {
+    if t.get(*at) == Some(&Tok::Not) {
+        *at += 1;
+        let inner = not_expr(t, at)?;
+        return Some(if inner.starts_with('(') {
+            format!("-{inner}")
+        } else {
+            format!("-({inner})")
+        });
+    }
+    if t.get(*at) == Some(&Tok::Open) {
+        *at += 1;
+        let inner = or_expr(t, at)?;
+        if t.get(*at) != Some(&Tok::Close) {
+            return None;
+        }
+        *at += 1;
+        return Some(if inner.starts_with('(') {
+            inner
+        } else {
+            format!("({inner})")
+        });
+    }
+    let (Some(Tok::Field(f)), Some(Tok::Op(op)), Some(Tok::Value(v))) =
+        (t.get(*at), t.get(*at + 1), t.get(*at + 2))
+    else {
+        return None;
+    };
+    *at += 3;
+    term(f, op, v)
+}
+
+/// One comparison in openDJ's search.
+fn term(field: &str, op: &str, value: &str) -> Option<String> {
+    let text_field = match field {
+        "ARTIST" => Some("artist"),
+        "TITLE" => Some("title"),
+        "ALBUM" => Some("album"),
+        "GENRE" => Some("genre"),
+        "LABEL" => Some("label"),
+        "COMMENT" => Some("comment"),
+        "REMIXER" => Some("remixer"),
+        "COMPOSER" | "PRODUCER" => Some("composer"),
+        _ => None,
+    };
+    let quoted = |v: &str| {
+        if v.is_empty() || v.chars().any(|c| c.is_whitespace() || "()|\"".contains(c)) {
+            format!("\"{}\"", v.replace('"', ""))
+        } else {
+            v.to_string()
+        }
+    };
+    if let Some(name) = text_field {
+        return match op {
+            "%" => Some(format!("{name}:{}", quoted(value))),
+            "==" => Some(format!("{name}:={}", quoted(value))),
+            "!=" => Some(format!("-{name}:={}", quoted(value))),
+            _ => None,
+        };
+    }
+    let (name, number) = match field {
+        "BPM" => ("bpm", value.parse::<f64>().ok()?),
+        "PLAYCOUNT" => ("played", value.parse::<f64>().ok()?),
+        // Traktor keeps 0 to 255; five stars is 255.
+        "RATING" => {
+            let r: f64 = value.parse().ok()?;
+            ("rating", if r > 5.0 { (r / 51.0).round() } else { r })
+        }
+        _ => return None,
+    };
+    let n = if number.fract() == 0.0 {
+        format!("{}", number as i64)
+    } else {
+        format!("{number}")
+    };
+    Some(match op {
+        "==" | "%" => format!("{name}:{n}"),
+        "!=" => format!("-{name}:{n}"),
+        "<" | "<=" | ">" | ">=" => format!("{name}:{op}{n}"),
+        _ => return None,
+    })
 }
 
 #[cfg(test)]
@@ -514,6 +729,26 @@ mod tests {
 </SUBNODES></NODE>
 </PLAYLISTS>
 </NML>"#;
+
+    #[test]
+    fn smart_lists_say_their_search() {
+        assert_eq!(
+            smart_query(r#"$GENRE % "Deep House" AND $BPM >= 120 AND $BPM < 125"#).as_deref(),
+            Some(r#"genre:"Deep House" bpm:>=120 bpm:<125"#)
+        );
+        assert_eq!(
+            smart_query(r#"($GENRE == "Techno" OR $GENRE == "House") AND NOT $ARTIST % "x""#)
+                .as_deref(),
+            Some("(genre:=Techno | genre:=House) -(artist:x)")
+        );
+        assert_eq!(smart_query("$RATING >= 204").as_deref(), Some("rating:>=4"));
+        assert_eq!(
+            smart_query(r#"$MYSTERY % "a""#),
+            None,
+            "a field openDJ lacks"
+        );
+        assert_eq!(smart_query(r#"$GENRE % "a" AND"#), None);
+    }
 
     /// An MP3 of 40 silent frames (MPEG-1 Layer III, 44.1 kHz) led by an
     /// `Info` frame whose LAME tag names LAME's usual delay of 576.
@@ -624,7 +859,8 @@ mod tests {
             matches!(&lib.tracks[1].source, Source::File(p) if p == Path::new("/Volumes/USB/Music/away.mp3"))
         );
 
-        // Folders within folders, Traktor's own lists and smart lists left out.
+        // Folders within folders and smart lists; Traktor's own lists left
+        // out.
         let lists: Vec<String> = lib
             .lists
             .iter()
@@ -634,7 +870,13 @@ mod tests {
                 p.join("/")
             })
             .collect();
-        assert_eq!(lists, ["Preparation", "Gigs/2023/Friday"]);
+        assert_eq!(lists, ["Preparation", "Gigs/2023/Friday", "Techno"]);
+        assert_eq!(
+            lib.lists[2].kind,
+            ImportedListKind::Smart {
+                query: "genre:Techno".into()
+            }
+        );
         assert_eq!(
             lib.lists[0].entries[0].path,
             PathBuf::from("C:/Music/other.mp3")
@@ -656,7 +898,7 @@ mod tests {
     #[test]
     fn previews_and_rejects_other_files() {
         let path = write("preview");
-        assert_eq!(preview(&path).unwrap(), "3 tracks and 2 playlists.");
+        assert_eq!(preview(&path).unwrap(), "3 tracks and 3 playlists.");
         std::fs::remove_file(&path).ok();
         assert!(document("<DJ_PLAYLISTS/>").is_err());
     }

@@ -15,6 +15,13 @@ impl Browser {
     pub(super) fn refresh_crates(&mut self) {
         let Some(db) = &self.db else { return };
         self.crates = db.crates_by_track().unwrap_or_default();
+        self.lists = db.lists_by_track().unwrap_or_default();
+        self.smart_limits = db
+            .playlists()
+            .unwrap_or_default()
+            .into_iter()
+            .filter_map(|p| Some((p.id, p.limit?)))
+            .collect();
         self.list_report = db.list_report().unwrap_or_default();
         // How each crate looks, for the Crates chip's list.
         self.filter.crate_looks = db

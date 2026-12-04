@@ -223,6 +223,8 @@ fn term(c: &Condition, tag_name: &impl Fn(&str) -> Option<String>) -> Option<Str
             2 => Some(format!("-{field}:={v}")),
             8 => Some(format!("{field}:{v}")),
             9 => Some(format!("-{field}:{v}")),
+            10 if field != "key" && field != "tag" => Some(format!("{field}:^{v}")),
+            11 if field != "key" && field != "tag" => Some(format!("{field}:{v}$")),
             _ => None,
         };
     }
@@ -255,6 +257,21 @@ fn term(c: &Condition, tag_name: &impl Fn(&str) -> Option<String>) -> Option<Str
         };
     }
     if c.property == "dateCreated" || c.property == "stockDate" {
+        // A date: before, after or between (operators 3, 4, 5).
+        let date = |v: &str| {
+            let v = v.trim();
+            (v.len() == 10 && v.as_bytes()[4] == b'-' && v.as_bytes()[7] == b'-')
+                .then(|| v.to_string())
+        };
+        if let Some(d) = date(c.left) {
+            return match c.operator {
+                1 => Some(format!("added:{d}")),
+                3 => Some(format!("added:>{d}")),
+                4 => Some(format!("added:<{d}")),
+                5 => Some(format!("added:>={d} added:<={}", date(c.right)?)),
+                _ => None,
+            };
+        }
         let count: i64 = c.left.trim().parse().ok()?;
         let days = match c.unit {
             "day" | "days" | "" => count,
@@ -371,8 +388,21 @@ mod tests {
             None
         );
         assert_eq!(
-            smart_query(&[c("artist", 10, "Bi", "")], false, |_| None),
-            None
+            smart_query(&[c("artist", 10, "Bi", "")], false, |_| None).as_deref(),
+            Some("artist:^Bi")
+        );
+        assert_eq!(
+            smart_query(&[c("name", 11, "Mix", "")], false, |_| None).as_deref(),
+            Some("title:Mix$")
+        );
+        assert_eq!(
+            smart_query(
+                &[c("dateCreated", 5, "2026-01-01", "2026-02-01")],
+                false,
+                |_| None
+            )
+            .as_deref(),
+            Some("added:>=2026-01-01 added:<=2026-02-01")
         );
     }
 }
