@@ -7897,8 +7897,8 @@ export component Browser inherits HorizontalLayout {
     in property <bool> side-offered: true;
     property <bool> folders-available: !now-playing && !plugin-source &&
         (instruments-source || (listing && (library-tab == 0 || folders.length > 0)))
-        // Hidden, the lists don't take the keys.
-        && (instruments-source || lists-docked);
+        // Hidden, the lists (or the Jam tree) don't take the keys.
+        && lists-docked;
     property <bool> content-available: !now-playing &&
         (instruments-source || (list.visible && !AlbumsUi.grid));
     changed folders-available => { BrowserFocus.folders-available = folders-available; }
@@ -8036,8 +8036,9 @@ export component Browser inherits HorizontalLayout {
     // place, while asked for and an instrument plays on a deck.
     property <bool> plugin-panel: instruments-source && !now-playing && InstrumentsUi.panel-open && InstrumentsUi.instrument-deck() >= 0;
     changed plugin-panel => { InstrumentsUi.panel-shown = plugin-panel; }
-    // A Live set's clips, likewise in the side panel's place.
-    property <bool> session-shown: instruments-source && !now-playing && !plugin-panel && SessionUi.open;
+    // The Session deck (clips and mixer), likewise in the side panel's place:
+    // the Jam source always shows it.
+    property <bool> session-shown: instruments-source && !now-playing && !plugin-panel;
     // Asked for from a deck: the Jam source comes up.
     property <int> panel-request: InstrumentsUi.panel-request;
     changed panel-request => {
@@ -8196,6 +8197,7 @@ export component Browser inherits HorizontalLayout {
             height: 100%;
             decks: LibraryEdit.decks;
             plugin: plugin-panel;
+            tree: lists-docked;
         }
         if now-playing: NowPlayingView {
             width: 100%;

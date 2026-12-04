@@ -7,7 +7,6 @@ import { BrowserFocus, BrowserPane } from "browser_focus.slint";
 // stopped one, makes it a track deck again.
 
 import { Theme } from "theme.slint";
-import { SessionHint } from "session.slint";
 import { Controls, TipWatch } from "controls.slint";
 import { ScrollView } from "scroll.slint";
 import { SwitchPill } from "pills.slint";
@@ -1278,40 +1277,4 @@ export component TagChip inherits Rectangle {
     border-color: on ? Theme.accent : Theme.border;
     label := Text { text: root.text; color: on ? Theme.text : Theme.text-dim; font-size: 11px; }
     tcta := TouchArea { mouse-cursor: pointer; clicked => { root.clicked(); } }
-}
-
-// Right of the column while no plugin panel shows: a hint, and a way
-// back to the panel while an instrument plays.
-export component JamHint inherits Rectangle {
-    background: Theme.browser;
-    VerticalLayout {
-        alignment: center;
-        spacing: 6px;
-        Text {
-            text: "Pick a preset or instrument";
-            color: Theme.text-dim;
-            font-size: 14px;
-            font-weight: 600;
-            horizontal-alignment: center;
-        }
-        Text {
-            text: "Drag it onto a deck, or double-click to load it on a free deck.";
-            color: Theme.text-dim;
-            font-size: 12px;
-            horizontal-alignment: center;
-        }
-        // The instrument on a deck: back to its plugin panel.
-        if InstrumentsUi.instrument-deck() >= 0: HorizontalLayout {
-            alignment: center;
-            padding-top: 6px;
-            SwitchPill {
-                text: "Show plugin";
-                font-size: 11px;
-                on: false;
-                clicked => { InstrumentsUi.open-panel(); }
-            }
-        }
-        // Or a Live set's clips, on the Session channel.
-        SessionHint {}
-    }
 }
