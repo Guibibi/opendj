@@ -480,7 +480,16 @@ pub fn separate_hq_watched(
     keep_going: &dyn Fn() -> bool,
 ) -> Result<StemSource, String> {
     use opendj_separation::htdemucs::{HtDemucs, STOPPED};
-    let track = crate::decode::decode(path)?;
+    // A deck's audio of the file, fully decoded, rather than reading the
+    // whole file again (from a slow drive, that held up loading).
+    let decoded = live
+        .iter()
+        .find(|(a, _)| a.is_complete() && !a.is_empty())
+        .map(|(a, _)| a.clone());
+    let track = match decoded {
+        Some(a) => a,
+        None => Arc::new(crate::decode::decode(path)?),
+    };
     let live = attach(live, &track);
     let live = live.as_ref().map(|(up, from)| (&**up, *from));
     // On Macs, Core ML on the GPU first: about twice burn's speed, and it

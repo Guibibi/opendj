@@ -993,6 +993,21 @@ static ADDED: Condvar = Condvar::new();
 /// Longest rest between two of the model's chunks while a deck plays.
 const MOST_CHUNK_REST: std::time::Duration = std::time::Duration::from_secs(5);
 
+/// Waits while a deck is loading a track (see [`crate::loader::loading`]),
+/// for at most [`MOST_LOAD_WAIT`], so the load has the disk, the cores
+/// and the GPU to itself.
+fn wait_for_loads(keep_going: impl Fn() -> bool) {
+    let until = std::time::Instant::now() + MOST_LOAD_WAIT;
+    while crate::loader::loading() && keep_going() && std::time::Instant::now() < until {
+        std::thread::sleep(std::time::Duration::from_millis(50));
+    }
+}
+
+/// The longest a separation waits for decks loading at a time: loads
+/// end within seconds, but a DJ loading track after track mustn't hold
+/// stems off for ever.
+const MOST_LOAD_WAIT: std::time::Duration = std::time::Duration::from_secs(20);
+
 /// While a deck plays (and the DJ hasn't chosen Keep going), rests as long
 /// as the last chunk took, up to [`MOST_CHUNK_REST`]: separating then takes
 /// about twice as long and leaves the GPU and the cores free half the
@@ -1124,6 +1139,9 @@ fn separate_queued() {
         let stop = STOPS.load(Ordering::Relaxed);
         let keep_going = || STOPS.load(Ordering::Relaxed) == stop;
         background::wait_while_held(Task::Stems, keep_going);
+        // A track loading (often this one) first: it reads the file and
+        // analyses it, and the deck takes these stems once it has it.
+        wait_for_loads(keep_going);
         if !keep_going() {
             continue;
         }
@@ -1141,6 +1159,7 @@ fn separate_queued() {
                 rest_between_chunks(chunk_started.elapsed(), keep_going);
             }
             background::wait_while_held(Task::Stems, keep_going);
+            wait_for_loads(keep_going);
             chunk_started = std::time::Instant::now();
         };
         let on_decks = live();
