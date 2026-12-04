@@ -43,6 +43,21 @@ const ROUND_SLACK: f64 = 0.003;
 /// one section.
 const SAME_TEMPO: f64 = 0.002;
 
+/// How far (as a fraction) the steady fit looks either side of the tempo
+/// of the beats' median gap for the one tempo most beats keep.
+const STEADY_SPAN: f64 = 0.1;
+/// Fewer of the beats (as a share) may fall on the steady grid than on a
+/// grid with tempo sections for the steady one to be taken: sections that
+/// don't put clearly more beats on the grid are the tracker wandering (on
+/// swung, sparse or rubato music), not the tempo moving.
+const STEADY_SLACK: f64 = 0.03;
+/// A one-tempo grid that at least this share of the beats fall on is kept
+/// as it is.
+const WELL_FITTED: f64 = 0.75;
+/// How much larger a share of the beats a faster steady tempo must put on
+/// the grid than a slower one to be taken over it.
+const FASTER_GAIN: f64 = 0.3;
+
 /// How far (in seconds, the median of a bar's beats) a bar may sit from
 /// its section's line in a Flexible grid before a new section starts.
 const FLEX_TOLERANCE: f64 = 0.015;
@@ -142,28 +157,15 @@ pub fn fit_mode(
     }
     // Found in every mode: it numbers again the beats after a slip.
     let found = sections(&mut numbered);
-
-    // Bar 1 on the downbeats: the beat number most of them land on, mod 4.
-    let first = numbered[0].0;
-    let (bar, downbeat_share) = match downbeats {
-        Some(d) if !d.is_empty() => {
-            let mut votes = [0usize; 4];
-            for &t in d {
-                if let Some(n) = nearest_number(&numbered, t, 60.0 / bpm) {
-                    votes[n.rem_euclid(4.0) as usize] += 1;
-                }
-            }
-            let best = (0..4).max_by_key(|&k| votes[k]).unwrap();
-            (best as f64, votes[best] as f64 / d.len() as f64)
+    let fitted = match mode {
+        GridMode::Flexible => {
+            return Some(finish(&numbered, downbeats, bpm, |bar, start| {
+                flexible_markers(&numbered, bar, start)
+            }))
         }
-        _ => (first.rem_euclid(4.0), 1.0),
-    };
-    // Start the grid on the last bar line at or before the first beat.
-    let start = first - (first - bar).rem_euclid(4.0);
-
-    let grid_markers = match mode {
-        GridMode::Flexible => flexible_markers(&numbered, bar, start),
-        GridMode::Fixed => line_markers(&numbered, &[(0, numbered.len())], start),
+        GridMode::Fixed => finish(&numbered, downbeats, bpm, |_, start| {
+            line_markers(&numbered, &[(0, numbered.len())], start)
+        }),
         GridMode::Auto => {
             let period = |(a, b): (usize, usize)| Line::through(&numbered[a..b]).period;
             // Neighbours at nearly the same tempo are one section.
@@ -176,21 +178,197 @@ pub fn fit_mode(
                     _ => merged.push(s),
                 }
             }
-            line_markers(&numbered, &merged, start)
+            finish(&numbered, downbeats, bpm, |_, start| {
+                line_markers(&numbered, &merged, start)
+            })
         }
     };
-    let grid = BeatGrid::new(grid_markers);
+    // The one tempo most of the beats keep, found over all of them: where
+    // the tracker wandered (swing, sparse or rubato parts), numbering beat
+    // by beat follows it and the grid above drifts or splits into sections
+    // that aren't in the music.
+    let Some(line) = steady_line(beats, bpm) else {
+        return Some(fitted);
+    };
+    let steady_numbered = renumber(beats, line);
+    if steady_numbered.len() < MIN_BEATS {
+        return Some(fitted);
+    }
+    let steady = finish(&steady_numbered, downbeats, bpm, |_, start| {
+        vec![GridMarker {
+            seconds: line.at(start),
+            bpm: 60.0 / line.period,
+        }]
+    });
+    let (on_steady, on_fitted) = (share_on(beats, &steady.grid), share_on(beats, &fitted.grid));
+    // A grid of one tempo that most beats already fall on stays: the scan
+    // only rescues a fit whose numbering went astray.
+    let take = if fitted.grid.markers().len() > 1 {
+        on_steady + STEADY_SLACK >= on_fitted
+    } else {
+        on_fitted < WELL_FITTED && on_steady > on_fitted + STEADY_SLACK
+    };
+    Some(if take { steady } else { fitted })
+}
 
+/// The grid from numbered beats, with bar 1 on the beat number most of
+/// `downbeats` land on (mod 4), and its markers from `markers(bar, start)`
+/// where `start` is the number of the last bar line at or before the first
+/// beat; whether it is unsure.
+fn finish(
+    numbered: &[(f64, f64)],
+    downbeats: Option<&[f64]>,
+    bpm: f64,
+    markers: impl FnOnce(f64, f64) -> Vec<GridMarker>,
+) -> Fitted {
+    let first = numbered[0].0;
+    let (bar, downbeat_share) = match downbeats {
+        Some(d) if !d.is_empty() => {
+            let mut votes = [0usize; 4];
+            for &t in d {
+                if let Some(n) = nearest_number(numbered, t, 60.0 / bpm) {
+                    votes[n.rem_euclid(4.0) as usize] += 1;
+                }
+            }
+            let best = (0..4).max_by_key(|&k| votes[k]).unwrap();
+            (best as f64, votes[best] as f64 / d.len() as f64)
+        }
+        _ => (first.rem_euclid(4.0), 1.0),
+    };
+    // Start the grid on the last bar line at or before the first beat.
+    let start = first - (first - bar).rem_euclid(4.0);
+    let grid = BeatGrid::new(markers(bar, start));
     let rms = (numbered
         .iter()
         .map(|&(_, t)| (t - grid.snap(t, false)).powi(2))
         .sum::<f64>()
         / numbered.len() as f64)
         .sqrt();
-    Some(Fitted {
+    Fitted {
         grid,
         unsure: rms > UNSURE_RMS || downbeat_share < UNSURE_DOWNBEATS,
-    })
+    }
+}
+
+/// How many of `beats` (sorted phases within one period, see
+/// [`steady_line`]) fit in a window `2 * TOLERANCE` wide, at its best
+/// place, and that place's middle.
+fn densest(phases: &[f64], period: f64) -> (usize, f64) {
+    let n = phases.len();
+    let width = 2.0 * TOLERANCE;
+    let mut best = (0, 0.0);
+    let mut j = 0;
+    for i in 0..n {
+        // Phases wrap around: window [p_i, p_i + width).
+        while j < i + n {
+            let pj = phases[j % n] + if j >= n { period } else { 0.0 };
+            if pj < phases[i] + width {
+                j += 1;
+            } else {
+                break;
+            }
+        }
+        let count = j - i;
+        if count > best.0 {
+            let last = phases[(j - 1) % n] + if j > n { period } else { 0.0 };
+            best = (count, (phases[i] + last) / 2.0);
+        }
+    }
+    best
+}
+
+/// The steady line most of `beats` fall on (within [`TOLERANCE`]), at a
+/// tempo within [`STEADY_SPAN`] of `bpm` or of 3/2, 2/3, 4/3 or 3/4 of it
+/// (see [`FASTER_GAIN`]): a scan of tempos, each with the
+/// phase most beats share, then least squares through the beats on the
+/// best, at a round tempo when the beats sit on that as well.
+fn steady_line(beats: &[f64], bpm: f64) -> Option<Line> {
+    if beats.len() < MIN_BEATS || bpm <= 0.0 {
+        return None;
+    }
+    let score = |period: f64| {
+        let mut phases: Vec<f64> = beats.iter().map(|t| t.rem_euclid(period)).collect();
+        phases.sort_by(f64::total_cmp);
+        densest(&phases, period)
+    };
+    let scan = |lo: f64, hi: f64, step: f64| {
+        let mut best = (0usize, 0.0, 0.0);
+        let mut b = lo;
+        while b <= hi {
+            let period = 60.0 / b;
+            let (count, phase) = score(period);
+            if count > best.0 {
+                best = (count, period, phase);
+            }
+            b += step;
+        }
+        best
+    };
+    // Near the beats' tempo, and near the tempos a tracker confuses with
+    // it on swung or sparse music (it hears every second or every third of
+    // a triplet's beats). A faster tempo always catches more beats, so it
+    // must catch clearly more to be taken.
+    let mut coarse = (0usize, 0.0, 0.0);
+    for ratio in [1.0, 1.5, 2.0 / 3.0, 4.0 / 3.0, 0.75] {
+        let at = bpm * ratio;
+        let found = scan(
+            at * (1.0 - STEADY_SPAN),
+            at * (1.0 + STEADY_SPAN),
+            at * 0.0005,
+        );
+        let need = if coarse.0 == 0 {
+            0
+        } else if found.1 < coarse.1 {
+            // Faster than the best so far.
+            coarse.0 + (FASTER_GAIN * beats.len() as f64) as usize
+        } else {
+            coarse.0
+        };
+        if found.0 > need {
+            coarse = found;
+        }
+    }
+    let around = 60.0 / coarse.1;
+    let (_, period, phase) = scan(around - bpm * 0.0006, around + bpm * 0.0006, bpm * 0.00002);
+    let guess = Line {
+        offset: phase,
+        period,
+    };
+    let on: Vec<(f64, f64)> = beats
+        .iter()
+        .map(|&t| (((t - guess.offset) / period).round(), t))
+        .filter(|&(n, t)| (t - guess.at(n)).abs() < TOLERANCE)
+        .collect();
+    if on.len() < MIN_BEATS {
+        return None;
+    }
+    let mut s = Sums::default();
+    for &b in &on {
+        s.add(b);
+    }
+    // Rounded on all the beats, not only those already on it: a round
+    // tempo a little off the music still catches most of those.
+    let line = s.line();
+    Some(line.rounded(&renumber(beats, line)))
+}
+
+/// `beats` numbered on `line`, one per number (the one nearer the line
+/// kept); beats off the line keep their number, so bar 1 can still be
+/// voted on.
+fn renumber(beats: &[f64], line: Line) -> Vec<(f64, f64)> {
+    let mut out: Vec<(f64, f64)> = Vec::with_capacity(beats.len());
+    for &t in beats {
+        let n = ((t - line.offset) / line.period).round();
+        match out.last_mut() {
+            Some(last) if last.0 == n => {
+                if (t - line.at(n)).abs() < (last.1 - line.at(n)).abs() {
+                    *last = (n, t);
+                }
+            }
+            _ => out.push((n, t)),
+        }
+    }
+    out
 }
 
 /// The share of `beats` that fall on `grid`, within the tolerance a tempo
@@ -595,6 +773,44 @@ mod tests {
         let f = fit(&beats, None, 120.0).unwrap();
         assert!(!f.grid.is_dynamic(), "{:?}", f.grid);
         assert!((f.grid.bpm_at(100.0) - 120.0).abs() < 0.01, "{:?}", f.grid);
+    }
+
+    #[test]
+    fn a_tracker_on_two_of_every_three_beats_still_finds_the_tempo() {
+        // Steady at 152 BPM, but the tracker (on a swung, sparse groove)
+        // took the beats in a long-short pattern for the first half, so its
+        // median gap reads near 101 BPM there.
+        let period = 60.0 / 152.0;
+        let beats: Vec<f64> = (0..600)
+            .filter(|&k| k >= 300 || k % 3 != 1)
+            .map(|k| 0.2 + k as f64 * period + 0.008 * jitter(k))
+            .collect();
+        let f = fit(&beats, None, 101.3).unwrap();
+        assert!(!f.grid.is_dynamic(), "{:?}", f.grid);
+        assert!((f.grid.bpm_at(10.0) - 152.0).abs() < 0.05, "{:?}", f.grid);
+        let on = share_on(&beats, &f.grid);
+        assert!(on > 0.95, "{on}");
+    }
+
+    #[test]
+    fn a_wandering_tracker_doesnt_split_a_steady_track() {
+        // Steady at 120.9 BPM: in places the tracker hears the beats 60 ms
+        // late for a while (sparse, rubato playing), which the beat by beat
+        // numbering took for tempo changes.
+        let period = 60.0 / 120.9;
+        let beats: Vec<f64> = (0..250)
+            .map(|k| {
+                let late = if (60..100).contains(&k) || (150..170).contains(&k) {
+                    0.06
+                } else {
+                    0.0
+                };
+                0.1 + k as f64 * period + late + 0.01 * jitter(k)
+            })
+            .collect();
+        let f = fit(&beats, None, 120.9).unwrap();
+        assert!(!f.grid.is_dynamic(), "{:?}", f.grid);
+        assert!((f.grid.bpm_at(10.0) - 120.9).abs() < 0.05, "{:?}", f.grid);
     }
 
     #[test]
