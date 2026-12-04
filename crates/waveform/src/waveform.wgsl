@@ -123,6 +123,20 @@ const EDGE_SHADE: f32 = 0.62;
 // How far RGB's bass lightens towards white on the centre line, a glare
 // (bass_glare).
 const BASS_GLARE: f32 = 0.32;
+// The large scrolling waveforms' tallest peak, as a share of their room:
+// headroom, so a loud passage keeps dark space between its hits.
+const WAVE_TOP: f32 = 0.72;
+// How much more the lows count than the mids in RGB's colour mix, so a
+// tone near the low/mid crossover (about 250 Hz) reads orange, not olive.
+const LOW_WEIGHT: f32 = 1.6;
+// RGB on the large waveforms: a slice's peak level (0 to 1) below which
+// its colour fades to QUIET_GREY, and above which it is in full colour.
+const QUIET_FROM: f32 = 0.02;
+const QUIET_TO: f32 = 0.3;
+const QUIET_GREY = vec3<f32>(0.58, 0.58, 0.60);
+// How white a slice with all three bands sounding at once (a kick's click,
+// a clap) turns, at most.
+const ATTACK_WHITE: f32 = 0.75;
 // The lilac look of a live instrument deck: a violet body, lilac mids and
 // a near-white core; its scope a pale lilac line.
 const LOOK_VIOLET = vec3<f32>(0.431, 0.275, 0.745);
@@ -545,7 +559,7 @@ fn band_color(s: Slice) -> vec3<f32> {
     // Each band's level, without the lift the analyser gives the mids and
     // highs (BAND_GAIN in analysis.rs) so the 3-Band layers read: a quiet
     // pad over a bassline still leans to the bass, as on other DJ apps.
-    let w = s.rms.xyz * s.rms.xyz / BAND_LIFT + 1e-5;
+    let w = s.rms.xyz * s.rms.xyz / BAND_LIFT * vec3<f32>(LOW_WEIGHT, 1.0, 1.0) + 1e-5;
     let sum = w.x + w.y + w.z;
     let c = (w.x * p.low_color.rgb + w.y * p.mid_color.rgb + w.z * p.high_color.rgb) / sum;
     // Mixed colours stay as vivid as pure ones, at the brightness of the
@@ -880,7 +894,22 @@ fn wave_ink(s: Slice, bin: f32) -> vec4<f32> {
         return vec4<f32>(mix(tint * 0.55, mix(tint, vec3<f32>(1.0), 0.85), tone), 1.0);
     }
     // RGB, and Stems for a track without them.
+    if (p.style == 0u && p.mode == 0u && p.live == 0u) {
+        return vec4<f32>(rgb_live_color(s), 1.0);
+    }
     return vec4<f32>(band_color(s), 1.0);
+}
+
+// RGB on the large waveforms: the band colour, turning white where all
+// three bands sound at once (a kick's click), and fading to grey as the
+// sound dies away, so each hit stands out from its own tail.
+fn rgb_live_color(s: Slice) -> vec3<f32> {
+    let w = s.rms.xyz * s.rms.xyz / BAND_LIFT + 1e-5;
+    let share = w / (w.x + w.y + w.z);
+    let spread = 3.0 * min(share.x, min(share.y, share.z));
+    let loud = smoothstep(QUIET_FROM, QUIET_TO, s.peak.w);
+    let c = mix(band_color(s), vec3<f32>(1.0), ATTACK_WHITE * smoothstep(0.15, 0.55, spread) * loud);
+    return mix(QUIET_GREY, c, loud);
 }
 
 // A bright core fading darker towards the edges (edge_shade), with a white
@@ -951,17 +980,21 @@ fn detail_at(x: f32) -> vec2<f32> {
     return textureLoad(detail, vec2<i32>(i % DETAIL_ROW, i / DETAIL_ROW), 0).xy;
 }
 
-// A sample's height, signed, on the same curve as the zoomed-in summary.
+// A sample's height, signed: linear, so quiet parts stay small next to
+// the hits.
 fn sample_height(v: f32) -> f32 {
-    let a = max(abs(v) * p.detail_scale, 1e-9);
-    return sign(v) * clamp(pow(a, 0.85) * 0.94 * p.gain, 0.0, 1.0);
+    let a = abs(v) * p.detail_scale;
+    return sign(v) * clamp(a * 0.94 * p.gain, 0.0, 1.0);
 }
 
 // The real wave, zoomed right in: the column's samples from lowest to
 // highest, above and below the centre line as they swing (for a half
 // waveform, the larger swing up from the bottom edge). `yy` is pixels above
-// the centre line.
-fn detail_wave(base: vec3<f32>, s: Slice, bin: f32, yy: f32, d: f32, span: f32, mm: vec2<f32>) -> vec3<f32> {
+// the centre line, `x` the pixel column. Where cycles crowd together (from
+// about a third of a millisecond a pixel out) the line is drawn about three
+// pixels wide, so the wave reads as a solid stroke; closer in it stays a
+// thin line.
+fn detail_wave(base: vec3<f32>, s: Slice, bin: f32, x: f32, yy: f32, d: f32, span: f32, mm: vec2<f32>) -> vec3<f32> {
     let ink = wave_ink(s, bin);
     let lo = sample_height(mm.x) * span;
     let hi = sample_height(mm.y) * span;
@@ -969,7 +1002,20 @@ fn detail_wave(base: vec3<f32>, s: Slice, bin: f32, yy: f32, d: f32, span: f32, 
         let edge = max(-lo, hi);
         return over(base, shaded(ink, d / max(edge, 1.0), bass_glare(s)), fill(edge, d));
     }
-    let cover = clamp(hi - yy + 1.0, 0.0, 1.0) * clamp(yy - lo + 1.0, 0.0, 1.0);
+    let thick = smoothstep(0.15, 0.6, p.bins_per_pixel);
+    let pad = 1.0 + 0.6 * thick;
+    var cover = clamp(hi - yy + pad, 0.0, 1.0) * clamp(yy - lo + pad, 0.0, 1.0);
+    if (thick > 0.0) {
+        for (var o = -1; o <= 1; o = o + 2) {
+            let nb = detail_at(x + f32(o));
+            if (nb.x <= nb.y) {
+                let nlo = sample_height(nb.x) * span;
+                let nhi = sample_height(nb.y) * span;
+                let c = clamp(nhi - yy + 1.0, 0.0, 1.0) * clamp(yy - nlo + 1.0, 0.0, 1.0);
+                cover = max(cover, 0.8 * thick * c);
+            }
+        }
+    }
     let reach = max(select(-lo, hi, yy > 0.0), 1.0);
     return over(base, shaded(ink, abs(yy) / reach, bass_glare(s)), cover);
 }
@@ -1115,6 +1161,10 @@ fn fs_main(@builtin(position) frag: vec4<f32>) -> @location(0) vec4<f32> {
         span = wave_h - 2.0;
         edge_dist = y;
     }
+    // Headroom on the large waveforms (not a live deck's own looks).
+    if (p.mode == 0u && p.live == 0u) {
+        span = span * WAVE_TOP;
+    }
     var color = p.background.rgb;
 
     // Loop region tint.
@@ -1191,7 +1241,7 @@ fn fs_main(@builtin(position) frag: vec4<f32>) -> @location(0) vec4<f32> {
             if (k_detail > 0.0) {
                 let mm = detail_at(x);
                 if (mm.x <= mm.y) {
-                    real = detail_wave(color, cols.a, bin, half_h - y, d, span, mm);
+                    real = detail_wave(color, cols.a, bin, x, half_h - y, d, span, mm);
                 }
             }
             color = mix(summary, real, k_detail);

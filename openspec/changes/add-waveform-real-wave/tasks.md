@@ -21,9 +21,16 @@
 - [x] 4.1 Overviews (RGB, Stems, Mono, 3-Band) draw each column's peak, the highs' part held to 12% (HIGH_SHELF), so bass and kicks lead and hiss stays low; 3-Band splits that outline between the bands by their peaks on a square-root scale, so the white edge stays readable
 - [x] 4.2 Edge shading on overviews and large waveforms: full colour on the centre line, 38% darker at the edges on a smooth curve (EDGE_SHADE), and in RGB a white glare on the centre line by the bass's share (BASS_GLARE)
 
-## 5. Check
+## 5. Closer look zoomed in
 
-- [ ] 5.1 Checked on a Mac with the waveform test file and a real track against the comparison screenshots
+- [x] 5.1 Large scrolling waveforms keep headroom: the tallest peak fills 72% of the room (WAVE_TOP), all styles and zooms; Real wave samples on a linear scale
+- [x] 5.2 RGB on large waveforms: fades to grey as a sound dies away, flashes white where a hit sounds across all bands, and the lows weigh more in the colour mix so about 250 Hz reads orange
+- [x] 5.3 Real wave draws a thicker line (about 3 px) at middle zooms, thin again at the closest
+- [x] 5.4 Zoom range 28 steps, from about 75 s across to about 0.3 s; saved steps carried over
+
+## 6. Check
+
+- [ ] 6.1 Checked on a Mac with the waveform test file and a real track against the comparison screenshots
 
 ## Workflow follow-up
 
