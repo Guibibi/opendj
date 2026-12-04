@@ -134,9 +134,13 @@ const LOW_WEIGHT: f32 = 1.6;
 const QUIET_FROM: f32 = 0.02;
 const QUIET_TO: f32 = 0.3;
 const QUIET_GREY = vec3<f32>(0.58, 0.58, 0.60);
-// How white a slice with all three bands sounding at once (a kick's click,
-// a clap) turns, at most.
+// How white the start of a hit with all three bands sounding at once (a
+// kick's click, a clap) turns, at most. Only where the level jumps against
+// the moment just before (ATTACK_RISE times or more, looking ATTACK_BACK ms
+// back), so a dense mix that stays full across the bands keeps its colour.
 const ATTACK_WHITE: f32 = 0.75;
+const ATTACK_RISE = vec2<f32>(1.6, 2.6);
+const ATTACK_BACK = vec2<f32>(60.0, 15.0);
 // The lilac look of a live instrument deck: a violet body, lilac mids and
 // a near-white core; its scope a pale lilac line.
 const LOOK_VIOLET = vec3<f32>(0.431, 0.275, 0.745);
@@ -895,7 +899,7 @@ fn wave_ink(s: Slice, bin: f32) -> vec4<f32> {
     }
     // RGB, and Stems for a track without them.
     if (p.style == 0u && p.mode == 0u && p.live == 0u) {
-        return vec4<f32>(rgb_live_color(s), 1.0);
+        return vec4<f32>(rgb_live_color(s, bin), 1.0);
     }
     return vec4<f32>(band_color(s), 1.0);
 }
@@ -903,12 +907,15 @@ fn wave_ink(s: Slice, bin: f32) -> vec4<f32> {
 // RGB on the large waveforms: the band colour, turning white where all
 // three bands sound at once (a kick's click), and fading to grey as the
 // sound dies away, so each hit stands out from its own tail.
-fn rgb_live_color(s: Slice) -> vec3<f32> {
+fn rgb_live_color(s: Slice, bin: f32) -> vec3<f32> {
     let w = s.rms.xyz * s.rms.xyz / BAND_LIFT + 1e-5;
     let share = w / (w.x + w.y + w.z);
     let spread = 3.0 * min(share.x, min(share.y, share.z));
     let loud = smoothstep(QUIET_FROM, QUIET_TO, s.peak.w);
-    let c = mix(band_color(s), vec3<f32>(1.0), ATTACK_WHITE * smoothstep(0.15, 0.55, spread) * loud);
+    let before = sample_range(bin - ATTACK_BACK.x, bin - ATTACK_BACK.y);
+    let rise = s.peak.w / max(before.peak.w, 0.01);
+    let attack = smoothstep(ATTACK_RISE.x, ATTACK_RISE.y, rise);
+    let c = mix(band_color(s), vec3<f32>(1.0), ATTACK_WHITE * smoothstep(0.15, 0.55, spread) * attack * loud);
     return mix(QUIET_GREY, c, loud);
 }
 
