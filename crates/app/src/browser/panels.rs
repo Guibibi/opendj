@@ -1,8 +1,9 @@
 //! The browser's lists panel and side panel: their widths and whether the
-//! DJ folded the lists panel, per layout (library.slint, `BrowserPanels`).
+//! DJ hid the lists panel, per layout (library.slint, `BrowserPanels`).
 //!
 //! Kept in settings.json under `browser_panels`, one entry per layout:
-//! `{"lists": 270, "side": 340, "folded": false}`.
+//! `{"lists": 270, "side": 340, "hidden": false}`. (An older "folded"
+//! came from a second click on the open source and is dropped.)
 
 use std::rc::Rc;
 
@@ -24,18 +25,18 @@ fn width(saved: &Value, layout: usize, key: &str, (default, min, max): (f32, f32
         .map_or(default, |w| (w as f32).clamp(min, max))
 }
 
-fn folded(saved: &Value, layout: usize) -> bool {
+fn hidden(saved: &Value, layout: usize) -> bool {
     saved
         .get(layout)
-        .and_then(|e| e["folded"].as_bool())
+        .and_then(|e| e["hidden"].as_bool())
         .unwrap_or(false)
 }
 
-/// The settings entry for the widths and folds showing.
-fn entry(lists: &[f32], side: &[f32], folded: &[bool]) -> Value {
+/// The settings entry for the widths and hidden panels showing.
+fn entry(lists: &[f32], side: &[f32], hidden: &[bool]) -> Value {
     Value::Array(
         (0..LAYOUTS)
-            .map(|i| json!({ "lists": lists[i].round(), "side": side[i].round(), "folded": folded[i] }))
+            .map(|i| json!({ "lists": lists[i].round(), "side": side[i].round(), "hidden": hidden[i] }))
             .collect(),
     )
 }
@@ -49,10 +50,10 @@ pub fn install(app: &AppWindow) {
     let side: Vec<f32> = (0..LAYOUTS)
         .map(|i| width(&saved, i, "side", SIDE))
         .collect();
-    let fold: Vec<bool> = (0..LAYOUTS).map(|i| folded(&saved, i)).collect();
+    let hidden: Vec<bool> = (0..LAYOUTS).map(|i| hidden(&saved, i)).collect();
     ui.set_lists_widths(ModelRc::from(Rc::new(VecModel::from(lists))));
     ui.set_side_widths(ModelRc::from(Rc::new(VecModel::from(side))));
-    ui.set_lists_folded(ModelRc::from(Rc::new(VecModel::from(fold))));
+    ui.set_lists_hidden(ModelRc::from(Rc::new(VecModel::from(hidden))));
     let app_weak = app.as_weak();
     ui.on_changed(move || {
         let Some(app) = app_weak.upgrade() else {
@@ -61,9 +62,9 @@ pub fn install(app: &AppWindow) {
         let ui = app.global::<BrowserPanels>();
         let lists: Vec<f32> = ui.get_lists_widths().iter().collect();
         let side: Vec<f32> = ui.get_side_widths().iter().collect();
-        let fold: Vec<bool> = ui.get_lists_folded().iter().collect();
-        if lists.len() == LAYOUTS && side.len() == LAYOUTS && fold.len() == LAYOUTS {
-            crate::settings::set("browser_panels", entry(&lists, &side, &fold));
+        let hidden: Vec<bool> = ui.get_lists_hidden().iter().collect();
+        if lists.len() == LAYOUTS && side.len() == LAYOUTS && hidden.len() == LAYOUTS {
+            crate::settings::set("browser_panels", entry(&lists, &side, &hidden));
         }
     });
 }
@@ -74,13 +75,15 @@ mod tests {
 
     #[test]
     fn saved_widths_stay_in_range() {
-        let saved = json!([{ "lists": 900, "side": 100, "folded": true }]);
+        let saved = json!([{ "lists": 900, "side": 100, "hidden": true }, { "folded": true }]);
         assert_eq!(width(&saved, 0, "lists", LISTS), 360.0);
         assert_eq!(width(&saved, 0, "side", SIDE), 280.0);
-        assert!(folded(&saved, 0));
+        assert!(hidden(&saved, 0));
+        // An old fold from a second click on a source doesn't hide the lists.
+        assert!(!hidden(&saved, 1));
         // A layout with nothing saved gets the defaults.
         assert_eq!(width(&saved, 3, "lists", LISTS), 270.0);
-        assert!(!folded(&saved, 3));
+        assert!(!hidden(&saved, 3));
     }
 
     #[test]
@@ -91,7 +94,7 @@ mod tests {
             &[false, true, false, false, false],
         );
         assert_eq!(e.as_array().map(Vec::len), Some(LAYOUTS));
-        assert_eq!(e[1]["folded"], json!(true));
+        assert_eq!(e[1]["hidden"], json!(true));
         assert_eq!(e[0]["lists"], json!(250.0));
     }
 }

@@ -387,13 +387,13 @@ export global SidelistUi {
     callback show-list(data: data-transfer);
 }
 
-// The lists panel's and the side panel's widths and whether the DJ folded
-// the lists panel, per layout (0 to 4); kept in settings.json under
+// The lists panel's and the side panel's widths and whether the DJ hid
+// the lists panel (the footer's button), per layout (0 to 4); kept in settings.json under
 // `browser_panels` (browser/panels.rs), saved after each change.
 export global BrowserPanels {
     in-out property <[length]> lists-widths: [270px, 270px, 270px, 270px, 270px];
     in-out property <[length]> side-widths: [340px, 340px, 340px, 340px, 340px];
-    in-out property <[bool]> lists-folded: [false, false, false, false, false];
+    in-out property <[bool]> lists-hidden: [false, false, false, false, false];
     callback changed();
 }
 
@@ -7909,35 +7909,13 @@ component PanelEdge inherits Rectangle {
 }
 
 export component Browser inherits HorizontalLayout {
-    // A window under 1440 wide: the lists panel folds into the rail and
-    // the side panel opens over the track list, so the list keeps its
-    // columns.
-    in property <bool> narrow;
-    // The layout showing, for the panels' widths and fold (BrowserPanels).
+    // The layout showing, for the panels' widths (BrowserPanels).
     in property <int> layout;
-    // The DJ folded the lists panel (a second click on the open source).
-    property <bool> lists-folded: BrowserPanels.lists-folded[layout];
     property <length> lists-width: BrowserPanels.lists-widths[layout];
     property <length> side-width: BrowserPanels.side-widths[layout];
-    property <bool> lists-docked: !narrow && !lists-folded;
-    // The folded lists panel, slid out over the track list.
-    in-out property <bool> lists-out;
-    // The source whose lists the panel shows, to tell a second click.
-    property <int> lists-for: source;
-    // A click in the track list while the side panel is over it.
-    callback side-dismissed();
-    // On a narrow window the lists panel and the side panel both lie over
-    // the track list: only one is out at a time.
-    changed lists-out => {
-        if lists-out && narrow && side-visible {
-            side-dismissed();
-        }
-    }
-    changed side-visible => {
-        if side-visible && narrow {
-            lists-out = false;
-        }
-    }
+    // The lists panel stays beside the track list at every window width;
+    // only the footer's button hides it.
+    property <bool> lists-docked: !BrowserPanels.lists-hidden[layout];
     // A track dragged to the right edge while the side panel is closed:
     // open it, so the drop lands on Automix or the Sidelist.
     callback side-wanted();
@@ -7945,8 +7923,8 @@ export component Browser inherits HorizontalLayout {
     in property <bool> side-offered: true;
     property <bool> folders-available: !now-playing && !plugin-source &&
         (instruments-source || (listing && (library-tab == 0 || folders.length > 0)))
-        // Folded on a narrow window, the lists take the keys only while out.
-        && (instruments-source || lists-docked || lists-out);
+        // Hidden, the lists don't take the keys.
+        && (instruments-source || lists-docked);
     property <bool> content-available: !now-playing &&
         (instruments-source || (list.visible && !AlbumsUi.grid));
     changed folders-available => { BrowserFocus.folders-available = folders-available; }
@@ -8045,16 +8023,6 @@ export component Browser inherits HorizontalLayout {
         source <=> source;
         shown <=> sources-shown;
         picked(s) => {
-            // A second click on the open source folds or unfolds the lists;
-            // folded, a click slides them out over the track list.
-            if s == lists-for && !narrow {
-                BrowserPanels.lists-folded[layout] = !lists-folded;
-                BrowserPanels.changed();
-                lists-out = false;
-            } else if !lists-docked {
-                lists-out = s == lists-for ? !lists-out : true;
-            }
-            lists-for = s;
             // History lives under the collection: other sources open on
             // their lists.
             if s != 0 && library-tab == 1 {
@@ -8101,7 +8069,6 @@ export component Browser inherits HorizontalLayout {
     changed panel-request => {
         if source != 12 {
             source = 12;
-            lists-for = 12;
             select-source(12);
         }
     }
@@ -8110,27 +8077,19 @@ export component Browser inherits HorizontalLayout {
     changed session-request => {
         if source != 12 {
             source = 12;
-            lists-for = 12;
             select-source(12);
         }
     }
-    // Folded, the panel takes no width and slides out over the track
-    // list (raised above it with z).
-    if !plugin-source && !instruments-source && !now-playing: Rectangle {
-        width: lists-docked ? lists-width : 0px;
+    if !plugin-source && !instruments-source && !now-playing && lists-docked: Rectangle {
+        width: lists-width;
         z: 2;
         Rectangle {
             x: 0;
             width: lists-width;
             height: parent.height;
             clip: true;
-            visible: lists-docked || lists-out;
-            // A dark edge where it lies over the track list.
-            if !lists-docked: Rectangle { x: parent.width - 1px; width: 1px; background: Theme.n-000000; z: 1; }
             FolderTree {
                 panel-width: lists-width;
-                x: lists-docked || lists-out ? 0px : -lists-width;
-                animate x { duration: 150ms; easing: ease-out; }
                 height: parent.height;
                 folders: folders;
                 current: current-folder;
@@ -8144,7 +8103,6 @@ export component Browser inherits HorizontalLayout {
                 select(i) => {
                     folders-focused = true;
                     select-folder(i);
-                    lists-out = false;
                 }
                 toggle(i) => { toggle-folder(i); }
                 navigate(d) => { root.navigate-folders(d); }
@@ -8155,7 +8113,7 @@ export component Browser inherits HorizontalLayout {
             }
         }
         // Its right edge drags it 200 to 360 px wide.
-        if lists-docked: PanelEdge {
+        PanelEdge {
             x: parent.width - 3px;
             dragged(dx) => { BrowserPanels.lists-widths[layout] = clamp(lists-width + dx, 200px, 360px); }
             released => { BrowserPanels.changed(); }
@@ -8197,10 +8155,6 @@ export component Browser inherits HorizontalLayout {
             took-focus => {
                 folders-focused = false;
                 list-clicked();
-                lists-out = false;
-                if narrow {
-                    side-dismissed();
-                }
             }
         }
         if health-page: HealthPanel {
@@ -8279,15 +8233,12 @@ export component Browser inherits HorizontalLayout {
         }
     }
     // Shown and hidden from the footer's right-hand button.
-    // On a narrow window the panel takes no width and lies over the
-    // track list's right side instead (raised above it with z).
     if side-visible && !plugin-panel && !session-shown: Rectangle {
-        width: narrow ? 0px : side.width;
+        width: side.width;
         z: 2;
-        if narrow: Rectangle { x: -side.width - 1px; width: 1px; background: Theme.n-000000; }
         side := SidePanel {
             panel-width: side-width;
-            x: narrow ? -self.width : 0px;
+            x: 0px;
             height: parent.height;
             rows: side-rows;
             total: side-total;
@@ -8311,7 +8262,7 @@ export component Browser inherits HorizontalLayout {
         }
         // Its left edge drags it 280 to 480 px wide.
         PanelEdge {
-            x: (narrow ? -side.width : 0px) - 3px;
+            x: -3px;
             dragged(dx) => { BrowserPanels.side-widths[layout] = clamp(side-width - dx, 280px, 480px); }
             released => { BrowserPanels.changed(); }
         }

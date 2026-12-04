@@ -1731,19 +1731,6 @@ export component AppWindow inherits Window {
     // Footer toggles: the library over the decks, and the side panel.
     in-out property <bool> library-expanded: false;
     in-out property <bool> side-panel-visible: true;
-    // Under 1440 wide (not in Player) the side panel lies over the track
-    // list: it starts closed, and the window growing back brings back
-    // whatever it was before.
-    property <bool> browser-narrow: !player && LibraryEdit.window-width < 1440px;
-    property <bool> side-before: true;
-    changed browser-narrow => {
-        if browser-narrow {
-            side-before = side-panel-visible;
-            side-panel-visible = false;
-        } else {
-            side-panel-visible = side-before || side-panel-visible;
-        }
-    }
     in property <bool> automix-on;
     in property <string> automix-status;
     in property <int> automix-length;
@@ -2222,14 +2209,6 @@ export component AppWindow inherits Window {
                 Controls.set-value(Controls.resolve("[Channel4]", "beats_edit"), 0);
                 return accept;
             }
-            // Esc closes a browser panel lying over the track list.
-            if e.text == Key.Escape && !Preferences.open && (browser.lists-out || (browser-narrow && side-panel-visible)) {
-                browser.lists-out = false;
-                if browser-narrow {
-                    side-panel-visible = false;
-                }
-                return accept;
-            }
             // Esc clears the library search, as in the search box itself.
             if e.text == Key.Escape && StoreUi.search-text != "" && !Preferences.open && !ImportWizard.open && !UsbExport.open {
                 StoreUi.search-text = "";
@@ -2608,9 +2587,7 @@ export component AppWindow inherits Window {
             Rectangle { height: slot-shown ? 1px : 0px; }
 
             browser := Browser {
-                narrow: browser-narrow;
                 layout: root.layout;
-                side-dismissed => { side-panel-visible = false; }
                 side-wanted => { side-panel-visible = true; }
                 side-offered: !(player && NowPlayingUi.open);
                 vertical-stretch: 1;
@@ -2676,15 +2653,32 @@ export component AppWindow inherits Window {
                     padding-left: 8px;
                     padding-right: 8px;
                     alignment: space-between;
-                    FooterButton {
-                        y: 5px;
-                        lit: library-expanded;
-                        tip: library-expanded ? "Shrink Browser" : "Expand Browser";
-                        tip-body: "Also from a controller or key: expand_browser";
-                        // A screen with an arrow pointing up, or down to fold back.
-                        icon: "M 2 4 L 18 4 L 18 16 L 2 16 Z M 10 13 L 10 7 M 7 10 L 10 7 L 13 10";
-                        lit-icon: "M 2 4 L 18 4 L 18 16 L 2 16 Z M 10 7 L 10 13 M 7 10 L 10 13 L 13 10";
-                        clicked => { library-expanded = !library-expanded; }
+                    // On the left: show or hide the lists in the corner, then
+                    // expand the browser.
+                    HorizontalLayout {
+                        spacing: 6px;
+                        // In the corner, show or hide the lists panel (this layout's).
+                        if !player: FooterButton {
+                            y: 5px;
+                            lit: !BrowserPanels.lists-hidden[root.layout];
+                            tip: self.lit ? "Hide Lists" : "Show Lists";
+                            // A window with its left panel.
+                            icon: "M 2 4 L 18 4 L 18 16 L 2 16 Z M 7.5 4 L 7.5 16 M 3.8 7 L 5.8 7 M 3.8 9.5 L 5.8 9.5 M 3.8 12 L 5.8 12";
+                            clicked => {
+                                BrowserPanels.lists-hidden[root.layout] = !BrowserPanels.lists-hidden[root.layout];
+                                BrowserPanels.changed();
+                            }
+                        }
+                        FooterButton {
+                            y: 5px;
+                            lit: library-expanded;
+                            tip: library-expanded ? "Shrink Browser" : "Expand Browser";
+                            tip-body: "Also from a controller or key: expand_browser";
+                            // A screen with an arrow pointing up, or down to fold back.
+                            icon: "M 2 4 L 18 4 L 18 16 L 2 16 Z M 10 13 L 10 7 M 7 10 L 10 7 L 13 10";
+                            lit-icon: "M 2 4 L 18 4 L 18 16 L 2 16 Z M 10 7 L 10 13 M 7 10 L 10 13 L 13 10";
+                            clicked => { library-expanded = !library-expanded; }
+                        }
                     }
                     // On the right: background work (a ring that opens the
                     // Background panel), then the side panel's button.
