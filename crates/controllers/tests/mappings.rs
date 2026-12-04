@@ -72,6 +72,27 @@ fn ddj_400_browse_keeps_signed_steps_and_distinct_press_directions() {
 }
 
 #[test]
+fn ddj_flx4_browses_with_the_shared_browse_actions() {
+    let (reg, mut controller) = load("Pioneer-DDJ-FLX4.midi.xml");
+    // A DJ controller starts on the library.
+    let moved = reg.free("[BrowseLibrary]", "move");
+    controller.receive(&[0xB6, 0x40, 0x01]);
+    controller.receive(&[0xB6, 0x40, 0x7F]);
+    controller.receive(&[0xB6, 0x40, 0x7F]);
+    assert_eq!(moved.get(), -1.0);
+    for note in [0x41, 0x42] {
+        controller.receive(&[0x96, note, 0x7F]);
+        controller.receive(&[0x96, note, 0x00]);
+    }
+    assert_eq!(get(&reg, "[BrowseLibrary]", "enter"), 1.0);
+    assert_eq!(get(&reg, "[BrowseLibrary]", "back"), 1.0);
+    // Its LOAD buttons still load tracks whatever it browses.
+    controller.receive(&[0x96, 0x46, 0x7F]);
+    assert_eq!(get(&reg, "[Channel1]", "LoadSelectedTrack"), 1.0);
+    assert!(controller.errors().is_empty());
+}
+
+#[test]
 fn ddj_400_jog_bend_and_vinyl_mode() {
     let (reg, mut c) = load("Pioneer-DDJ-400.midi.xml");
     for channel in 0..2 {

@@ -5330,7 +5330,13 @@ impl Browser {
             }
         }
         for _ in 0..enter.max(0) {
-            if app.global::<BrowserFocus>().get_pane() != BrowserPane::Content {
+            // As the browse press: from the tracks, where there is nothing
+            // further right, back to the folders, so a controller with only
+            // a press still reaches both. It never loads.
+            if app.global::<BrowserFocus>().get_pane() == BrowserPane::Content {
+                app.global::<BrowserFocus>()
+                    .invoke_focus(BrowserPane::Folders);
+            } else {
                 self.navigate_browser(3, 1);
             }
         }

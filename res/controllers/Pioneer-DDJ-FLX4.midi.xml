@@ -16,9 +16,9 @@
                 BROWSER Section START
             -->
             <control>
-                <description>BROWSE - rotate - Scroll tracklist/tree view</description>
-                <group>[Library]</group>
-                <key>MoveVertical</key>
+                <description>BROWSE - rotate - Scroll tracklist/tree view (or presets, if switched to them)</description>
+                <group>[Browse]</group>
+                <key>move</key>
                 <status>0xB6</status>
                 <midino>0x40</midino>
                 <options>
@@ -36,9 +36,9 @@
                 </options>
             </control>
             <control>
-                <description>BROWSE - press - Navigate right into folders or content</description>
-                <group>[Library]</group>
-                <key>MoveFocusForward</key>
+                <description>BROWSE - press - Navigate right into folders or content; from the tracks, back to the folders</description>
+                <group>[Browse]</group>
+                <key>enter</key>
                 <status>0x96</status>
                 <midino>0x41</midino>
                 <options>
@@ -47,8 +47,8 @@
             </control>
             <control>
               <description>BROWSE +SHIFT - press - Close the open folder, else back to the sources; from the tracks, back to the folders</description>
-                <group>[Library]</group>
-                <key>MoveFocusBackward</key>
+                <group>[Browse]</group>
+                <key>back</key>
                 <status>0x96</status>
                 <midino>0x42</midino>
                 <options>
